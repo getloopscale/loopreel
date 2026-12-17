@@ -54,3 +54,30 @@ export const gateDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('reject'), notes: z.string().trim().max(2000).optional() }),
 ])
 export type GateDecision = z.infer<typeof gateDecisionSchema>
+
+/** What a person sends to order a video: the request without its id, which the server mints. */
+export const videoOrderSchema = videoRequestSchema.omit({ videoId: true })
+export type VideoOrder = z.infer<typeof videoOrderSchema>
+
+/**
+ * Where a video is, as the API reports it.
+ * - `not_started`: no run carries this id yet. The job may still be queued, or the id was never
+ *   ordered: the two look the same until a run starts.
+ * - `working`: a stage is running, or one failed and its job will try it again. A run whose job
+ *   gave up still reads as working: the workflow store does not record a failed run yet.
+ * - `waiting`: a gate waits for a review. `ownerOnly` marks the review after the last revision.
+ * - `approved` and `rejected`: the video ended.
+ */
+export const videoStatusSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('not_started') }),
+  z.object({ status: z.literal('working'), step: z.string() }),
+  z.object({
+    status: z.literal('waiting'),
+    gate: approvalGateSchema,
+    round: z.number().int().min(1),
+    ownerOnly: z.boolean(),
+  }),
+  z.object({ status: z.literal('approved') }),
+  z.object({ status: z.literal('rejected') }),
+])
+export type VideoStatus = z.infer<typeof videoStatusSchema>

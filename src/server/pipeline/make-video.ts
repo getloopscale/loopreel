@@ -123,7 +123,7 @@ export interface GateReview {
   ownerOnly: boolean
 }
 
-const reviewStepId = (gate: ApprovalGate, round: number) => `${gate}-r${round}`
+export const reviewStepId = (gate: ApprovalGate, round: number) => `${gate}-r${round}`
 
 /** Which gate and round a waiting step is, or `undefined` when the step is not a review. */
 export function gateAt(stepId: string): GateReview | undefined {

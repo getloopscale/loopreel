@@ -5,3 +5,10 @@ All notable changes to this project are documented in this file. The format foll
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- `POST /api/videos` orders a demo, launch film, tutorial or short and answers with the video id
+- `GET /api/videos/:id` says whether a video is working, waiting at a gate, approved or rejected
+- `POST /api/videos/:id/reviews` approves a gate, rejects the video or sends the stage back with notes, up to three times before the owner decides
+- The LoopScale look: dark theme by default, the brand's `DESIGN.md`, and a one-line message box with suggestions listed under it

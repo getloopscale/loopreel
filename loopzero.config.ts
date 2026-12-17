@@ -1,4 +1,5 @@
 import { config } from 'loopzero'
+import { InMemoryJobBackend } from 'loopzero/server/jobs'
 
 /**
  * The project has two surfaces, and one of them is the whole backend.
@@ -17,6 +18,12 @@ export default config()
   .appDir('src/app')
   .serverDir('src/server')
   .agentsDir('src/server/agents')
-  // The devtools button only exists in development. The chat screen keeps this corner empty for it.
-  .set({ devtools: { position: 'top-right' } })
+  .set({
+    // The devtools button only exists in development. The chat screen keeps this corner empty for it.
+    devtools: { position: 'top-right' },
+    // Videos are made by jobs. The queue lives in memory, so a restart drops queued jobs; a video
+    // waiting at a gate survives, since its run is on disk (`src/server/pipeline/videos.ts`).
+    // Production needs `PostgresJobBackend` and a Postgres workflow store.
+    jobs: { backend: new InMemoryJobBackend(), worker: { enabled: true, pollIntervalMs: 250 } },
+  })
   .build()
