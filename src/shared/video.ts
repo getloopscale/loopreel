@@ -64,7 +64,8 @@ export type VideoOrder = z.infer<typeof videoOrderSchema>
  * - `not_started`: no run carries this id yet. The job may still be queued, or the id was never
  *   ordered: the two look the same until a run starts.
  * - `working`: a stage is running, or one failed and its job will try it again. A run whose job
- *   gave up still reads as working: the workflow store does not record a failed run yet.
+ *   gave up still reads as working: the workflow store does not record a failed run yet
+ *   (getloopscale/loopzero-sdk#161).
  * - `waiting`: a gate waits for a review. `ownerOnly` marks the review after the last revision.
  * - `approved` and `rejected`: the video ended.
  */

@@ -21,8 +21,8 @@ export const POST = route()
   .params(z.object({ id: z.uuid() }))
   .body(gateDecisionSchema)
   .handler(async ({ params, body, ctx }) => {
-    // A 409 is answered with Response.json: a thrown LoopZeroError reaches the client as a 500 in
-    // `loopzero dev`, where the route module holds its own copy of the class.
+    // A 409 is answered with Response.json: a thrown LoopZeroError reaches the client as a 500,
+    // because loopzero 0.10 ships two copies of the class (getloopscale/loopzero#140).
     const status = await videoStatus(makeVideo, params.id)
     if (status.status !== 'waiting') {
       return conflict(`Video ${params.id} is ${status.status}, not waiting at a gate`)
