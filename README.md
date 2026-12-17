@@ -1,11 +1,32 @@
 # LoopReel
 
-LoopReel is an agentic app that makes product videos: demos, shorts for the feeds and launch films.
-You describe the product and what the video should sell; a team of agents writes the script, records
-the voice-over, renders the screens and cuts the film, then checks it before you see it.
+LoopReel is an agentic app that makes videos of software products. You describe the product and
+what the video should sell; a team of agents writes the script, records the voice-over, renders the
+screens and cuts the film, then checks it before you see it.
 
 It is built with [LoopZero](https://github.com/getloopscale/loopzero) and is part of
 [LoopScale](https://getloopscale.com).
+
+## What it makes
+
+You pick one of four kinds of video when you ask for one:
+
+| Kind     | What it shows                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Demo     | The product at work on its real screens, one flow from start to end, and what the user gets out of it.                                            |
+| Launch   | A product or feature announcement: a hook in the first two seconds, a story with a turn, and the logo, call to action and site on the last frame. |
+| Tutorial | How to do one thing in the product, step by step, with the screens in the order a user meets them and the narration explaining each step.         |
+| Short    | A vertical 9:16 video for TikTok, Reels, YouTube Shorts and X, 15 to 60 seconds long, built around a single idea.                                 |
+
+Every video comes out in Brazilian Portuguese and in American English. The screens are the
+product's own components filled with made-up data, never a customer's. The product's brand kit
+decides the look, and a faint logo of the product sits on each frame.
+
+A video may play up how it feels to use the product, never the facts. Every number on screen traces
+back to a source, and a price appears only when the product's owner has set one.
+
+LoopReel only makes videos about a software product. Vlogs, a talking avatar without the product on
+screen and generated images in place of the real screens are out of scope.
 
 ## Status
 
