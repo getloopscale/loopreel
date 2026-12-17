@@ -37,3 +37,20 @@ export const APPROVAL_GATES = [
 ] as const
 export const approvalGateSchema = z.enum(APPROVAL_GATES)
 export type ApprovalGate = z.infer<typeof approvalGateSchema>
+
+/**
+ * How many times a gate may send its stage back for another round. The review after the last
+ * revision is always the owner's, so an autonomous team cannot loop on one stage forever.
+ */
+export const MAX_REVISIONS = 3
+
+/**
+ * The answer to a gate: go on, do the stage again with these notes, or stop the video. A revision
+ * without notes would leave the specialist guessing what to change, so it is refused.
+ */
+export const gateDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('approve'), notes: z.string().trim().max(2000).optional() }),
+  z.object({ decision: z.literal('revise'), notes: z.string().trim().min(1).max(2000) }),
+  z.object({ decision: z.literal('reject'), notes: z.string().trim().max(2000).optional() }),
+])
+export type GateDecision = z.infer<typeof gateDecisionSchema>
