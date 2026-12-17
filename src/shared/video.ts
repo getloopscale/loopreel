@@ -25,7 +25,15 @@ export const videoRequestSchema = z.object({
 })
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 
-/** The points where the pipeline stops for a person's yes, in the order they come. */
-export const APPROVAL_GATES = ['approve-script', 'approve-screens', 'approve-film'] as const
+/**
+ * The points where the pipeline stops for a person's yes, in the order they come: the checkpoints a
+ * video studio uses so that a change of direction costs little.
+ */
+export const APPROVAL_GATES = [
+  'approve-brief',
+  'approve-script',
+  'approve-storyboard',
+  'approve-film',
+] as const
 export const approvalGateSchema = z.enum(APPROVAL_GATES)
 export type ApprovalGate = z.infer<typeof approvalGateSchema>

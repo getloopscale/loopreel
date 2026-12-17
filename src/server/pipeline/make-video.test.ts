@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { Workflow, type WorkflowPersistenceOptions } from 'loopzero-sdk/workflow'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { VideoRequest } from '../../shared/video.js'
+import { APPROVAL_GATES, type VideoRequest } from '../../shared/video.js'
 import { createMakeVideoWorkflow, videoStateSchema, type VideoStages } from './make-video.js'
 
 /** Stages that record what ran, so a test can tell which work happened before a gate. */
@@ -17,13 +17,17 @@ function recordingStages() {
     return Promise.resolve({ stage, built: false as const })
   }
   const stages: VideoStages = {
+    writeBrief: () => done('brief'),
     planScript: () => done('script'),
+    directArt: () => done('art-direction'),
     buildScreens: () => done('screens'),
     narrate: (_state, language) => {
       calls.push(`narration:${language}`)
       return Promise.resolve({ stage: 'narration', built: false as const, language })
     },
+    buildAnimatic: () => done('animatic'),
     compose: () => done('composition'),
+    designSound: () => done('sound'),
     render: () => done('render'),
     review: () => done('review'),
   }
@@ -50,7 +54,21 @@ describe('make-video workflow', () => {
     await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
   })
 
-  it('writes the script, then stops for the script approval before any screen is built', async () => {
+  it('stops at the four studio checkpoints, in the order the shared gate list names them', () => {
+    const workflow = createMakeVideoWorkflow({
+      stages: recordingStages().stages,
+      persistence: memory,
+    })
+
+    const gates = workflow
+      .describe()
+      .steps.filter((step) => step.kind === 'suspend')
+      .map((step) => step.id)
+
+    expect(gates).toEqual([...APPROVAL_GATES])
+  })
+
+  it('writes the brief, then stops for its approval before the script is written', async () => {
     const { stages, calls } = recordingStages()
     const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
     const input = request()
@@ -58,43 +76,53 @@ describe('make-video workflow', () => {
     const run = await workflow.run(input, { runId: input.videoId })
 
     expect(run.status).toBe('suspended')
-    expect(await suspendedAt(workflow, input.videoId)).toBe('approve-script')
-    expect(calls).toEqual(['script'])
+    expect(await suspendedAt(workflow, input.videoId)).toBe('approve-brief')
+    expect(calls).toEqual(['brief'])
   })
 
-  it('stops at each gate in order and completes after the film is approved', async () => {
+  it('narrates and builds the animatic before the storyboard approval, and animates only after it', async () => {
     const { stages, calls } = recordingStages()
     const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
     const input = request()
     const runId = input.videoId
     await workflow.run(input, { runId })
+    await Workflow.resume({ workflow, runId, payload: { approved: true } })
 
-    const afterScript = await Workflow.resume({ workflow, runId, payload: { approved: true } })
-    expect(afterScript.status).toBe('suspended')
-    expect(await suspendedAt(workflow, runId)).toBe('approve-screens')
+    await Workflow.resume({ workflow, runId, payload: { approved: true } })
 
-    const afterScreens = await Workflow.resume({ workflow, runId, payload: { approved: true } })
-    expect(afterScreens.status).toBe('suspended')
-    expect(await suspendedAt(workflow, runId)).toBe('approve-film')
-
-    const done = await Workflow.resume({ workflow, runId, payload: { approved: true } })
-    expect(done.status).toBe('completed')
-    expect(done.approval).toEqual({ stepId: 'approve-film', approved: true })
-
-    const state = videoStateSchema.parse(done.output)
-    expect(state.narrations?.map((narration) => narration.language)).toEqual(['pt-BR', 'en-US'])
+    expect(await suspendedAt(workflow, runId)).toBe('approve-storyboard')
     expect(calls).toEqual([
+      'brief',
       'script',
+      'art-direction',
       'screens',
       'narration:pt-BR',
       'narration:en-US',
-      'composition',
-      'render',
-      'review',
+      'animatic',
     ])
   })
 
-  it('ends the run without building screens when the script is refused', async () => {
+  it('completes after the film is approved, with the narration in both languages', async () => {
+    const { stages, calls } = recordingStages()
+    const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
+    const input = request()
+    const runId = input.videoId
+    await workflow.run(input, { runId })
+    const gatesBeforeTheFilm = APPROVAL_GATES.length - 1
+    for (let gate = 0; gate < gatesBeforeTheFilm; gate++) {
+      await Workflow.resume({ workflow, runId, payload: { approved: true } })
+    }
+
+    const done = await Workflow.resume({ workflow, runId, payload: { approved: true } })
+
+    expect(done.status).toBe('completed')
+    expect(done.approval).toEqual({ stepId: 'approve-film', approved: true })
+    const state = videoStateSchema.parse(done.output)
+    expect(state.narrations?.map((narration) => narration.language)).toEqual(['pt-BR', 'en-US'])
+    expect(calls.slice(-4)).toEqual(['composition', 'sound', 'render', 'review'])
+  })
+
+  it('ends the run without writing the script when the brief is refused', async () => {
     const { stages, calls } = recordingStages()
     const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
     const input = request()
@@ -107,14 +135,13 @@ describe('make-video workflow', () => {
     })
 
     expect(refused.status).toBe('completed')
-    expect(refused.approval).toEqual({ stepId: 'approve-script', approved: false })
-    expect(calls).toEqual(['script'])
+    expect(refused.approval).toEqual({ stepId: 'approve-brief', approved: false })
+    expect(calls).toEqual(['brief'])
   })
 
   it('rejects a request outside the four kinds before any stage runs', async () => {
     const { stages, calls } = recordingStages()
     const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
-
     // The input reaches the workflow as JSON read back from the job store, never as a typed value.
     const fromJobStore = JSON.parse(JSON.stringify({ ...request(), kind: 'vlog' }))
 
@@ -148,7 +175,7 @@ describe('make-video workflow', () => {
     })
 
     expect(run.status).toBe('suspended')
-    expect(await suspendedAt(restarted, input.videoId)).toBe('approve-screens')
-    expect(calls).toEqual(['screens'])
+    expect(await suspendedAt(restarted, input.videoId)).toBe('approve-script')
+    expect(calls).toEqual(['script'])
   })
 })
