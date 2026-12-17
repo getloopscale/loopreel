@@ -34,7 +34,7 @@ const order = {
   brief: 'Launch the new approval queue for support teams.',
 }
 
-async function post(path: string, body: unknown) {
+async function post(path: string, body: unknown, extraHeaders: Record<string, string> = {}) {
   return fetch(`${server.origin}${path}`, {
     method: 'POST',
     // What `loopZeroFetch` sends from the app's own page. LoopZero refuses a write without the
@@ -43,6 +43,7 @@ async function post(path: string, body: unknown) {
       'content-type': 'application/json',
       origin: server.origin,
       'x-loopzero-action': '1',
+      ...extraHeaders,
     },
     body: JSON.stringify(body),
   })
@@ -116,6 +117,29 @@ describe('video API', () => {
     const late = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
 
     expect(late.status).toBe(409)
+  })
+
+  it('answers a retried order with the same video instead of making a second one', async () => {
+    const key = { 'idempotency-key': `retry-${crypto.randomUUID()}` }
+    const first = await post('/api/videos', order, key)
+    const { videoId } = await first.json()
+    await until(String(videoId), { status: 'waiting' })
+
+    const retry = await post('/api/videos', order, key)
+
+    expect(retry.status).toBe(201)
+    expect(await retry.json()).toEqual({ videoId })
+    expect(await statusOf(String(videoId))).toMatchObject({ gate: 'approve-brief', round: 1 })
+  })
+
+  it('refuses an idempotency key reused for a different order', async () => {
+    const key = { 'idempotency-key': `reuse-${crypto.randomUUID()}` }
+    const { videoId } = await (await post('/api/videos', order, key)).json()
+    await until(String(videoId), { status: 'waiting' })
+
+    const other = await post('/api/videos', { ...order, kind: 'short' }, key)
+
+    expect(other.status).toBe(409)
   })
 
   it('refuses an order outside the four kinds of video', async () => {

@@ -1,6 +1,6 @@
 import type { Workflow } from 'loopzero-sdk/workflow'
 
-import type { VideoStatus } from '../../shared/video.js'
+import type { VideoRequest, VideoStatus } from '../../shared/video.js'
 import { gateAt, videoStateSchema } from './make-video.js'
 
 /** A waiting step that is not a review: the workflow and this reader disagree about its shape. */
@@ -42,4 +42,13 @@ export async function videoStatus(
   const { outcome } = videoStateSchema.parse(last.state)
   if (outcome === undefined) throw new UnfinishedRunError(videoId, last.stepId)
   return { status: outcome }
+}
+
+/** The order a video was started with, or `undefined` while no run carries its id. */
+export async function orderedRequest(
+  workflow: Pick<Workflow, 'history'>,
+  videoId: string,
+): Promise<VideoRequest | undefined> {
+  const last = (await workflow.history(videoId)).at(-1)
+  return last ? videoStateSchema.parse(last.state).request : undefined
 }

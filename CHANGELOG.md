@@ -12,3 +12,4 @@ All notable changes to this project are documented in this file. The format foll
 - `GET /api/videos/:id` says whether a video is working, waiting at a gate, approved or rejected (#1)
 - `POST /api/videos/:id/reviews` approves a gate, rejects the video or sends the stage back with notes, up to three times before the owner decides (#1)
 - The LoopScale look: dark theme by default, the brand's `DESIGN.md`, and a one-line message box with suggestions listed under it (#1)
+- `POST /api/videos` accepts an `Idempotency-Key` header, so a retried order returns the same video instead of making a second one (#1)
