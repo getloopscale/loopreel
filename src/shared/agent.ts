@@ -6,7 +6,7 @@
  */
 export const AGENT = {
   /** Display name shown in the UI header and available to the agent's persona. */
-  name: 'LoopZero agent',
+  name: 'LoopReel',
   /** Model display label. The provider-prefixed id the agent actually runs lives in `agents/chat.ts`. */
   model: 'gpt-4o-mini',
   /**
@@ -16,5 +16,5 @@ export const AGENT = {
    */
   contextWindow: 128_000,
   /** The agent's opening line, shown before the first user turn so the conversation starts warm. */
-  greeting: "Hi, I'm your LoopZero agent. Ask me anything.",
+  greeting: "Hi, I'm LoopReel. Tell me about your product and the video you need.",
 } as const
