@@ -14,7 +14,7 @@ import {
   type VideoStages,
   type VideoState,
 } from './make-video.js'
-import { sampleBrief, sampleScript } from './sample-stages.js'
+import { sampleArtDirection, sampleBrief, sampleScript } from './sample-stages.js'
 
 /** Stages that record what ran, and the notes each one was given, so a test can follow the work. */
 function recordingStages() {
@@ -33,7 +33,7 @@ function recordingStages() {
   const stages: VideoStages = {
     writeBrief: recorded('brief', sampleBrief),
     planScript: recorded('script', sampleScript),
-    directArt: done('art-direction'),
+    directArt: recorded('art-direction', sampleArtDirection),
     buildScreens: done('screens'),
     narrate: (_state, language) => {
       calls.push(`narration:${language}`)

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { startFakeModel } from '../../../test/fake-model'
 import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
-import { sampleBrief, sampleScript } from '../pipeline/sample-stages'
+import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-stages'
 
 /**
  * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.
@@ -32,12 +32,16 @@ beforeAll(async () => {
     if (call.tools.includes('submit_script')) {
       return { tool: 'submit_script', arguments: sampleScript }
     }
+    if (call.tools.includes('submit_art_direction')) {
+      return { tool: 'submit_art_direction', arguments: sampleArtPlan }
+    }
     return { text: JSON.stringify({ outcome: { decision: 'approve' }, reason: 'On brief.' }) }
   })
   server = await startTestServer({
     cwd: process.cwd(),
     env: {
       LOOPREEL_WORKFLOW_DIR: workflowDir,
+      LOOPREEL_VIDEO_DIR: join(workflowDir, 'videos'),
       LLM_MODEL: 'ollama/fake',
       OLLAMA_HOST: model.url,
     },

@@ -8,7 +8,7 @@ import type { VideoKind } from '../../shared/video'
 const METHOD = [
   '## The story',
   'Every film tells one story, and its hero is the viewer. The company is the guide who hands them a plan; it is never the hero. The beats, in order:',
-  '1. Hook: a person and a conflict, or a surprising result, on screen in the first 2 seconds, with the brand. Never a feature.',
+  '1. Hook: a person and a conflict, told through words and screens, or a surprising result, on screen in the first 2 seconds, with the brand. Never a feature.',
   '2. Pain: what bothers the viewer today, in words they would say themselves.',
   '3. It gets worse: what that pain costs them when nothing changes.',
   '4. Turn: the moment it could be different. The product enters here, doing the work on a real screen.',

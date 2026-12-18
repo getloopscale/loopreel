@@ -14,12 +14,14 @@ import {
   VIDEO_LANGUAGES,
   approvalGateSchema,
   briefSchema,
+  directedArtSchema,
   gateDecisionSchema,
   scriptSchema,
   videoLanguageSchema,
   videoRequestSchema,
   type ApprovalGate,
   type Brief,
+  type DirectedArt,
   type Script,
   type VideoLanguage,
   type VideoRequest,
@@ -52,7 +54,7 @@ export const videoStateSchema = z.object({
   request: videoRequestSchema,
   brief: briefSchema.optional(),
   script: scriptSchema.optional(),
-  artDirection: stageResultSchema.optional(),
+  artDirection: directedArtSchema.optional(),
   screens: stageResultSchema.optional(),
   narrations: z.array(narrationResultSchema).optional(),
   animatic: stageResultSchema.optional(),
@@ -76,8 +78,8 @@ export interface VideoStages {
   writeBrief(state: VideoState, ctx: StepContext): Promise<Brief>
   /** Scriptwriter: hook, beats and voice-over, locked before any visual work. */
   planScript(state: VideoState, ctx: StepContext): Promise<Script>
-  /** Art director and storyboard artist: style frames from the brand kit, and the shot list. */
-  directArt(state: VideoState, ctx: StepContext): Promise<StageResult>
+  /** Art director: the look, one shot per beat, and the stills of the objects the shots show. */
+  directArt(state: VideoState, ctx: StepContext): Promise<DirectedArt>
   /** UI builder: the product's mini clone (DESIGN.md and screens with made-up data). */
   buildScreens(state: VideoState, ctx: StepContext): Promise<StageResult>
   /** Voice: the narration in one language, with the timing of every word. */
@@ -94,8 +96,7 @@ export interface VideoStages {
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
-export const pendingStages: Omit<VideoStages, 'writeBrief' | 'planScript'> = {
-  directArt: () => Promise.resolve({ stage: 'art-direction', built: false }),
+export const pendingStages: Omit<VideoStages, 'writeBrief' | 'planScript' | 'directArt'> = {
   buildScreens: () => Promise.resolve({ stage: 'screens', built: false }),
   narrate: (_state, language) => Promise.resolve({ stage: 'narration', built: false, language }),
   buildAnimatic: () => Promise.resolve({ stage: 'animatic', built: false }),

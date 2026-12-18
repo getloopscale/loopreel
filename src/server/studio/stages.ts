@@ -11,7 +11,11 @@ import {
   type Script,
 } from '../../shared/video'
 import { pendingStages, type VideoStages, type VideoState } from '../pipeline/make-video'
+import { modalClient } from '../modal'
+import { spendLedger } from '../spend'
+import { directArt, type RenderObject } from './art-direction'
 import { runStudioBot } from './ask'
+import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
 
 /** The script was asked for before the brief existed: the workflow ran its steps out of order. */
@@ -98,7 +102,7 @@ async function writeBrief(run: RunBot, state: VideoState, ctx: StepContext): Pro
 const SCRIPT_TASK = [
   'Write the script of the video from the approved brief.',
   '- One entry per beat, in the order the film plays them. The first is the hook.',
-  '- "onScreen" says what the viewer sees: a screen of the product doing the work, or the person in the story. Never a screen of something the product does not do, and never a note to the crew.',
+  '- "onScreen" says what the viewer sees: a screen of the product doing the work, words on screen, or a physical object the story is about. The film draws no people: show the person in the story through what they type, read or click. Never a screen of something the product does not do, and never a note to the crew.',
   `- "voiceover" is what the narrator says over the beat, in each language (${VIDEO_LANGUAGES.join(', ')}): one or two short spoken sentences, plain words, nothing a narrator cannot read aloud. Write each language as a native speaker would say it, not as a translation.`,
   '- A spoken fact is one of the brief\'s "claims". Nothing from "openQuestions" is stated as true.',
   '- The whole voice-over fits the brief\'s "durationSeconds" said calmly.',
@@ -122,11 +126,29 @@ async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Pro
   })
 }
 
-/** The studio's stages: the brief and the script by their bots, the rest still to be built. */
-export function createStudioStages(run: RunBot = runStudioBot): VideoStages {
+/** Designs an object with the art director and renders it on Modal, under Modal's monthly cap. */
+const renderObjectOnModal: RenderObject = async (brief, signal) => {
+  const { render } = await makeSceneObject(brief, {
+    run: runStudioBot,
+    client: modalClient(),
+    ledger: spendLedger(),
+    ...(signal ? { signal } : {}),
+  })
+  return render.png
+}
+
+/**
+ * The studio's stages: the brief, the script and the art direction by their bots, the rest still
+ * to be built.
+ */
+export function createStudioStages(
+  run: RunBot = runStudioBot,
+  renderObject: RenderObject = renderObjectOnModal,
+): VideoStages {
   return {
     ...pendingStages,
     writeBrief: (state, ctx) => writeBrief(run, state, ctx),
     planScript: (state, ctx) => planScript(run, state, ctx),
+    directArt: (state, ctx) => directArt({ run, renderObject }, state, ctx),
   }
 }
