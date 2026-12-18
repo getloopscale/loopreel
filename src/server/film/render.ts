@@ -26,9 +26,9 @@ export class RenderError extends Error {
 }
 
 /** The brand fonts ship with the app, beside their licences. */
-const FONTS_DIR = resolve(process.env.LOOPREEL_ASSETS_DIR ?? 'assets', 'film', 'fonts')
-const FONT_FILES = ['HankenGrotesk-Variable.woff2', 'JetBrainsMono-Variable.woff2']
-const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome'
+export const FONTS_DIR = resolve(process.env.LOOPREEL_ASSETS_DIR ?? 'assets', 'film', 'fonts')
+export const FONT_FILES = ['HankenGrotesk-Variable.woff2', 'JetBrainsMono-Variable.woff2']
+export const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome'
 const HYPERFRAMES = resolve('node_modules', '.bin', 'hyperframes')
 const QUIET = {
   ...process.env,

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Scene } from '../../shared/scene'
-import { chapterTimes, markOf, MIN_CHAPTER_SECONDS, timelineOf, type PlannedChapter } from './plan'
+import {
+  chapterTimes,
+  markOf,
+  MIN_CHAPTER_SECONDS,
+  SETTLE_SECONDS,
+  timelineOf,
+  type PlannedChapter,
+} from './plan'
 
 const chapter = (spokenSeconds: number, i: number): PlannedChapter => ({
   title: `Beat ${i}`,
@@ -61,6 +68,37 @@ describe('markOf', () => {
 
   it('never marks past the end of the chapter', () => {
     expect(markOf(scene(4.9), 10, 13)).toBeCloseTo(12.9, 9)
+  })
+
+  it('waits for a line to finish typing and a cursor to press', () => {
+    const typed: Scene = {
+      background: 'dark',
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'A long request',
+          x: 0,
+          y: 0,
+          size: 48,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0.3,
+          duration: 3.5,
+        },
+        {
+          kind: 'cursor',
+          from: { x: 0, y: 0 },
+          to: { x: 9, y: 9 },
+          at: 1,
+          duration: 1,
+          clickAt: 4.2,
+        },
+      ],
+    }
+
+    expect(markOf(typed, 10, 20)).toBeCloseTo(10 + 4.2 + SETTLE_SECONDS, 9)
   })
 })
 

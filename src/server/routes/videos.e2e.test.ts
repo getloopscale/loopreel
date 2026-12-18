@@ -41,6 +41,15 @@ beforeAll(async () => {
     if (call.tools.includes('submit_art_direction')) {
       return { tool: 'submit_art_direction', arguments: sampleArtPlan }
     }
+    if (call.tools.includes('submit_screens')) {
+      const screen = {
+        name: 'queue',
+        shows: 'the approval queue',
+        html: '<h1 data-name="title" style="font-size: 48px; margin: 48px">{{title}}</h1>',
+        texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Rascunhos para revisar' } },
+      }
+      return { tool: 'submit_screens', arguments: { screens: [screen] } }
+    }
     if (call.tools.includes('submit_scenes')) {
       const scenes = sampleScript.beats.map((beat) => ({
         primitives: [{ kind: 'label', text: beat.beat, x: 120, y: 540, size: 96, at: 0.2 }],

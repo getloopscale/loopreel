@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format foll
 - A Videos page lists every video ordered, newest first, orders a new one, and shows each video's state with its brief, script, art direction, narration, storyboard and films, where the owner approves, revises or rejects the gate it waits at; `GET /api/videos` returns the list (#9)
 - The creative director judges each gate by its own criteria, in three tiers, and while the film does not work at all (no product on screen, unreadable, a claim without backing) its notes are about that only, not about finish (#9)
 - A bot that ends its turn without submitting its work fails with what it said instead, so a failed stage shows why (#9)
+- The screen builder rebuilds the product's screens as markup with made-up data, draws each in English and Portuguese in a page that runs no script and reaches no network, and tells the motion designer where every named element lands, so the film shows real-looking screens instead of panels with labels (#10)
 - The film review measures each delivered film against a mechanical floor: black frames, nothing moving for more than 6 s, the narrated track's loudness and true peak, and whether the product is on screen at least 70% of the time; what fails reaches the creative director as named problems (#10)
 - The storyboard is measured on screen before anyone reviews it: texts on top of each other or past the margin, a product screen too small to read and words lost in an empty frame come back to the motion designer with the exact problem, up to twice, and each still says whether it shows the product (#10)
 - The motion designer's scenes are refused when they set text too small to read: under 32 px in a wide film, under 44 px in a vertical one (#9)
@@ -31,6 +32,8 @@ All notable changes to this project are documented in this file. The format foll
 - The scriptwriter and the story method no longer put people on screen, since the film draws none: a person in the story is shown through what they type, read or click (#7)
 
 ### Fixed
+
+- The still a gate judges was taken while a line was still being typed, because a chapter's mark ignored how long typing and a cursor take; the creative director sent the same storyboard back three times for it (#10)
 
 - A finished film no longer fails its check because its voice track ended up to 70 ms before the picture (#9)
 - The art director no longer writes notes to the reviewer where a shot's focus should describe the picture (#9)

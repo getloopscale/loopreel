@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+
+import { describe, expect, it } from 'vitest'
+
+import type { VideoState } from '../pipeline/make-video'
+import { sampleArtDirection, sampleScript } from '../pipeline/sample-stages'
+import { buildScreens, type DrawScreen } from './screens'
+import type { RunBot } from './stages'
+
+const ctx = { signal: new AbortController().signal }
+
+const state = (): VideoState => ({
+  request: {
+    videoId: randomUUID(),
+    kind: 'demo',
+    productName: 'Acme Queue',
+    brief: 'Show the approval queue.',
+    autopilot: true,
+  },
+  script: sampleScript,
+  artDirection: sampleArtDirection,
+  decisions: [],
+})
+
+const queue = (title: string) => ({
+  name: 'queue-before',
+  shows: 'the queue with one draft waiting',
+  html: '<h1 data-name="title" style="font-size: 48px">{{title}}</h1>',
+  texts: { title: { 'en-US': title, 'pt-BR': `${title} (pt)` } },
+})
+
+describe('buildScreens', () => {
+  it('draws each screen in both languages and returns where its elements land', async () => {
+    const drawn: [string, string][] = []
+    const run: RunBot = async (input) =>
+      input.schema.parse({ screens: [queue('Drafts to review')] })
+    const draw: DrawScreen = async (screen, _ratio, _background, output) => {
+      drawn.push([screen.html, output.split('/').pop() ?? ''])
+      return { elements: { title: { x: 200, y: 180, width: 600, height: 60 } }, problems: [] }
+    }
+
+    const built = await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
+
+    expect(drawn).toEqual([
+      [
+        '<h1 data-name="title" style="font-size: 48px">Drafts to review</h1>',
+        'screen-queue-before.png',
+      ],
+      [
+        '<h1 data-name="title" style="font-size: 48px">Drafts to review (pt)</h1>',
+        'screen-queue-before--pt-br.png',
+      ],
+    ])
+    expect(built.screens).toEqual([
+      {
+        name: 'queue-before',
+        shows: 'the queue with one draft waiting',
+        file: 'screen-queue-before.png',
+        box: { x: 120, y: 120, width: 1680, height: 840 },
+        elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+      },
+    ])
+  })
+
+  it('gives the builder its screens back with what the drawing measured, once', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      messages.push(input.message)
+      return input.schema.parse({ screens: [queue(messages.length === 1 ? 'Too long' : 'Short')] })
+    }
+    const draw: DrawScreen = async (screen) => ({
+      elements: {},
+      problems: screen.html.includes('Too long') ? ['the content spills out of its box'] : [],
+    })
+
+    await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
+
+    expect(messages).toHaveLength(2)
+    expect(messages[1]).toContain('queue-before: the content spills out of its box')
+    expect(messages[1]).toContain('queue-before: in Portuguese, the content spills out of its box')
+  })
+})

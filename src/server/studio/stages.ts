@@ -10,7 +10,7 @@ import {
   type Brief,
   type Script,
 } from '../../shared/video'
-import { pendingStages, type VideoStages, type VideoState } from '../pipeline/make-video'
+import type { VideoStages, VideoState } from '../pipeline/make-video'
 import { modalClient } from '../modal'
 import { spendLedger } from '../spend'
 import { buildAnimatic } from './animatic'
@@ -27,6 +27,7 @@ import { runStudioBot } from './ask'
 import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
+import { buildScreens, type DrawScreen } from './screens'
 
 /** The script was asked for before the brief existed: the workflow ran its steps out of order. */
 export class MissingBriefError extends Error {
@@ -159,6 +160,7 @@ const renderObjectOnModal: RenderObject = async (brief, signal) => {
 /** What the studio's stages call outside the process; the real services unless a test says otherwise. */
 export type StudioServices = {
   run: RunBot
+  drawScreen?: DrawScreen
   renderObject: RenderObject
   speak: Speak
   film: FilmTools
@@ -174,15 +176,15 @@ const realServices: StudioServices = {
   film: realFilmTools,
 }
 
-/** The studio's stages, by their bots, with the ones still to be built passing through. */
+/** The studio's stages, by their bots. */
 export function createStudioStages(overrides: Partial<StudioServices> = {}): VideoStages {
   const services = { ...realServices, ...overrides }
   const { run } = services
   return {
-    ...pendingStages,
     writeBrief: (state, ctx) => writeBrief(run, state, ctx),
     planScript: (state, ctx) => planScript(run, state, ctx),
     directArt: (state, ctx) => directArt(services, state, ctx),
+    buildScreens: (state, ctx) => buildScreens(services, state, ctx),
     narrate: (state, language, ctx) => narrate(services, state, language, ctx),
     buildAnimatic: (state, ctx) => buildAnimatic(services, state, ctx),
     compose: (state) => compose(state, services.videoDir),

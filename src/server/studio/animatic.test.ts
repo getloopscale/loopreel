@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -215,5 +215,56 @@ describe('buildAnimatic', () => {
     expect(messages).toHaveLength(2)
     expect(messages[1]).toContain('scene 0: the words span 25% of the safe width')
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
+  })
+
+  it('shows the Portuguese still of a screen in the Portuguese film', async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    expect(animatic.films[0]?.scenes[0]?.primitives[0]).toMatchObject({
+      asset: 'screen-queue--pt-br.png',
+    })
+    expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ asset: 'screen-queue.png' })
   })
 })

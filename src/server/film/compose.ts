@@ -29,7 +29,7 @@ export class SceneCountError extends Error {
   }
 }
 
-const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
+export const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
   dark: {
     ink: '#E7E6E0',
     muted: '#9BA29F',

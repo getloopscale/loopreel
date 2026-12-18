@@ -50,12 +50,19 @@ export function chapterTimes(chapters: readonly PlannedChapter[], fps: number) {
   })
 }
 
+/** When a primitive stops moving: a typed line when its last letter is in, a cursor after its press. */
+function doneAt(p: Scene['primitives'][number]): number {
+  if (p.kind === 'typing') return p.at + p.duration
+  if (p.kind === 'cursor') return Math.max(p.at + p.duration, p.clickAt ?? 0)
+  return p.at
+}
+
 /**
  * The instant a chapter's picture is complete, for the still a gate judges: when its last
- * primitive has settled, and never later than just before the chapter ends.
+ * primitive has finished and settled, and never later than just before the chapter ends.
  */
 export function markOf(scene: Scene, start: number, end: number): number {
-  const settled = Math.max(0, ...scene.primitives.map((p) => p.at + SETTLE_SECONDS))
+  const settled = Math.max(0, ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS))
   return Math.min(start + settled, end - 0.1)
 }
 

@@ -16,6 +16,7 @@ import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../share
 import { composeFilm } from '../film/compose'
 import { chapterTimes, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
+import { localizedAsset } from '../../shared/screen'
 import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
@@ -159,9 +160,14 @@ const MOTION_TASK = (ratio: Ratio) => {
     `Compose the picture of every shot of the film, as data. The frame is ${width} x ${height} (x to the right, y down, from the top left), and times are seconds from the start of the shot.`,
     'Each scene is a list of primitives, drawn in order (a later one sits on top). Each comes in at "at" and may leave at "leave".',
     '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the baseline-left corner for align "start"), "size" in px, "font" ("sans" or "mono"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
-    '- "panel": a raised card ("x", "y", "width", "height", "radius") that holds what sits on it: use it as the screen of the product, with labels and typed text on it.',
+    '- "panel": a raised card ("x", "y", "width", "height", "radius") that holds what sits on it.',
     '- "cursor": a pointer from "from" to "to" over "duration", pressing at "clickAt". "pencil": a hand-drawn underline ("x", "y", "width"). "check": a tick in a circle ("x", "y", "size").',
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
+    'The screens of the product were rebuilt and drawn as stills, listed under "screens" with their box and where each named element lands. Show the product through them:',
+    '- Place a screen as an "image" at exactly its box. Then the element coordinates hold: type into a field at its box (the baseline about two thirds down it, 24 px in from its left edge), point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action.',
+    '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
+    '- To bring the viewer close, reframe the image ("to" with "zoom" up to 2 and "focusX"/"focusY" on the element, as fractions of the screen). Element coordinates hold only at zoom 1, so lay nothing over a screen while it is zoomed.',
+    '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
     'How a good frame looks:',
     "- One idea per shot, landing on the shot's focus. A standalone line of words has 2 to 7 words and is never the voice-over; text the person types on a screen can be longer.",
@@ -218,7 +224,11 @@ export async function buildAnimatic(
   )
   // Moves must be in 0.3 s before the shorter version of each chapter ends.
   const limits = lengths[0].map((_, i) => Math.min(...lengths.map((l) => l[i] ?? 0)) - 0.3)
-  const assets = (artDirection?.objects ?? []).map((object) => object.file)
+  const screens = state.screens && 'screens' in state.screens ? state.screens.screens : []
+  const assets = [
+    ...(artDirection?.objects ?? []).map((object) => object.file),
+    ...screens.map((screen) => screen.file),
+  ]
   const background = artDirection?.background ?? 'dark'
   const notes = revisionNotes(state, 'approve-storyboard')
 
@@ -244,6 +254,20 @@ export async function buildAnimatic(
         `Background: ${background}`,
         '## The shots, with the script line each one plays under and how long it can last',
         shots,
+        ...(screens.length > 0
+          ? [
+              '## The screens of the product, drawn and ready to place',
+              asData(
+                'screens',
+                screens.map(({ file, shows, box, elements }) => ({
+                  asset: file,
+                  shows,
+                  box,
+                  elements,
+                })),
+              ),
+            ]
+          : []),
         'Write the words on screen in English.',
         ...(notes && state.animatic
           ? [
@@ -305,7 +329,12 @@ export async function buildAnimatic(
   })
   const scenes: Record<VideoLanguage, Scene[]> = {
     'en-US': english,
-    'pt-BR': withTexts(english, translated.texts),
+    'pt-BR': withTexts(english, translated.texts).map((scene) => ({
+      ...scene,
+      primitives: scene.primitives.map((p) =>
+        p.kind === 'image' ? { ...p, asset: localizedAsset(p.asset, 'pt-BR') } : p,
+      ),
+    })),
   }
 
   const films: FilmPlan[] = []

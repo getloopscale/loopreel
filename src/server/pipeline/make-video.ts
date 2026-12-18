@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 
 import { ratioSchema, sceneSchema } from '../../shared/scene.js'
+import { builtScreensSchema, type BuiltScreens } from '../../shared/screen.js'
 import { timelineSchema } from '../../shared/timeline.js'
 
 import {
@@ -130,7 +131,8 @@ export const videoStateSchema = z.object({
   brief: briefSchema.optional(),
   script: scriptSchema.optional(),
   artDirection: directedArtSchema.optional(),
-  screens: stageResultSchema.optional(),
+  /** The rebuilt screens; a video made before the screen builder carries `built: false`. */
+  screens: z.union([builtScreensSchema, stageResultSchema]).optional(),
   narrations: z.array(narrationResultSchema).optional(),
   animatic: animaticSchema.optional(),
   composition: compositionSchema.optional(),
@@ -155,8 +157,8 @@ export interface VideoStages {
   planScript(state: VideoState, ctx: StepContext): Promise<Script>
   /** Art director: the look, one shot per beat, and the stills of the objects the shots show. */
   directArt(state: VideoState, ctx: StepContext): Promise<DirectedArt>
-  /** UI builder: the product's mini clone (DESIGN.md and screens with made-up data). */
-  buildScreens(state: VideoState, ctx: StepContext): Promise<StageResult>
+  /** Screen builder: the product's screens rebuilt with made-up data, drawn in both languages. */
+  buildScreens(state: VideoState, ctx: StepContext): Promise<BuiltScreens | StageResult>
   /** Voice: the narration in one language, with the timing of every word. */
   narrate(state: VideoState, language: VideoLanguage, ctx: StepContext): Promise<NarrationResult>
   /** Still frames timed to the narration, so the film can be judged before it is animated. */
