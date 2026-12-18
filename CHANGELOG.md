@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
 ### Added
 
 - `POST /api/videos` orders a demo, launch film, tutorial or short and answers with the video id (#1)
