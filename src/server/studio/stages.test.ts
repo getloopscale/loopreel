@@ -45,7 +45,7 @@ describe('studio stages', () => {
   it('has the strategist write the brief from the request, given as data', async () => {
     const { run, tasks } = fakeRun(sampleBrief)
 
-    const brief = await createStudioStages(run).writeBrief(stateWith(), ctx)
+    const brief = await createStudioStages({ run }).writeBrief(stateWith(), ctx)
 
     expect(brief).toEqual(sampleBrief)
     expect(tasks[0]?.handle).toBe('strategist')
@@ -62,7 +62,7 @@ describe('studio stages', () => {
       decisions: [revise('approve-brief', 'Name one audience.')],
     })
 
-    await createStudioStages(run).writeBrief(state, ctx)
+    await createStudioStages({ run }).writeBrief(state, ctx)
 
     expect(tasks[0]?.message).toContain('"audience": "Everyone"')
     expect(tasks[0]?.message).toContain('Name one audience.')
@@ -71,7 +71,10 @@ describe('studio stages', () => {
   it('has the scriptwriter write from the approved brief', async () => {
     const { run, tasks } = fakeRun(sampleScript)
 
-    const script = await createStudioStages(run).planScript(stateWith({ brief: sampleBrief }), ctx)
+    const script = await createStudioStages({ run }).planScript(
+      stateWith({ brief: sampleBrief }),
+      ctx,
+    )
 
     expect(script).toEqual(sampleScript)
     expect(tasks[0]?.handle).toBe('scriptwriter')
@@ -81,7 +84,7 @@ describe('studio stages', () => {
   it('refuses to write a script before there is a brief', async () => {
     const { run } = fakeRun(sampleScript)
 
-    await expect(createStudioStages(run).planScript(stateWith(), ctx)).rejects.toThrow(
+    await expect(createStudioStages({ run }).planScript(stateWith(), ctx)).rejects.toThrow(
       MissingBriefError,
     )
   })

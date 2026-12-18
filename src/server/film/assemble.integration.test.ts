@@ -93,6 +93,7 @@ describe('assembleFilm', { timeout: 60_000 }, () => {
         frames: 120,
         chapters: 2,
         language: 'pt-BR',
+        audioTracks: 2,
       }),
     ).toEqual([])
   })
@@ -103,6 +104,34 @@ describe('assembleFilm', { timeout: 60_000 }, () => {
 
   it('leaves only the delivered file in the folder', async () => {
     expect(await readdir(join(dir, 'out'))).toEqual(['film.mp4'])
+  })
+
+  it('delivers a film narrated over silence with one audio track', async () => {
+    const narrationOnly = join(dir, 'out', 'narration-only.mp4')
+    await assembleFilm(
+      {
+        video: join(dir, 'video.mp4'),
+        narrated: join(dir, 'narrated.wav'),
+        cues: [{ start: 0.48, end: 1.9, text: 'Essa é a Lia.' }],
+        timeline,
+        language: 'pt-BR',
+        title: 'LoopReel test',
+        comment: 'Synthetic voice. Made-up data.',
+      },
+      narrationOnly,
+      { width: 1920, height: 1080, fps: 30, frames: 120 },
+    )
+    expect(
+      await probeDelivery(narrationOnly, {
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        frames: 120,
+        chapters: 2,
+        language: 'pt-BR',
+        audioTracks: 1,
+      }),
+    ).toEqual([])
   })
 })
 
@@ -115,6 +144,7 @@ describe('probeDelivery', { timeout: 60_000 }, () => {
       frames: 120,
       chapters: 2,
       language: 'pt-BR',
+      audioTracks: 2,
     })
     expect(problems).toEqual(
       expect.arrayContaining([

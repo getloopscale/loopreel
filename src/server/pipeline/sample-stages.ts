@@ -1,5 +1,17 @@
-import type { ArtDirection, Brief, DirectedArt, Script } from '../../shared/video.js'
-import { pendingStages, type VideoStages } from './make-video.js'
+import type { ArtDirection, Brief, DirectedArt, Script, VideoLanguage } from '../../shared/video.js'
+import type { Scene } from '../../shared/scene.js'
+import { VIDEO_LANGUAGES } from '../../shared/video.js'
+import { timelineOf } from '../film/plan.js'
+import {
+  pendingStages,
+  type Animatic,
+  type CompositionResult,
+  type FilmReview,
+  type RenderResult,
+  type SoundResult,
+  type NarrationResult,
+  type VideoStages,
+} from './make-video.js'
 
 /** A brief as the strategist returns it, for tests that need one without a model. */
 export const sampleBrief: Brief = {
@@ -65,9 +77,91 @@ export const sampleArtPlan: ArtDirection = {
 
 export const sampleArtDirection: DirectedArt = { ...sampleArtPlan, objects: [] }
 
+/** A narration of the sample script: every line said in 3.2 s. */
+export const sampleNarration = (language: VideoLanguage): NarrationResult => ({
+  language,
+  lines: sampleScript.beats.map((beat, i) => ({
+    text: beat.voiceover[language],
+    file: `voice-${language}-${i}.mp3`,
+    seconds: 3.2,
+  })),
+})
+
+/** An animatic of the sample: one headline per chapter, the sheet's stills named but not drawn. */
+export function sampleAnimatic(): Animatic {
+  const films = VIDEO_LANGUAGES.map((language) => {
+    const narration = sampleNarration(language)
+    const scenes: Scene[] = sampleScript.beats.map((beat) => ({
+      background: 'dark',
+      primitives: [
+        {
+          kind: 'label',
+          text: beat.beat,
+          x: 120,
+          y: 540,
+          size: 96,
+          font: 'sans',
+          weight: 600,
+          color: 'ink',
+          align: 'start',
+          at: 0.2,
+        },
+      ],
+    }))
+    const timeline = timelineOf(
+      narration.lines.map((line, i) => ({
+        title: sampleScript.beats[i]?.beat ?? 'beat',
+        transition: sampleArtPlan.shots[i]?.transition ?? 'cut',
+        spokenSeconds: line.seconds,
+        text: line.text,
+      })),
+      scenes,
+    )
+    return {
+      language,
+      timeline,
+      scenes,
+      sheet: {
+        stills: timeline.chapters.map((chapter, i) => ({
+          chapter: i,
+          title: chapter.title,
+          at: chapter.mark,
+          file: `film-${language}/still-${i + 1}.jpg`,
+        })),
+        problems: [],
+      },
+    }
+  })
+  return { ratio: '16:9', films }
+}
+
+export const sampleComposition: CompositionResult = {
+  films: VIDEO_LANGUAGES.map((language) => ({ language, dir: `film-${language}` })),
+}
+export const sampleSound: SoundResult = {
+  tracks: VIDEO_LANGUAGES.map((language) => ({ language, file: `voice-${language}.wav` })),
+}
+export const sampleRender: RenderResult = {
+  films: VIDEO_LANGUAGES.map((language) => ({
+    language,
+    file: `acme-${language}.mp4`,
+    seconds: 20,
+  })),
+}
+export const sampleReview: FilmReview = {
+  films: VIDEO_LANGUAGES.map((language) => ({ language, frames: [] })),
+  problems: [],
+}
+
 export const sampleStages: VideoStages = {
   ...pendingStages,
   writeBrief: () => Promise.resolve(sampleBrief),
   planScript: () => Promise.resolve(sampleScript),
   directArt: () => Promise.resolve(sampleArtDirection),
+  narrate: (_state, language) => Promise.resolve(sampleNarration(language)),
+  buildAnimatic: () => Promise.resolve(sampleAnimatic()),
+  compose: () => Promise.resolve(sampleComposition),
+  designSound: () => Promise.resolve(sampleSound),
+  render: () => Promise.resolve(sampleRender),
+  review: () => Promise.resolve(sampleReview),
 }

@@ -1,5 +1,4 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import type { StepContext } from 'loopzero-sdk/workflow'
 
@@ -10,19 +9,17 @@ import {
   type Script,
 } from '../../shared/video'
 import type { VideoState } from '../pipeline/make-video'
+import { videoDirOf, writeWhole } from '../video-files'
 import type { ObjectBrief } from './object-design'
 import { asData, revisionNotes, type RunBot } from './stages'
 
-/** The script was locked, yet the art direction was asked for without it. */
+/** A stage that works from the locked script ran without one: the steps ran out of order. */
 export class MissingScriptError extends Error {
-  constructor(videoId: string) {
-    super(`video ${videoId} reached the art direction without a script`)
+  constructor(videoId: string, stage = 'art direction') {
+    super(`video ${videoId} reached the ${stage} without a script`)
     this.name = 'MissingScriptError'
   }
 }
-
-/** Where the files of each video are kept: `<dir>/<videoId>/`. */
-export const VIDEO_DIR = resolve(process.env.LOOPREEL_VIDEO_DIR ?? '.data/videos')
 
 /** Designs and renders one object, returning its PNG; `makeSceneObject` in the app. */
 export type RenderObject = (brief: ObjectBrief, signal?: AbortSignal) => Promise<Buffer>
@@ -81,7 +78,7 @@ export async function directArt(
     signal: ctx.signal,
   })
 
-  const dir = join(deps.videoDir ?? VIDEO_DIR, request.videoId)
+  const dir = videoDirOf(request.videoId, deps.videoDir)
   const objects: DirectedArt['objects'] = []
   for (const object of direction.objects) {
     const png = await deps.renderObject(
@@ -89,9 +86,7 @@ export async function directArt(
       ctx.signal,
     )
     const file = `object-${object.name}.png`
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, `${file}.part`), png)
-    await rename(join(dir, `${file}.part`), join(dir, file))
+    await writeWhole(join(dir, file), png)
     objects.push({ ...object, file })
   }
   return { ...direction, objects }

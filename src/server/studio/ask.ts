@@ -13,6 +13,7 @@ import type { AskBot } from 'loopzero-team'
 import { z } from 'zod'
 
 import { botMemoryPlugin, memorySettings } from '../memory/bot-memory'
+import { gateImages } from './gate-material'
 import { studio, type StudioBot } from './team'
 
 /**
@@ -59,10 +60,24 @@ function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: 
   return { runner, apiKey }
 }
 
-/** Asks one bot of the cast, with its own instructions as the system prompt, and returns its text. */
-export const askStudioBot: AskBot<StudioBot> = async (handle, message) => {
+/**
+ * Asks one bot of the cast, with its own instructions as the system prompt, and returns its text.
+ * A gate judged on pictures sends them along: the contact sheets at the storyboard, the frames of
+ * the delivered films at the film gate. A model that refuses images fails the question, loudly.
+ */
+export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) => {
+  // `LOOPREEL_GATE_PICTURES=off` judges on text alone, for a model that takes no images, such as
+  // the fake one the end to end test runs. Any other value sends them.
+  const images =
+    process.env.LOOPREEL_GATE_PICTURES === 'off'
+      ? []
+      : await gateImages(context.scope, context.gate)
   const { runner, apiKey } = botRunner(handle, undefined, 1)
-  const run = await runner.run(message, { apiKey, budget: BUDGET_PER_ANSWER_USD })
+  const run = await runner.run(message, {
+    apiKey,
+    budget: BUDGET_PER_ANSWER_USD,
+    ...(images.length > 0 ? { images } : {}),
+  })
   return run.response
 }
 

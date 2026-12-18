@@ -1,0 +1,155 @@
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import type { Scene } from '../../shared/scene'
+import type { VideoState } from '../pipeline/make-video'
+import { sampleArtDirection, sampleNarration, sampleScript } from '../pipeline/sample-stages'
+import { buildAnimatic, motionSchema, translationSchema, withTexts, type SheetOf } from './animatic'
+import type { RunBot } from './stages'
+
+const ctx = { signal: new AbortController().signal }
+
+const label = (text: string, at: number) => ({
+  kind: 'label' as const,
+  text,
+  x: 120,
+  y: 540,
+  size: 96,
+  at,
+})
+
+const issues = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+  result.success ? [] : (result.error?.issues ?? []).map((issue) => issue.message)
+
+describe('motionSchema', () => {
+  const schema = motionSchema([2, 3], ['object-speaker.png'], '16:9')
+
+  it('takes scenes that are in on time, inside the frame, with stills of the video', () => {
+    const scenes = [
+      { primitives: [label('Hi', 0.2)] },
+      {
+        primitives: [
+          {
+            kind: 'image',
+            asset: 'object-speaker.png',
+            x: 1100,
+            y: 100,
+            width: 620,
+            height: 700,
+            at: 0.1,
+          },
+        ],
+      },
+    ]
+    expect(issues(schema.safeParse({ scenes }))).toEqual([])
+  })
+
+  it('sends back a move that ends after the shortest chapter, a still the video lacks and a line off frame', () => {
+    const scenes = [
+      { primitives: [{ ...label('Typed', 0.5), kind: 'typing', duration: 1.8 }] },
+      {
+        primitives: [
+          { kind: 'image', asset: 'photo.png', x: 100, y: 100, width: 600, height: 600, at: 0 },
+          { ...label('Off', 0.1), x: 2100 },
+        ],
+      },
+    ]
+    expect(issues(schema.safeParse({ scenes }))).toEqual([
+      'scene 0 primitive 0 still moves at 2.30 s, but the chapter can be as short as 2.30 s; everything must be in by 2.00 s',
+      'scene 1 primitive 0 shows "photo.png", which is not a still of this video; use one of object-speaker.png',
+      'scene 1 primitive 1 starts at (2100, 540), outside the 1920 x 1080 frame',
+    ])
+  })
+
+  it('wants one scene per shot', () => {
+    expect(issues(schema.safeParse({ scenes: [{ primitives: [label('Hi', 0)] }] }))).toEqual([
+      'the film has 2 shots; give exactly one scene per shot',
+    ])
+  })
+})
+
+describe('translation', () => {
+  const scenes: Scene[] = [
+    {
+      background: 'dark',
+      primitives: [
+        { kind: 'panel', x: 100, y: 100, width: 800, height: 400, radius: 32, at: 0 },
+        { ...label('One queue', 0.2), font: 'sans', weight: 600, color: 'ink', align: 'start' },
+        { ...label('Every owner', 0.5), font: 'sans', weight: 400, color: 'muted', align: 'start' },
+      ],
+    },
+  ]
+
+  it('replaces the texts in order and leaves the rest of the scene alone', () => {
+    const [scene] = withTexts(scenes, [['Uma fila', 'Cada responsável']])
+    expect(scene?.primitives.map((p) => ('text' in p ? p.text : p.kind))).toEqual([
+      'panel',
+      'Uma fila',
+      'Cada responsável',
+    ])
+  })
+
+  it('sends back a translation with a text missing', () => {
+    expect(issues(translationSchema(scenes).safeParse({ texts: [['Uma fila']] }))).toEqual([
+      'scene 0 has 2 texts, not 1',
+    ])
+  })
+})
+
+describe('buildAnimatic', () => {
+  const state = (): VideoState => ({
+    request: {
+      videoId: randomUUID(),
+      kind: 'demo',
+      productName: 'Acme Queue',
+      brief: 'Show the approval queue.',
+      autopilot: true,
+    },
+    script: sampleScript,
+    artDirection: sampleArtDirection,
+    narrations: [sampleNarration('pt-BR'), sampleNarration('en-US')],
+    decisions: [],
+  })
+
+  it('plans the film of each language from one set of scenes, with its contact sheet', async () => {
+    const asked: string[] = []
+    const run: RunBot = async (input) => {
+      asked.push(input.submitWith)
+      if (input.submitWith === 'submit_scenes')
+        return input.schema.parse({
+          scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+        })
+      return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+    }
+    const sheetOf: SheetOf = async (dir, timeline) => ({
+      stills: timeline.chapters.map((chapter, i) => ({
+        chapter: i,
+        title: chapter.title,
+        at: chapter.mark,
+        file: join(dir, `still-${i + 1}.jpg`),
+      })),
+      problems: [],
+    })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const video = state()
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    expect(asked).toEqual(['submit_scenes', 'submit_texts'])
+    expect(animatic.ratio).toBe('16:9')
+    expect(animatic.films.map((film) => film.language)).toEqual(['pt-BR', 'en-US'])
+    const [pt, en] = animatic.films
+    expect(pt?.scenes[0]?.primitives[0]).toMatchObject({ text: 'pt hook' })
+    expect(en?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
+    expect(en?.timeline.chapters).toHaveLength(sampleScript.beats.length)
+    expect(pt?.sheet.stills[0]?.file).toBe('film-pt-BR/still-1.jpg')
+    const page = await readFile(
+      join(videoDir, video.request.videoId, 'film-pt-BR', 'index.html'),
+      'utf8',
+    )
+    expect(page).toContain('pt hook')
+  })
+})

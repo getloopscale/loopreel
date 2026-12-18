@@ -1,0 +1,89 @@
+import type { Scene } from '../../shared/scene'
+import {
+  TRANSITION_HALF_SECONDS,
+  timelineSchema,
+  type Timeline,
+  type Transition,
+} from '../../shared/timeline'
+
+/** From the start of a chapter, and the end of its transition, to the first word. */
+export const LEAD_SECONDS = 0.35
+/** From the last word to the end of the chapter, so a line can land before the next one. */
+export const TAIL_SECONDS = 0.6
+/** No chapter is shorter than this, so even a short line leaves time to see the picture. */
+export const MIN_CHAPTER_SECONDS = 2.4
+/** The last picture holds this long after the voice ends, so the film does not stop on a word. */
+export const END_HOLD_SECONDS = 1.6
+/** How long a primitive takes to settle after it comes in. */
+export const SETTLE_SECONDS = 0.8
+
+/** One chapter to plan: its transition, its title and how long its line is spoken. */
+export type PlannedChapter = {
+  title: string
+  transition: Transition
+  spokenSeconds: number
+  text: string
+}
+
+const onFrame = (seconds: number, fps: number) => Math.ceil(seconds * fps - 1e-9) / fps
+
+/**
+ * The film's timing from the length of each spoken line: a chapter per line, its voice starting
+ * after the transition and a short lead, and the chapter ending a tail after the voice, never
+ * shorter than MIN_CHAPTER_SECONDS. Every boundary falls on a frame.
+ */
+export function chapterTimes(chapters: readonly PlannedChapter[], fps: number) {
+  let start = 0
+  return chapters.map((chapter, i) => {
+    const voice = onFrame(start + (i > 0 ? TRANSITION_HALF_SECONDS : 0) + LEAD_SECONDS, fps)
+    const last = i === chapters.length - 1
+    const end = onFrame(
+      Math.max(
+        voice + chapter.spokenSeconds + TAIL_SECONDS + (last ? END_HOLD_SECONDS : 0),
+        start + MIN_CHAPTER_SECONDS,
+      ),
+      fps,
+    )
+    const times = { start, voice, end }
+    start = end
+    return times
+  })
+}
+
+/**
+ * The instant a chapter's picture is complete, for the still a gate judges: when its last
+ * primitive has settled, and never later than just before the chapter ends.
+ */
+export function markOf(scene: Scene, start: number, end: number): number {
+  const settled = Math.max(0, ...scene.primitives.map((p) => p.at + SETTLE_SECONDS))
+  return Math.min(start + settled, end - 0.1)
+}
+
+/** The timeline of a film whose chapters show `scenes`, checked by the timeline's own rules. */
+export function timelineOf(
+  chapters: readonly PlannedChapter[],
+  scenes: readonly Scene[],
+  fps = 30,
+): Timeline {
+  if (scenes.length !== chapters.length)
+    throw new RangeError(`${chapters.length} chapters but ${scenes.length} scenes`)
+  const times = chapterTimes(chapters, fps)
+  const duration = times.at(-1)?.end ?? 0
+  return timelineSchema.parse({
+    fps,
+    duration,
+    chapters: chapters.map((chapter, i) => ({
+      title: chapter.title,
+      start: times[i].start,
+      end: times[i].end,
+      transition: chapter.transition,
+      mark: markOf(scenes[i], times[i].start, times[i].end),
+    })),
+    takes: chapters.map((chapter, i) => ({
+      start: times[i].voice,
+      end: times[i].end,
+      text: chapter.text,
+    })),
+    pronunciations: [],
+  })
+}

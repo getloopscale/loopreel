@@ -41,8 +41,8 @@ export type Delivery = {
   video: string
   /** Narration and music, mixed. */
   narrated: string
-  /** Music and effects alone. */
-  music: string
+  /** Music and effects alone; a film narrated over silence has none, and ships one audio track. */
+  music?: string
   cues: readonly SubtitleCue[]
   timeline: Timeline
   language: VideoLanguage
@@ -127,7 +127,7 @@ const probeSchema = z.object({
 /** Every way a delivered file differs from what it must be; empty when it is right. */
 export async function probeDelivery(
   file: string,
-  expected: FilmExpectation & { chapters: number; language: VideoLanguage },
+  expected: FilmExpectation & { chapters: number; language: VideoLanguage; audioTracks: 1 | 2 },
 ): Promise<string[]> {
   const problems = await probeFilm(file, expected)
   const { stdout } = await run('ffprobe', [
@@ -143,7 +143,8 @@ export async function probeDelivery(
   const seconds = expected.frames / expected.fps
   const audio = info.streams.filter((s) => s.codec_type === 'audio')
   const subtitles = info.streams.filter((s) => s.codec_type === 'subtitle')
-  if (audio.length !== 2) problems.push(`${audio.length} audio tracks, expected 2`)
+  if (audio.length !== expected.audioTracks)
+    problems.push(`${audio.length} audio tracks, expected ${expected.audioTracks}`)
   audio.forEach((track, i) => {
     if (track.codec_name !== 'aac' || track.sample_rate !== '48000' || track.channels !== 2)
       problems.push(
@@ -152,7 +153,10 @@ export async function probeDelivery(
     if (Math.abs(Number(track.duration) - seconds) > 0.05)
       problems.push(`audio track ${i} lasts ${track.duration} s, expected ${seconds}`)
   })
-  if (audio.map((track) => track.disposition.default).join() !== '1,0')
+  if (
+    audio.map((track) => track.disposition.default).join() !==
+    ['1', '0'].slice(0, expected.audioTracks).join()
+  )
     problems.push('the narrated track must be the only default audio track')
   if (audio[0]?.tags?.language !== TRACKS[expected.language].code)
     problems.push(
@@ -179,21 +183,27 @@ export async function assembleFilm(delivery: Delivery, output: string, expected:
       ffmetadataChapters(delivery.timeline, delivery.title),
     )
     const made = join(work, 'film.mp4')
+    const music = delivery.music
+    // The inputs in order: video, narrated, [music], subtitles, chapters.
+    const subtitlesInput = music ? 3 : 2
     // prettier-ignore
     const args = [
       '-v', 'error', '-nostdin', '-y',
-      '-i', delivery.video, '-i', delivery.narrated, '-i', delivery.music,
+      '-i', delivery.video, '-i', delivery.narrated, ...(music ? ['-i', music] : []),
       '-i', join(work, 'subtitles.srt'), '-f', 'ffmetadata', '-i', join(work, 'chapters.txt'),
-      '-map', '0:v:0', '-map', '1:a:0', '-map', '2:a:0', '-map', '3:s:0',
-      '-map_metadata', '4', '-map_chapters', '4',
+      '-map', '0:v:0', '-map', '1:a:0', ...(music ? ['-map', '2:a:0'] : []),
+      '-map', `${subtitlesInput}:s:0`,
+      '-map_metadata', String(subtitlesInput + 1), '-map_chapters', String(subtitlesInput + 1),
       '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-c:s', 'mov_text',
       '-t', String(expected.frames / expected.fps),
-      '-disposition:a:0', 'default', '-disposition:a:1', '0', '-disposition:s:0', '0',
+      '-disposition:a:0', 'default', ...(music ? ['-disposition:a:1', '0'] : []), '-disposition:s:0', '0',
       '-metadata', `title=${delivery.title}`, '-metadata', `comment=${delivery.comment}`,
       '-metadata:s:a:0', `language=${names.code}`, '-metadata:s:a:0', `title=${names.narrated}`,
       '-metadata:s:a:0', `handler_name=${names.narrated}`,
-      '-metadata:s:a:1', 'language=und', '-metadata:s:a:1', `title=${names.music}`,
-      '-metadata:s:a:1', `handler_name=${names.music}`,
+      ...(music
+        ? ['-metadata:s:a:1', 'language=und', '-metadata:s:a:1', `title=${names.music}`,
+           '-metadata:s:a:1', `handler_name=${names.music}`]
+        : []),
       '-metadata:s:s:0', `language=${names.code}`, '-metadata:s:s:0', `handler_name=${names.subtitles}`,
       '-movflags', '+faststart',
       made,
@@ -211,6 +221,7 @@ export async function assembleFilm(delivery: Delivery, output: string, expected:
       ...expected,
       chapters: delivery.timeline.chapters.length,
       language: delivery.language,
+      audioTracks: music ? 2 : 1,
     })
     if (problems.length > 0)
       throw new RenderError(`the assembled film is wrong: ${problems.join('; ')}`)

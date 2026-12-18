@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { startTestServer, type TestServer } from 'loopzero/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { startFakeElevenLabs } from '../../../test/fake-elevenlabs'
 import { startFakeModel } from '../../../test/fake-model'
 import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
 import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-stages'
@@ -18,6 +19,11 @@ import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-sta
 let server: TestServer
 let workflowDir: string
 let model: Awaited<ReturnType<typeof startFakeModel>>
+let voice: Awaited<ReturnType<typeof startFakeElevenLabs>>
+
+/** The spend ledger's database; CI runs a Postgres service on the same address. */
+const TEST_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? 'postgres://loopgtm:loopgtm@localhost:54330/loopreel_test'
 const FLAKY = 'Flaky Queue'
 let flakyWorks = false
 
@@ -35,13 +41,30 @@ beforeAll(async () => {
     if (call.tools.includes('submit_art_direction')) {
       return { tool: 'submit_art_direction', arguments: sampleArtPlan }
     }
+    if (call.tools.includes('submit_scenes')) {
+      const scenes = sampleScript.beats.map((beat) => ({
+        primitives: [{ kind: 'label', text: beat.beat, x: 120, y: 540, size: 96, at: 0.2 }],
+      }))
+      return { tool: 'submit_scenes', arguments: { scenes } }
+    }
+    if (call.tools.includes('submit_texts')) {
+      const texts = sampleScript.beats.map((beat) => [`pt ${beat.beat}`])
+      return { tool: 'submit_texts', arguments: { texts } }
+    }
     return { text: JSON.stringify({ outcome: { decision: 'approve' }, reason: 'On brief.' }) }
   })
+  voice = await startFakeElevenLabs(workflowDir)
   server = await startTestServer({
     cwd: process.cwd(),
     env: {
       LOOPREEL_WORKFLOW_DIR: workflowDir,
       LOOPREEL_VIDEO_DIR: join(workflowDir, 'videos'),
+      LOOPREEL_SPEECH_DIR: join(workflowDir, 'speech'),
+      ELEVENLABS_API_KEY: 'fake-key',
+      ELEVENLABS_BASE_URL: `${voice.url}/v1`,
+      DATABASE_URL: TEST_DATABASE_URL,
+      // The fake model speaks Ollama's API, whose provider takes no images.
+      LOOPREEL_GATE_PICTURES: 'off',
       LLM_MODEL: 'ollama/fake',
       OLLAMA_HOST: model.url,
     },
@@ -52,6 +75,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await server?.close()
   await model?.close()
+  await voice?.close()
   await rm(workflowDir, { recursive: true, force: true })
 })
 
@@ -90,8 +114,8 @@ const briefAttempts = (productName: string) =>
   ).length
 
 /** Polls until the video reaches `expected`; the worker runs the stages in the background. */
-async function until(videoId: string, expected: Partial<VideoStatus>) {
-  const deadline = Date.now() + 40_000
+async function until(videoId: string, expected: Partial<VideoStatus>, waitMs = 40_000) {
+  const deadline = Date.now() + waitMs
   let last = await statusOf(videoId)
   while (Date.now() < deadline) {
     if (Object.entries(expected).every(([key, value]) => Reflect.get(last, key) === value)) {
@@ -122,25 +146,65 @@ describe('video API', { timeout: 60_000 }, () => {
     expect(status).toEqual({ status: 'waiting', gate: 'approve-brief', round: 1, ownerOnly: false })
   })
 
-  it('takes a video through four approved reviews to approved', async () => {
-    const videoId = await ordered()
+  it(
+    'takes a video through four approved reviews to a delivered film in each language',
+    { timeout: 900_000 },
+    async () => {
+      const videoId = await ordered()
 
-    for (const gate of APPROVAL_GATES) {
-      await until(videoId, { status: 'waiting', gate })
-      const review = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
-      expect(review.status).toBe(202)
-    }
+      for (const gate of APPROVAL_GATES) {
+        await until(videoId, { status: 'waiting', gate }, 400_000)
+        if (gate === 'approve-storyboard') {
+          const { storyboard } = await (
+            await fetch(`${server.origin}/api/videos/${videoId}/material`)
+          ).json()
+          expect(storyboard.films).toHaveLength(2)
+          const still = await fetch(`${server.origin}${storyboard.films[0].stills[0].url}`)
+          expect(still.status).toBe(200)
+          expect(still.headers.get('content-type')).toBe('image/jpeg')
+        }
+        const review = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
+        expect(review.status).toBe(202)
+      }
 
-    expect(await until(videoId, { status: 'approved' })).toEqual({ status: 'approved' })
-  })
+      expect(await until(videoId, { status: 'approved' }, 400_000)).toEqual({ status: 'approved' })
+      const { films } = await (
+        await fetch(`${server.origin}/api/videos/${videoId}/material`)
+      ).json()
+      expect(films.map((film: { language: string }) => film.language)).toEqual(['pt-BR', 'en-US'])
+      const film = await fetch(`${server.origin}${films[0].url}`)
+      expect(film.status).toBe(200)
+      expect(film.headers.get('content-type')).toBe('video/mp4')
+      expect(films[0].frames).toHaveLength(sampleScript.beats.length)
+      expect(voice.spoken).toContain(sampleScript.beats[0]?.voiceover['pt-BR'])
+    },
+  )
 
-  it('takes a video to approved with the creative director deciding every gate', async () => {
-    const response = await post('/api/videos', { ...order, autopilot: true })
-    const { videoId } = await response.json()
+  it(
+    'takes a video to approved with the creative director deciding every gate',
+    { timeout: 900_000 },
+    async () => {
+      const response = await post('/api/videos', { ...order, autopilot: true })
+      const { videoId } = await response.json()
 
-    expect(await until(String(videoId), { status: 'approved' })).toEqual({ status: 'approved' })
-    const asked = model.calls.filter((call) => call.lastMessage.includes(String(videoId)))
-    expect(asked.length).toBeGreaterThanOrEqual(APPROVAL_GATES.length)
+      expect(await until(String(videoId), { status: 'approved' }, 800_000)).toEqual({
+        status: 'approved',
+      })
+      const asked = model.calls.filter((call) => call.lastMessage.includes(String(videoId)))
+      expect(asked.length).toBeGreaterThanOrEqual(APPROVAL_GATES.length)
+    },
+  )
+
+  it('serves only the files a stage writes', async () => {
+    const videoId = crypto.randomUUID()
+    const outside = await fetch(
+      `${server.origin}/api/videos/${videoId}/files/..%2F..%2Fpackage.json`,
+    )
+    expect(outside.status).toBe(404)
+    const missing = await fetch(
+      `${server.origin}/api/videos/${videoId}/files/film-en-US/still-1.jpg`,
+    )
+    expect(missing.status).toBe(404)
   })
 
   it('sends the brief back for a second round when the review asks for a revision', async () => {

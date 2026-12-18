@@ -1,7 +1,7 @@
 import { defineWorkflowJob } from 'loopzero/server/jobs'
 
 import { videoRequestSchema } from '../../shared/video'
-import { makeVideo } from '../pipeline/videos'
+import { makeVideo, STAGES_RUN_SECONDS } from '../pipeline/videos'
 import { decideOnSuspend } from '../studio/runtime'
 
 /**
@@ -16,5 +16,6 @@ export default defineWorkflowJob('make-video', {
   // second attempt still waiting in the queue. Automatic retries come back once the job can tell
   // its last attempt apart (getloopscale/loopzero#142).
   maxAttempts: 1,
+  maxRunSeconds: STAGES_RUN_SECONDS,
   onSuspended: decideOnSuspend,
 })

@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Scene } from '../../shared/scene'
+import { chapterTimes, markOf, MIN_CHAPTER_SECONDS, timelineOf, type PlannedChapter } from './plan'
+
+const chapter = (spokenSeconds: number, i: number): PlannedChapter => ({
+  title: `Beat ${i}`,
+  transition: i === 0 ? 'cut' : 'fade',
+  spokenSeconds,
+  text: `Line ${i}.`,
+})
+
+const scene = (...ats: number[]): Scene => ({
+  background: 'dark',
+  primitives: ats.map((at) => ({
+    kind: 'label',
+    text: 'x',
+    x: 100,
+    y: 100,
+    size: 40,
+    font: 'sans',
+    weight: 400,
+    color: 'ink',
+    align: 'start',
+    at,
+  })),
+})
+
+describe('chapterTimes', () => {
+  it('starts each voice after the transition and a lead, and ends each chapter a tail after it', () => {
+    const times = chapterTimes([chapter(3, 0), chapter(2.5, 1)], 30)
+    expect(times[0]).toEqual({ start: 0, voice: 0.35 + 1 / 60, end: expect.any(Number) })
+    expect(times[0]?.voice).toBeCloseTo(11 / 30, 9)
+    expect(times[0]?.end).toBeCloseTo(119 / 30, 9)
+    expect(times[1]?.start).toBe(times[0]?.end)
+    // 0.24 s of transition and 0.35 s of lead after the chapter starts, on a frame.
+    expect((times[1]?.voice ?? 0) - (times[1]?.start ?? 0)).toBeCloseTo(18 / 30, 9)
+  })
+
+  it('holds the last picture after the voice', () => {
+    const [only] = chapterTimes([chapter(3, 0)], 30)
+    expect(only?.end).toBeCloseTo(Math.ceil((11 / 30 + 3 + 0.6 + 1.6) * 30) / 30, 9)
+  })
+
+  it('keeps a short line on screen long enough to be seen', () => {
+    const [, short] = chapterTimes([chapter(3, 0), chapter(0.4, 1), chapter(3, 2)], 30)
+    expect((short?.end ?? 0) - (short?.start ?? 0)).toBeCloseTo(MIN_CHAPTER_SECONDS, 1)
+  })
+
+  it('puts every boundary on a frame', () => {
+    for (const times of chapterTimes([0.71, 1.93, 2.37].map(chapter), 25))
+      for (const t of [times.start, times.voice, times.end])
+        expect(Math.abs(t * 25 - Math.round(t * 25))).toBeLessThan(1e-6)
+  })
+})
+
+describe('markOf', () => {
+  it('waits for the last primitive to settle', () => {
+    expect(markOf(scene(0.2, 1.5), 10, 15)).toBeCloseTo(12.3, 9)
+  })
+
+  it('never marks past the end of the chapter', () => {
+    expect(markOf(scene(4.9), 10, 13)).toBeCloseTo(12.9, 9)
+  })
+})
+
+describe('timelineOf', () => {
+  it('builds a timeline the timeline rules accept, a take per chapter', () => {
+    const chapters = [3.1, 2.2, 4.0, 1.8].map(chapter)
+    const timeline = timelineOf(
+      chapters,
+      chapters.map(() => scene(0.3, 1)),
+      30,
+    )
+    expect(timeline.chapters).toHaveLength(4)
+    expect(timeline.takes.map((take) => take.text)).toEqual(chapters.map((c) => c.text))
+    expect(timeline.duration).toBe(timeline.chapters.at(-1)?.end)
+  })
+
+  it('refuses scenes that do not match the chapters', () => {
+    expect(() => timelineOf([chapter(2, 0)], [], 30)).toThrow('1 chapters but 0 scenes')
+  })
+})

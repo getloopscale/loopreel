@@ -1,0 +1,284 @@
+import { rm } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+
+import type { StepContext } from 'loopzero-sdk/workflow'
+import { z } from 'zod'
+
+import {
+  DESIGN_FRAME,
+  primitiveSchema,
+  type Primitive,
+  type Ratio,
+  type Scene,
+} from '../../shared/scene'
+import type { Timeline } from '../../shared/timeline'
+import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../shared/video'
+import { composeFilm } from '../film/compose'
+import { chapterTimes, timelineOf, type PlannedChapter } from '../film/plan'
+import { writeComposition } from '../film/render'
+import { contactSheetOf } from '../film/sheet'
+import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
+import { videoDirOf } from '../video-files'
+import { MissingScriptError } from './art-direction'
+import { asData, revisionNotes, type RunBot } from './stages'
+
+/** The film's frame: vertical for a short, wide for the others. */
+export const ratioOf = (kind: VideoKind): Ratio => (kind === 'short' ? '9:16' : '16:9')
+
+/** The frames per second every LoopReel film runs at. */
+export const FILM_FPS = 30
+
+/** The narration or the art direction is missing: the stages ran out of order. */
+export class MissingStoryboardPartError extends Error {
+  constructor(videoId: string, part: string) {
+    super(`video ${videoId} reached the animatic without ${part}`)
+    this.name = 'MissingStoryboardPartError'
+  }
+}
+
+/** The contact sheet of one composition: a still per chapter and the lines squeezed to fit. */
+export type SheetOf = typeof contactSheetOf
+
+const TEXT_KINDS = new Set(['words', 'typing', 'label'])
+type TextPrimitive = Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>
+const isText = (p: Primitive): p is TextPrimitive => TEXT_KINDS.has(p.kind)
+
+/** The latest instant, from the chapter's start, a primitive still moves. */
+function lastMoveOf(p: Primitive): number {
+  const ends = [p.at, p.leave ?? 0]
+  if (p.kind === 'typing' || p.kind === 'cursor') ends.push(p.at + p.duration)
+  if (p.kind === 'cursor' && p.clickAt !== undefined) ends.push(p.clickAt)
+  return Math.max(...ends)
+}
+
+/**
+ * What the motion designer submits: one scene per shot. Every move ends before the shortest
+ * version of its chapter does, in any language, every image is a still the video has, and
+ * everything starts inside the frame.
+ */
+export function motionSchema(limits: readonly number[], assets: readonly string[], ratio: Ratio) {
+  const frame = DESIGN_FRAME[ratio]
+  return z
+    .object({
+      scenes: z.array(z.object({ primitives: z.array(primitiveSchema).min(1).max(24) })),
+    })
+    .superRefine(({ scenes }, ctx) => {
+      if (scenes.length !== limits.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['scenes'],
+          message: `the film has ${limits.length} shots; give exactly one scene per shot`,
+        })
+        return
+      }
+      scenes.forEach((scene, i) =>
+        scene.primitives.forEach((p, j) => {
+          const path = ['scenes', i, 'primitives', j]
+          const issue = (message: string) => ctx.addIssue({ code: 'custom', path, message })
+          const last = lastMoveOf(p)
+          if (last > limits[i])
+            issue(
+              `scene ${i} primitive ${j} still moves at ${last.toFixed(2)} s, but the chapter can be as short as ${(limits[i] + 0.3).toFixed(2)} s; everything must be in by ${limits[i].toFixed(2)} s`,
+            )
+          if (p.kind === 'image' && !assets.includes(p.asset))
+            issue(
+              `scene ${i} primitive ${j} shows "${p.asset}", which is not a still of this video${assets.length ? `; use one of ${assets.join(', ')}` : '; it has none'}`,
+            )
+          const x = 'x' in p ? p.x : p.from.x
+          const y = 'y' in p ? p.y : p.from.y
+          if (x < 0 || x > frame.width || y < 0 || y > frame.height)
+            issue(
+              `scene ${i} primitive ${j} starts at (${x}, ${y}), outside the ${frame.width} x ${frame.height} frame`,
+            )
+        }),
+      )
+    })
+}
+
+/** The texts of the scenes, in order, for the translation to fill in. */
+const textsOf = (scenes: readonly Scene[]) =>
+  scenes.map((scene) => scene.primitives.filter(isText).map((p) => p.text))
+
+/** The same scenes with their texts replaced, in order. */
+export function withTexts(
+  scenes: readonly Scene[],
+  texts: readonly (readonly string[])[],
+): Scene[] {
+  return scenes.map((scene, i) => {
+    let k = 0
+    return {
+      ...scene,
+      primitives: scene.primitives.map((p) =>
+        isText(p) ? { ...p, text: texts[i]?.[k++] ?? p.text } : p,
+      ),
+    }
+  })
+}
+
+/** What the translation submits: the same number of texts in every scene, in order. */
+export function translationSchema(scenes: readonly Scene[]) {
+  const expected = textsOf(scenes).map((texts) => texts.length)
+  return z
+    .object({ texts: z.array(z.array(z.string().trim().min(1).max(160))) })
+    .superRefine(({ texts }, ctx) => {
+      if (texts.length !== expected.length)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['texts'],
+          message: `there are ${expected.length} scenes; give the texts of each`,
+        })
+      texts.forEach((scene, i) => {
+        if (scene.length !== expected[i])
+          ctx.addIssue({
+            code: 'custom',
+            path: ['texts', i],
+            message: `scene ${i} has ${expected[i]} texts, not ${scene.length}`,
+          })
+      })
+    })
+}
+
+const MOTION_TASK = (ratio: Ratio) => {
+  const { width, height } = DESIGN_FRAME[ratio]
+  return [
+    `Compose the picture of every shot of the film, as data. The frame is ${width} x ${height} (x to the right, y down, from the top left), and times are seconds from the start of the shot.`,
+    'Each scene is a list of primitives, drawn in order (a later one sits on top). Each comes in at "at" and may leave at "leave".',
+    '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the baseline-left corner for align "start"), "size" in px, "font" ("sans" or "mono"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
+    '- "panel": a raised card ("x", "y", "width", "height", "radius") that holds what sits on it: use it as the screen of the product, with labels and typed text on it.',
+    '- "cursor": a pointer from "from" to "to" over "duration", pressing at "clickAt". "pencil": a hand-drawn underline ("x", "y", "width"). "check": a tick in a circle ("x", "y", "size").',
+    '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
+    '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
+    'How a good frame looks:',
+    "- One idea per shot, landing on the shot's focus. The words on screen are short: a headline of 2 to 6 words, not the voice-over.",
+    `- Big type: a headline 72 to 120 px, nothing under 32 px. Keep 120 px of margin on every side, left aligned on a common edge unless the shot centres one thing.`,
+    '- Stagger the entrances, 0.15 to 0.4 s apart, in the order the eye should read; everything is in before the voice ends.',
+    '- At most one "accent" element per shot, and at most 8 primitives in most shots.',
+    'There are no people in the film: show a person through what they type, read or click on a screen.',
+  ].join('\n')
+}
+
+const TRANSLATE_TASK = [
+  'Translate the words on screen of every scene of the film, scene by scene and in order, so the film can ship in the language asked for.',
+  'Keep each text as short as the original, or shorter, so it fits the same place. Write it as a native speaker would, matching the voice-over of that shot. Product names stay as they are.',
+].join('\n')
+
+/** The chapters of one language: the art direction's transitions and the spoken length of each line. */
+function plannedChapters(state: VideoState, language: VideoLanguage): PlannedChapter[] {
+  const { script, artDirection, narrations, request } = state
+  if (!script) throw new MissingScriptError(request.videoId, 'animatic')
+  if (!artDirection) throw new MissingStoryboardPartError(request.videoId, 'an art direction')
+  const narration = narrations?.find((n) => n.language === language)
+  if (!narration) throw new MissingStoryboardPartError(request.videoId, `the ${language} narration`)
+  return script.beats.map((beat, i) => ({
+    title: beat.beat[0].toUpperCase() + beat.beat.slice(1),
+    transition: artDirection.shots[i]?.transition ?? 'cut',
+    spokenSeconds: narration.lines[i]?.seconds ?? 0,
+    text: narration.lines[i]?.text ?? beat.voiceover[language],
+  }))
+}
+
+/**
+ * Animatic: the motion designer composes every shot once, from the art direction and the script,
+ * timed to fit the shorter of the two narrations; the words on screen are then translated for the
+ * other language. Each language gets its timeline from its own voice and a contact sheet, one still
+ * per chapter, which the storyboard gate judges.
+ */
+export async function buildAnimatic(
+  deps: { run: RunBot; videoDir?: string; sheetOf?: SheetOf },
+  state: VideoState,
+  ctx: Pick<StepContext, 'signal'>,
+): Promise<Animatic> {
+  const { request, script, artDirection } = state
+  const ratio = ratioOf(request.kind)
+  const planned: Record<VideoLanguage, PlannedChapter[]> = {
+    'pt-BR': plannedChapters(state, 'pt-BR'),
+    'en-US': plannedChapters(state, 'en-US'),
+  }
+  const lengths = VIDEO_LANGUAGES.map((language) =>
+    chapterTimes(planned[language], FILM_FPS).map((t) => t.end - t.start),
+  )
+  // Moves must be in 0.3 s before the shorter version of each chapter ends.
+  const limits = lengths[0].map((_, i) => Math.min(...lengths.map((l) => l[i] ?? 0)) - 0.3)
+  const assets = (artDirection?.objects ?? []).map((object) => object.file)
+  const background = artDirection?.background ?? 'dark'
+  const notes = revisionNotes(state, 'approve-storyboard')
+
+  const motion = await deps.run({
+    handle: 'motion',
+    task: MOTION_TASK(ratio),
+    message: [
+      `Product: ${request.productName}`,
+      `Background: ${background}`,
+      '## The shots, with the script line each one plays under and how long it can last',
+      asData(
+        'shots',
+        (artDirection?.shots ?? []).map((shot, i) => ({
+          shot: i,
+          focus: shot.focus,
+          object: shot.object
+            ? artDirection?.objects.find((o) => o.name === shot.object)?.file
+            : undefined,
+          onScreen: script?.beats[i]?.onScreen,
+          voiceover: script?.beats[i]?.voiceover['en-US'],
+          everythingInBySeconds: Number(limits[i].toFixed(2)),
+        })),
+      ),
+      'Write the words on screen in English.',
+      ...(notes && state.animatic
+        ? [
+            '## Your last scenes came back for revision',
+            asData('previous-version', state.animatic.films[0]?.scenes),
+            'The reviewer asked for this. Address every point that concerns the picture:',
+            asData('review-notes', notes),
+          ]
+        : []),
+    ].join('\n\n'),
+    schema: motionSchema(limits, assets, ratio),
+    submitWith: 'submit_scenes',
+    signal: ctx.signal,
+  })
+  const english: Scene[] = motion.scenes.map((scene) => ({ background, ...scene }))
+  const translated = await deps.run({
+    handle: 'motion',
+    task: TRANSLATE_TASK,
+    message: [
+      'Language: Brazilian Portuguese (pt-BR)',
+      '## The texts of each scene, in English',
+      asData('texts', textsOf(english)),
+      '## The voice-over of each shot in Portuguese',
+      asData(
+        'voiceover',
+        (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
+      ),
+    ].join('\n\n'),
+    schema: translationSchema(english),
+    submitWith: 'submit_texts',
+    signal: ctx.signal,
+  })
+  const scenes: Record<VideoLanguage, Scene[]> = {
+    'en-US': english,
+    'pt-BR': withTexts(english, translated.texts),
+  }
+
+  const root = videoDirOf(request.videoId, deps.videoDir)
+  const sheetOf = deps.sheetOf ?? contactSheetOf
+  const films: FilmPlan[] = []
+  for (const language of VIDEO_LANGUAGES) {
+    const timeline: Timeline = timelineOf(planned[language], scenes[language], FILM_FPS)
+    const dir = join(root, `film-${language}`)
+    // A revision may have fewer chapters: no still of the last round may be judged again.
+    await rm(dir, { recursive: true, force: true })
+    await writeComposition(dir, composeFilm(timeline, scenes[language], ratio), root)
+    const sheet = await sheetOf(dir, timeline, ratio)
+    films.push({
+      language,
+      timeline,
+      scenes: scenes[language],
+      sheet: {
+        stills: sheet.stills.map((still) => ({ ...still, file: relative(root, still.file) })),
+        problems: sheet.problems,
+      },
+    })
+  }
+  return { ratio, films }
+}

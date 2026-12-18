@@ -8,6 +8,9 @@ import {
 } from 'loopzero-sdk/workflow'
 import { z } from 'zod'
 
+import { ratioSchema, sceneSchema } from '../../shared/scene.js'
+import { timelineSchema } from '../../shared/timeline.js'
+
 import {
   APPROVAL_GATES,
   MAX_REVISIONS,
@@ -37,10 +40,73 @@ export const stageResultSchema = z.object({
 })
 export type StageResult = z.infer<typeof stageResultSchema>
 
-export const narrationResultSchema = stageResultSchema.extend({
+/** The voice-over of one language: each beat's line, its audio file and how long it is spoken. */
+export const narrationResultSchema = z.object({
   language: videoLanguageSchema,
+  lines: z.array(
+    z.object({
+      /** As written in the script: the subtitles show this. */
+      text: z.string(),
+      /** The line's audio, in the video's files. */
+      file: z.string(),
+      /** How long the voice speaks, measured on the audio. */
+      seconds: z.number().positive(),
+    }),
+  ),
 })
 export type NarrationResult = z.infer<typeof narrationResultSchema>
+
+/** One language of the film as the animatic plans it: its timing, its scenes and its contact sheet. */
+export const filmPlanSchema = z.object({
+  language: videoLanguageSchema,
+  timeline: timelineSchema,
+  scenes: z.array(sceneSchema),
+  sheet: z.object({
+    /** One still per chapter, at its mark; `file` is relative to the video's files. */
+    stills: z.array(
+      z.object({ chapter: z.number().int(), title: z.string(), at: z.number(), file: z.string() }),
+    ),
+    /** What the sheet found wrong, such as a line squeezed to fit. */
+    problems: z.array(z.object({ chapter: z.number(), problem: z.string() })),
+  }),
+})
+export type FilmPlan = z.infer<typeof filmPlanSchema>
+
+/** The storyboard made watchable: the film of each language, planned and seen as stills. */
+export const animaticSchema = z.object({ ratio: ratioSchema, films: z.array(filmPlanSchema) })
+export type Animatic = z.infer<typeof animaticSchema>
+
+/** The composition of each language, written as a HyperFrames page in the video's files. */
+export const compositionSchema = z.object({
+  films: z.array(z.object({ language: videoLanguageSchema, dir: z.string() })),
+})
+export type CompositionResult = z.infer<typeof compositionSchema>
+
+/** The sound of each language: the narration placed on the timeline, mixed to web loudness. */
+export const soundSchema = z.object({
+  tracks: z.array(z.object({ language: videoLanguageSchema, file: z.string() })),
+})
+export type SoundResult = z.infer<typeof soundSchema>
+
+/** The delivered film of each language. Files are relative to the video's files. */
+export const renderResultSchema = z.object({
+  films: z.array(
+    z.object({ language: videoLanguageSchema, file: z.string(), seconds: z.number().positive() }),
+  ),
+})
+export type RenderResult = z.infer<typeof renderResultSchema>
+
+/** What the last check saw: a frame of each delivered film per chapter, and what it found wrong. */
+export const filmReviewSchema = z.object({
+  films: z.array(
+    z.object({
+      language: videoLanguageSchema,
+      frames: z.array(z.object({ chapter: z.number().int(), at: z.number(), file: z.string() })),
+    }),
+  ),
+  problems: z.array(z.string()),
+})
+export type FilmReview = z.infer<typeof filmReviewSchema>
 
 /** One answer a gate received, kept so the next stage can read the notes and the owner the history. */
 export const recordedDecisionSchema = z.intersection(
@@ -57,11 +123,11 @@ export const videoStateSchema = z.object({
   artDirection: directedArtSchema.optional(),
   screens: stageResultSchema.optional(),
   narrations: z.array(narrationResultSchema).optional(),
-  animatic: stageResultSchema.optional(),
-  composition: stageResultSchema.optional(),
-  sound: stageResultSchema.optional(),
-  render: stageResultSchema.optional(),
-  review: stageResultSchema.optional(),
+  animatic: animaticSchema.optional(),
+  composition: compositionSchema.optional(),
+  sound: soundSchema.optional(),
+  render: renderResultSchema.optional(),
+  review: filmReviewSchema.optional(),
   decisions: z.array(recordedDecisionSchema),
   /** Set when the video ends: the film was approved, or a gate rejected it. */
   outcome: z.enum(['approved', 'rejected']).optional(),
@@ -85,25 +151,19 @@ export interface VideoStages {
   /** Voice: the narration in one language, with the timing of every word. */
   narrate(state: VideoState, language: VideoLanguage, ctx: StepContext): Promise<NarrationResult>
   /** Still frames timed to the narration, so the film can be judged before it is animated. */
-  buildAnimatic(state: VideoState, ctx: StepContext): Promise<StageResult>
+  buildAnimatic(state: VideoState, ctx: StepContext): Promise<Animatic>
   /** Motion designer and editor: the composition. */
-  compose(state: VideoState, ctx: StepContext): Promise<StageResult>
+  compose(state: VideoState, ctx: StepContext): Promise<CompositionResult>
   /** Sound designer: music and effects under the voice, and the final mix. */
-  designSound(state: VideoState, ctx: StepContext): Promise<StageResult>
-  render(state: VideoState, ctx: StepContext): Promise<StageResult>
+  designSound(state: VideoState, ctx: StepContext): Promise<SoundResult>
+  render(state: VideoState, ctx: StepContext): Promise<RenderResult>
   /** Creative director: checks the film against the brief and the rules before the gate. */
-  review(state: VideoState, ctx: StepContext): Promise<StageResult>
+  review(state: VideoState, ctx: StepContext): Promise<FilmReview>
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
-export const pendingStages: Omit<VideoStages, 'writeBrief' | 'planScript' | 'directArt'> = {
+export const pendingStages: Pick<VideoStages, 'buildScreens'> = {
   buildScreens: () => Promise.resolve({ stage: 'screens', built: false }),
-  narrate: (_state, language) => Promise.resolve({ stage: 'narration', built: false, language }),
-  buildAnimatic: () => Promise.resolve({ stage: 'animatic', built: false }),
-  compose: () => Promise.resolve({ stage: 'composition', built: false }),
-  designSound: () => Promise.resolve({ stage: 'sound', built: false }),
-  render: () => Promise.resolve({ stage: 'render', built: false }),
-  review: () => Promise.resolve({ stage: 'review', built: false }),
 }
 
 /** A revision asked for at the owner's review, after every allowed round was used. */
