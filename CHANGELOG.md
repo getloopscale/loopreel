@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format foll
 - A Videos page lists every video ordered, newest first, orders a new one, and shows each video's state with its brief, script, art direction, narration, storyboard and films, where the owner approves, revises or rejects the gate it waits at; `GET /api/videos` returns the list (#9)
 - The creative director judges each gate by its own criteria, in three tiers, and while the film does not work at all (no product on screen, unreadable, a claim without backing) its notes are about that only, not about finish (#9)
 - A bot that ends its turn without submitting its work fails with what it said instead, so a failed stage shows why (#9)
+- `LOOPREEL_PROVIDER_MODULES` loads model providers from ES modules kept outside the repository, given as absolute paths, so an owner can run the bots on a provider of their own without changing the app; a module that does not export a provider fails with `LocalProviderError` (#10)
 - The creative director judges the delivered film's motion: each shot reaches the film gate as four frames in one picture (just in, a third, two thirds, where it settles), with criteria for a shot whose state never changes (#10)
 - A scene can move a camera over everything in it: up to four eased moves to a zoom of 1 to 2.5 centred on a point, held inside the frame's edges, so what is typed or pointed at on a screen stays on its element while the viewer is brought close; the chapter's still waits for the camera to settle and the layout check measures the scene as if wide (#10)
 - Words that stand alone in the frame, such as a title card or the closing line, can be set in Source Serif 4 (SIL Open Font License, shipped with its licence beside it), and the motion designer is asked to use it for them (#10)
@@ -37,7 +38,6 @@ All notable changes to this project are documented in this file. The format foll
 ### Fixed
 
 - The still a gate judges was taken while a line was still being typed, because a chapter's mark ignored how long typing and a cursor take; the creative director sent the same storyboard back three times for it (#10)
-
 - A finished film no longer fails its check because its voice track ended up to 70 ms before the picture (#9)
 - The art director no longer writes notes to the reviewer where a shot's focus should describe the picture (#9)
 

@@ -15,12 +15,14 @@ import { z } from 'zod'
 
 import { botMemoryPlugin, memorySettings } from '../memory/bot-memory'
 import { gateImages } from './gate-material'
+import { localProviders } from './local-providers'
 import { approvalGateSchema } from '../../shared/video'
 import { GATE_CRITERIA, studio, type StudioBot } from './team'
 
 /**
  * The model the studio's bots run on unless `LLM_MODEL` names another: the owner's ChatGPT
- * subscription, the same one LoopGTM uses. Log in once with `npm run login:chatgpt`.
+ * subscription, the same one LoopGTM uses. Log in once with `npm run login:chatgpt`. A provider
+ * kept outside the repository is loaded with `LOOPREEL_PROVIDER_MODULES` (local-providers.ts).
  */
 export const STUDIO_MODEL = 'openai-chatgpt/gpt-6.2-sol'
 
@@ -44,7 +46,7 @@ export function useOwnCredentialHome(
 const BUDGET_PER_ANSWER_USD = 1
 
 /** A bot of the cast as an agent runner, with its own instructions and `extra` as its system prompt. */
-function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: number) {
+async function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: number) {
   useOwnCredentialHome()
   const bot = studio.bot(handle)
   // Every bot reads its own instructions and notes before each run, when LoopMem is configured.
@@ -53,7 +55,11 @@ function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: 
     AgentBuilder.create()
       .input(z.object({ message: z.string() }))
       .model(process.env.LLM_MODEL ?? STUDIO_MODEL)
-      .plugins([...Provider.builtins(), ...(memory ? [botMemoryPlugin(memory, handle)] : [])])
+      .plugins([
+        ...Provider.builtins(),
+        ...(await localProviders()),
+        ...(memory ? [botMemoryPlugin(memory, handle)] : []),
+      ])
       .system(extra ? `${bot.instructions}\n\n${extra}` : bot.instructions)
       .build(),
   )
@@ -76,7 +82,7 @@ export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) 
       ? []
       : await gateImages(context.scope, context.gate)
   const gate = approvalGateSchema.safeParse(context.gate)
-  const { runner, apiKey } = botRunner(
+  const { runner, apiKey } = await botRunner(
     handle,
     gate.success ? GATE_CRITERIA[gate.data] : undefined,
     1,
@@ -109,7 +115,7 @@ export async function runStudioBot<T>(input: {
     stopOnSubmit: true,
   })
   const task = `${input.task}\n\nFinish by calling ${input.submitWith} with your work.`
-  const { runner, apiKey } = botRunner(input.handle, task, 4)
+  const { runner, apiKey } = await botRunner(input.handle, task, 4)
   const run = await runner.run(input.message, {
     apiKey,
     budget: BUDGET_PER_ANSWER_USD,
