@@ -30,22 +30,50 @@ screen and generated images in place of the real screens are out of scope.
 
 ## Status
 
-Early. This repository holds the LoopZero app the product grows in. The video engine that LoopReel
-is built around runs today inside [LoopGTM](https://github.com/getloopscale/loopgtm), where it makes
-the launch films for LoopScale products, and moves here next.
+Early. A video can be ordered, followed and reviewed through the API, and it moves through the
+stages of a studio: brief, script, art direction, screens, narration, animatic, composition, sound,
+render and a final review. Today the strategist writes the brief and the scriptwriter writes the
+script with the voice-over in both languages; the later stages do not build anything yet. The video
+engine that renders the films runs today inside [LoopGTM](https://github.com/getloopscale/loopgtm),
+where it makes the launch films for LoopScale products, and moves here next.
+
+The work stops at four gates: the brief, the script, the storyboard and the final film. With the
+autopilot on, which is the default, a creative director bot decides each gate: it approves, sends
+the stage back with notes, or rejects the video. A stage can come back three times; the review after
+that is always the owner's.
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.example .env    # then set one provider key, see below
+npm run login:chatgpt   # once: the studio's bots run on your ChatGPT subscription
 npm run dev
 ```
 
-The agent needs one model provider key in `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or
-`OPENAI_API_KEY`. The first segment of the model id in `src/server/agents/chat.ts` picks the
-provider, so `openrouter/openai/gpt-4o-mini` needs `OPENROUTER_API_KEY` even when other keys are
-set.
+`npm run login:chatgpt` prints an address and a code. The credential is kept in `~/.loopreel`, apart
+from any other app's login, and LoopZero refreshes it. `LLM_MODEL` points the bots at another model.
+
+The chat agent on the home page uses its own model, set in `src/server/agents/chat.ts`; it needs one
+provider key in `.env` (`cp .env.example .env`), such as `OPENROUTER_API_KEY` for the default
+`openrouter/openai/gpt-4o-mini`.
+
+### Ordering a video
+
+```bash
+curl -X POST http://localhost:3000/api/videos \
+  -H 'content-type: application/json' -H 'origin: http://localhost:3000' -H 'x-loopzero-action: 1' \
+  -d '{"kind":"demo","productName":"Acme Queue","brief":"What the product does and what the video should show."}'
+```
+
+| Route                          | What it does                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/videos`             | Orders a video and answers 201 with its id. `autopilot: false` sends every gate to you. An `Idempotency-Key` header makes a retry safe. |
+| `GET /api/videos/:id`          | Whether the video is working, failed, waiting at a gate (which one, which round), approved or rejected.                                 |
+| `POST /api/videos/:id/reviews` | Your review of the gate it waits at: `{"decision":"approve"}`, `{"decision":"revise","notes":"..."}` or `{"decision":"reject"}`.        |
+
+The routes are open while LoopReel has no sign-in, so LoopZero only serves them on a local address.
+The job queue and the record of who decided each gate live in memory: a restart forgets a review
+that waits for you.
 
 ## Commands
 
