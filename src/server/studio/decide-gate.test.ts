@@ -11,6 +11,7 @@ import {
   createStudioRuntime,
   decideVideoGate,
   gateRequestFor,
+  reviewByOwner,
   type GateReview,
 } from './decide-gate.js'
 import { CREATIVE_DIRECTOR, type StudioBot } from './team.js'
@@ -51,7 +52,11 @@ async function studioWith(ask: AskBot<StudioBot>, options: { autopilot: boolean 
   const runtime = createStudioRuntime({ store, ask, workflow, enqueueReview })
   const deps = { runtime, store, workflow, enqueueReview }
   const decide = (stepId: string) => decideVideoGate({ videoId: order.videoId, stepId }, deps)
-  return { workflow, store, runtime, reviews, decide, videoId: order.videoId }
+  const ownerReviews = (stepId: string, decision: GateDecision) =>
+    reviewByOwner({ videoId: order.videoId, stepId, decision, by: 'api' }, { runtime, store })
+  const resume = (payload: GateDecision) =>
+    Workflow.resume({ workflow, runId: order.videoId, payload })
+  return { workflow, store, runtime, reviews, decide, ownerReviews, resume, videoId: order.videoId }
 }
 
 describe('decideVideoGate', () => {
@@ -108,7 +113,11 @@ describe('decideVideoGate', () => {
     const bot = director({ decision: 'approve' })
     const studio = await studioWith(bot.ask, { autopilot: true })
 
-    const result = await studio.decide('approve-script-r4')
+    for (let round = 1; round <= 3; round++) {
+      await studio.resume({ decision: 'revise', notes: `Round ${round} notes.` })
+    }
+
+    const result = await studio.decide('approve-brief-r4')
 
     expect(result).toBe('waiting')
     expect(bot.asked).toEqual([])
@@ -171,5 +180,67 @@ describe('decideVideoGate', () => {
     const last = (await studio.workflow.history(studio.videoId)).at(-1)
     expect(videoStateSchema.parse(last?.state).outcome).toBe('approved')
     expect(bot.asked).toHaveLength(4)
+  })
+
+  it('leaves a stop alone once the video has moved past it', async () => {
+    const bot = director({ decision: 'reject' })
+    const studio = await studioWith(bot.ask, { autopilot: true })
+    await studio.resume({ decision: 'approve' })
+
+    const result = await studio.decide('approve-brief-r1')
+
+    expect(result).toBe('moved_on')
+    expect(bot.asked).toEqual([])
+    expect(studio.reviews).toEqual([])
+  })
+})
+
+describe('reviewByOwner', () => {
+  const approve: GateDecision = { decision: 'approve' }
+
+  it('answers the review that waits for the owner, and records it as theirs', async () => {
+    const studio = await studioWith(director(approve).ask, { autopilot: false })
+    await studio.decide('approve-brief-r1')
+
+    const result = await studio.ownerReviews('approve-brief-r1', approve)
+
+    expect(result).toEqual({ status: 'accepted' })
+    expect(studio.reviews).toEqual([
+      { runId: studio.videoId, stepId: 'approve-brief-r1', payload: approve },
+    ])
+    const record = await gateRequestFor(studio.store, studio.videoId, 'approve-brief-r1')
+    expect(record?.decision?.by).toBe('owner:api')
+  })
+
+  it('applies the owner review before the director is asked, and the director is then not asked', async () => {
+    const bot = director({ decision: 'reject' })
+    const studio = await studioWith(bot.ask, { autopilot: true })
+
+    const result = await studio.ownerReviews('approve-brief-r1', approve)
+    await studio.decide('approve-brief-r1')
+
+    expect(result).toEqual({ status: 'accepted' })
+    expect(bot.asked).toEqual([])
+    expect(studio.reviews.map((review) => review.payload)).toEqual([approve, approve])
+  })
+
+  it('refuses a review for a gate the director already decided', async () => {
+    const studio = await studioWith(director({ decision: 'reject' }).ask, { autopilot: true })
+    await studio.decide('approve-brief-r1')
+
+    const result = await studio.ownerReviews('approve-brief-r1', approve)
+
+    expect(result).toEqual({ status: 'already_decided', by: `bot:${CREATIVE_DIRECTOR}` })
+    expect(studio.reviews.map((review) => review.payload)).toEqual([{ decision: 'reject' }])
+  })
+
+  it('refuses a second, different review of the same gate', async () => {
+    const studio = await studioWith(director(approve).ask, { autopilot: false })
+    await studio.ownerReviews('approve-brief-r1', approve)
+
+    const result = await studio.ownerReviews('approve-brief-r1', { decision: 'reject' })
+
+    expect(result).toEqual({ status: 'already_decided', by: 'owner:api' })
+    expect(studio.reviews).toHaveLength(1)
   })
 })

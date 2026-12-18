@@ -4,6 +4,7 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { describe, expect, it } from 'vitest'
 
 import type { RecordedDecision, VideoState } from '../pipeline/make-video.js'
+import { scriptSchema } from '../../shared/video.js'
 import { sampleBrief, sampleScript } from '../pipeline/sample-stages.js'
 import { createStudioStages, MissingBriefError, revisionNotes, type RunBot } from './stages.js'
 
@@ -84,14 +85,17 @@ describe('studio stages', () => {
       MissingBriefError,
     )
   })
+})
 
-  it('refuses a script that does not open on the hook', async () => {
-    const [, ...afterHook] = sampleScript.beats
-    const { run } = fakeRun({ beats: [...afterHook, sampleScript.beats[0]] })
+describe('scriptSchema', () => {
+  // The bot submits through createResultCapture, which sends a refused script back to it to fix.
+  it('refuses a script that does not open on the hook', () => {
+    const [hook, ...afterHook] = sampleScript.beats
 
-    await expect(
-      createStudioStages(run).planScript(stateWith({ brief: sampleBrief }), ctx),
-    ).rejects.toThrow('the script opens on the hook')
+    const parsed = scriptSchema.safeParse({ beats: [...afterHook, hook] })
+
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.message).toContain('the script opens on the hook')
   })
 })
 
