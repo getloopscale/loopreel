@@ -4,7 +4,7 @@ Run as: blender -b --factory-startup --python object.py -- object.json out.png
 
 The JSON follows sceneObjectSchema in src/shared/scene-object.ts and was validated there. This
 script reads only numbers and names from it; it never evaluates anything in it. The studio (floor,
-curved backdrop, five softboxes, a 76 mm portrait camera) is the one of the LoopScale film's lamp.
+curved backdrop, four softboxes, a 76 mm portrait camera) is the one of the LoopScale film's lamp.
 """
 
 import json
