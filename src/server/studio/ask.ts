@@ -12,6 +12,7 @@ import { resolveProvider } from 'loopzero/server/agent'
 import type { AskBot } from 'loopzero-team'
 import { z } from 'zod'
 
+import { botMemoryPlugin, memorySettings } from '../memory/bot-memory'
 import { studio, type StudioBot } from './team'
 
 /**
@@ -43,11 +44,13 @@ const BUDGET_PER_ANSWER_USD = 1
 function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: number) {
   useOwnCredentialHome()
   const bot = studio.bot(handle)
+  // Every bot reads its own instructions and notes before each run, when LoopMem is configured.
+  const memory = memorySettings()
   const compiled = compileAgentDefinition(
     AgentBuilder.create()
       .input(z.object({ message: z.string() }))
       .model(process.env.LLM_MODEL ?? STUDIO_MODEL)
-      .plugins(Provider.builtins())
+      .plugins([...Provider.builtins(), ...(memory ? [botMemoryPlugin(memory, handle)] : [])])
       .system(extra ? `${bot.instructions}\n\n${extra}` : bot.instructions)
       .build(),
   )
