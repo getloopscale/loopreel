@@ -9,6 +9,9 @@
     "url": "git+https://github.com/getloopscale/loopreel.git"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "dev": "loopzero dev",
     "build": "loopzero build",
