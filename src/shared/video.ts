@@ -21,7 +21,14 @@ export type VideoLanguage = z.infer<typeof videoLanguageSchema>
 export const videoRequestSchema = z.object({
   videoId: z.uuid(),
   kind: videoKindSchema,
-  productName: z.string().trim().min(1).max(120),
+  // One line: the name reaches the bots' prompts as is, and a line break would let it pose as a
+  // new instruction.
+  productName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[^\r\n]*$/, 'productName must be one line'),
   brief: z.string().trim().min(1).max(4000),
   autopilot: z.boolean().default(true),
 })

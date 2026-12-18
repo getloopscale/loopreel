@@ -6,8 +6,8 @@ import { gateDecisionSchema } from '../../../../shared/video'
 import { reviewStepId } from '../../../pipeline/make-video'
 import { videoStatus } from '../../../pipeline/video-status'
 import { makeVideo } from '../../../pipeline/videos'
-import { gateRequestFor } from '../../../studio/decide-gate'
-import { enqueueReviewOn, studioRuntimeOn } from '../../../studio/runtime'
+import { reviewByOwner } from '../../../studio/decide-gate'
+import { studioRuntimeOn } from '../../../studio/runtime'
 import { studioStore } from '../../../studio/store'
 
 const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', message })
@@ -17,9 +17,9 @@ const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', mess
  * is applied by a job, so the answer is 202 and the next stages run in the worker. Two clicks on the
  * same review queue it once.
  *
- * A review that waits for the owner is answered through the studio team, which records who decided.
- * The owner may also step in while the creative director has the gate: the first decision to reach
- * the gate is the one applied.
+ * The review is recorded in the studio team as the owner's. It is refused with 409 when the gate was
+ * already decided, by the creative director or by an earlier review, so a 202 always means this is
+ * the review the video goes on with.
  *
  * Public while LoopReel has no sign-in, like the route that orders a video.
  */
@@ -36,12 +36,13 @@ export const POST = route()
       throw conflict(`${status.gate} used every revision; approve or reject it`)
     }
     const stepId = reviewStepId(status.gate, status.round)
-    const request = await gateRequestFor(studioStore, params.id, stepId)
-    if (request && !request.decision) {
-      // No sign-in yet, so the owner is recorded as whoever called the API.
-      await studioRuntimeOn(ctx.queue).answer(request.id, { outcome: body, by: 'api' })
-    } else {
-      enqueueReviewOn(ctx.queue)({ runId: params.id, stepId, payload: body })
+    // No sign-in yet, so the owner is recorded as whoever called the API.
+    const result = await reviewByOwner(
+      { videoId: params.id, stepId, decision: body, by: 'api' },
+      { runtime: studioRuntimeOn(ctx.queue), store: studioStore },
+    )
+    if (result.status === 'already_decided') {
+      throw conflict(`${status.gate} round ${status.round} was already decided by ${result.by}`)
     }
     return Response.json({ gate: status.gate, round: status.round }, { status: 202 })
   })

@@ -9,7 +9,7 @@ import {
 } from 'loopzero-team'
 import { z } from 'zod'
 
-import { gateDecisionSchema, type GateDecision } from '../../shared/video'
+import { gateDecisionSchema, type ApprovalGate, type GateDecision } from '../../shared/video'
 import { gateAt, videoStateSchema } from '../pipeline/make-video'
 import { UnknownWaitingStepError } from '../pipeline/video-status'
 import { studio, type StudioBot } from './team'
@@ -30,6 +30,14 @@ export class MissingOrderError extends Error {
   constructor(videoId: string) {
     super(`video ${videoId} waits at a gate, but its history holds no order`)
     this.name = 'MissingOrderError'
+  }
+}
+
+/** An owner policy decided without waiting for the owner: loopzero-team broke its contract. */
+export class OwnerPolicyDecidedError extends Error {
+  constructor(gate: string) {
+    super(`an owner policy on ${gate} decided at once instead of waiting for the owner`)
+    this.name = 'OwnerPolicyDecidedError'
   }
 }
 
@@ -71,13 +79,27 @@ export function createStudioRuntime(deps: {
   })
 }
 
-/** The request for this gate review, pending or decided, if one was made. */
+/**
+ * The request for this gate review, if one was made: the first one decided, or else the first one
+ * still pending. Two can exist when the owner and the director reach the same stop at once.
+ */
 export async function gateRequestFor(
   store: TeamStore,
   videoId: string,
   stepId: string,
 ): Promise<GateRecord | undefined> {
-  return (await store.list(videoId)).find((record) => stepOf(record) === stepId)
+  const records = (await store.list(videoId)).filter((record) => stepOf(record) === stepId)
+  return records.find((record) => record.decision !== undefined) ?? records[0]
+}
+
+/** Whether the run still waits at `stepId`: a review for an older stop must not be decided again. */
+async function stillWaitingAt(
+  workflow: Pick<Workflow, 'listRuns'>,
+  videoId: string,
+  stepId: string,
+): Promise<boolean> {
+  const run = (await workflow.listRuns()).find((listed) => listed.runId === videoId)
+  return run?.status === 'suspended' && run.currentStepId === stepId
 }
 
 /**
@@ -86,7 +108,8 @@ export async function gateRequestFor(
  * decision resumes the video; a review for the owner waits for `POST /api/videos/:id/reviews`.
  *
  * Safe to run again for the same stop: a request already made is not made twice, and a decision
- * already taken is sent again, in case the run before stopped between deciding and resuming.
+ * already taken is sent again, in case the run before stopped between deciding and resuming. A run
+ * that already left the stop, because the owner reviewed it first, is left alone.
  *
  * A reply from the director that is not a valid decision sends the review to the owner, so a video
  * never waits for a bot that cannot answer. Any other failure (the model is down) is thrown for the
@@ -97,13 +120,14 @@ export async function decideVideoGate(
   deps: {
     runtime: StudioRuntime
     store: TeamStore
-    workflow: Pick<Workflow, 'history'>
+    workflow: Pick<Workflow, 'history' | 'listRuns'>
     enqueueReview: EnqueueReview
   },
-): Promise<'decided' | 'waiting'> {
+): Promise<'decided' | 'waiting' | 'moved_on'> {
   const { videoId, stepId } = input
   const review = gateAt(stepId)
   if (!review) throw new UnknownWaitingStepError(videoId, stepId)
+  if (!(await stillWaitingAt(deps.workflow, videoId, stepId))) return 'moved_on'
 
   const existing = await gateRequestFor(deps.store, videoId, stepId)
   if (existing?.decision) {
@@ -140,4 +164,50 @@ export async function decideVideoGate(
   if (decision.status === 'waiting') return 'waiting'
   deps.enqueueReview({ runId: videoId, stepId, payload: decision.outcome })
   return 'decided'
+}
+
+/** How an owner's review went: applied, or refused because the gate was already decided. */
+export type OwnerReviewResult =
+  { readonly status: 'accepted' } | { readonly status: 'already_decided'; readonly by: string }
+
+/**
+ * Applies the owner's review of the gate a video waits at, and records it in the studio team as the
+ * owner's. A review that waits for the owner is answered; when the gate has no request yet (the
+ * director has not been asked, or is still thinking), the owner's decision is recorded and applied
+ * at once. A gate someone already decided is refused, so the owner never gets a success for a
+ * review that is not the one applied.
+ */
+export async function reviewByOwner(
+  input: { videoId: string; stepId: string; decision: GateDecision; by: string },
+  deps: { runtime: StudioRuntime; store: TeamStore },
+): Promise<OwnerReviewResult> {
+  const { videoId, stepId } = input
+  const review = gateAt(stepId)
+  if (!review) throw new UnknownWaitingStepError(videoId, stepId)
+  const decidedBy = async (): Promise<OwnerReviewResult> => {
+    const record = await gateRequestFor(deps.store, videoId, stepId)
+    return { status: 'already_decided', by: record?.decision?.by ?? 'someone else' }
+  }
+
+  const existing = await gateRequestFor(deps.store, videoId, stepId)
+  if (existing?.decision) return decidedBy()
+  const requestId =
+    existing?.id ??
+    (await ownerRequest(deps.runtime, review.gate, {
+      scope: videoId,
+      subject: { kind: 'video', id: videoId, stepId, round: review.round },
+    }))
+  const answered = await deps.runtime.answer(requestId, { outcome: input.decision, by: input.by })
+  return answered === 'settled' ? { status: 'accepted' } : decidedBy()
+}
+
+/** Opens a request for the owner on `gate` and returns its id. */
+async function ownerRequest(
+  runtime: StudioRuntime,
+  gate: ApprovalGate,
+  request: { scope: string; subject: GateRecord['subject'] },
+): Promise<string> {
+  const opened = await runtime.decide(gate, { ...request, policy: { by: 'owner' } })
+  if (opened.status !== 'waiting') throw new OwnerPolicyDecidedError(gate)
+  return opened.requestId
 }

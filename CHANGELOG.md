@@ -15,4 +15,5 @@ All notable changes to this project are documented in this file. The format foll
 - `POST /api/videos` accepts an `Idempotency-Key` header, so a retried order returns the same video instead of making a second one (#1)
 - A studio team of ten bots, where the creative director decides every gate while the autopilot is on; an order sends `autopilot: false` to review every gate itself (#1)
 - The strategist writes a real brief and the scriptwriter a real script, with the voice-over in Brazilian Portuguese and English; a claim the order does not back is kept out of the film (#1)
+- `POST /api/videos/:id/retry` tries a failed video again from the last step that finished (#2)
 - `npm run login:chatgpt` logs the bots in to a ChatGPT subscription, kept apart from other apps' logins (#1)
