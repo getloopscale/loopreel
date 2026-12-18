@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A video is made to the end: the narrator voices each line in Brazilian Portuguese and English with ElevenLabs (`ELEVENLABS_API_KEY`, voice `LOOPREEL_VOICE_ID`), the motion designer animates one scene per chapter, and each language is rendered to `<product>-<language>.mp4` with the voice mixed to -16 LUFS (#8)
+- The storyboard gate shows a contact sheet per language, one still per chapter, and the film gate a frame of each chapter of the delivered films; under the autopilot the creative director judges both on the pictures (#8)
+- `GET /api/videos/:id/material` returns what a reviewer judges, from the brief to the delivered films, with a URL for each picture, voice line and film (#8)
+- `GET /api/videos/:id/files/<file>` serves a video's stills, objects, voice lines and films (#8)
 - A video's art direction is real: the art director picks a dark or light background, plans one shot per beat of the script with its transition and focus, and names up to two physical objects, each designed and rendered once and kept with the video's files as `object-<name>.png` (in `LOOPREEL_VIDEO_DIR`, default `.data/videos`) (#7)
 - The art director designs a scene object from what the object must show, and `npm run design:object -- "<product>" "<object>" <out.png>` designs and renders one; a design that does not stand on the floor or fill the frame goes back to the bot with the reason (#6)
 - The studio bots remember: with `LOOPMEM_URL` and `LOOPMEM_API_KEY` set, each bot reads its own instructions and notes before every run, and the notes of an owner's review are kept for the bots whose work the gate judged (#6)
@@ -16,6 +20,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- ElevenLabs narration counts against the 20 USD monthly cap, reserved before each line is spoken; `ELEVENLABS_BASE_URL` points it at another endpoint (#8)
 - The scriptwriter and the story method no longer put people on screen, since the film draws none: a person in the story is shown through what they type, read or click (#7)
 
 ## [0.1.0] - 2026-12-18

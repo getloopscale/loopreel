@@ -14,7 +14,17 @@ import {
   type VideoStages,
   type VideoState,
 } from './make-video.js'
-import { sampleArtDirection, sampleBrief, sampleScript } from './sample-stages.js'
+import {
+  sampleAnimatic,
+  sampleArtDirection,
+  sampleBrief,
+  sampleComposition,
+  sampleNarration,
+  sampleRender,
+  sampleReview,
+  sampleScript,
+  sampleSound,
+} from './sample-stages.js'
 
 /** Stages that record what ran, and the notes each one was given, so a test can follow the work. */
 function recordingStages() {
@@ -37,13 +47,13 @@ function recordingStages() {
     buildScreens: done('screens'),
     narrate: (_state, language) => {
       calls.push(`narration:${language}`)
-      return Promise.resolve({ stage: 'narration', built: false as const, language })
+      return Promise.resolve(sampleNarration(language))
     },
-    buildAnimatic: done('animatic'),
-    compose: done('composition'),
-    designSound: done('sound'),
-    render: done('render'),
-    review: done('review'),
+    buildAnimatic: recorded('animatic', sampleAnimatic()),
+    compose: recorded('composition', sampleComposition),
+    designSound: recorded('sound', sampleSound),
+    render: recorded('render', sampleRender),
+    review: recorded('review', sampleReview),
   }
   return { stages, calls, notesSeen }
 }

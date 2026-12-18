@@ -1,0 +1,180 @@
+import { join, relative } from 'node:path'
+
+import { DESIGN_FRAME } from '../../shared/scene'
+import { subtitleCues } from '../../shared/timeline'
+import type { VideoLanguage } from '../../shared/video'
+import { assembleFilm } from '../film/assemble'
+import { composeFilm } from '../film/compose'
+import { frameAt } from '../film/frames'
+import { renderFilm, writeComposition } from '../film/render'
+import { voiceTrack } from '../film/voice-track'
+import type {
+  CompositionResult,
+  FilmPlan,
+  FilmReview,
+  RenderResult,
+  SoundResult,
+  VideoState,
+} from '../pipeline/make-video'
+import { videoDirOf } from '../video-files'
+import { MissingStoryboardPartError } from './animatic'
+
+/** The tools the last stages call, real unless a test swaps one. */
+export type FilmTools = {
+  renderFilm: typeof renderFilm
+  assembleFilm: typeof assembleFilm
+  voiceTrack: typeof voiceTrack
+  frameAt: typeof frameAt
+}
+
+export const realFilmTools: FilmTools = { renderFilm, assembleFilm, voiceTrack, frameAt }
+
+/** Every delivered film says what in it is not real. */
+export const FILM_COMMENT =
+  'Made by LoopReel. Narrated by a synthetic voice (ElevenLabs); screens are rebuilt with made-up data.'
+
+/** A stage after the storyboard that runs without the part it builds on. */
+export class MissingFilmPartError extends Error {
+  constructor(videoId: string, stage: string, part: string) {
+    super(`video ${videoId} reached ${stage} without ${part}`)
+    this.name = 'MissingFilmPartError'
+  }
+}
+
+function filmsOf(state: VideoState): FilmPlan[] {
+  const films = state.animatic?.films
+  if (!films?.length) throw new MissingStoryboardPartError(state.request.videoId, 'an animatic')
+  return films
+}
+
+const filmDir = (root: string, language: VideoLanguage) => join(root, `film-${language}`)
+
+/** Motion: writes the approved animatic of each language as the composition the render draws. */
+export async function compose(state: VideoState, videoDir?: string): Promise<CompositionResult> {
+  const root = videoDirOf(state.request.videoId, videoDir)
+  const ratio = state.animatic?.ratio ?? '16:9'
+  const films = []
+  for (const film of filmsOf(state)) {
+    const dir = filmDir(root, film.language)
+    await writeComposition(dir, composeFilm(film.timeline, film.scenes, ratio), root)
+    films.push({ language: film.language, dir: relative(root, dir) })
+  }
+  return { films }
+}
+
+/** Sound: each language's narration placed where its takes start, as one track. */
+export async function designSound(
+  state: VideoState,
+  tools: Pick<FilmTools, 'voiceTrack'>,
+  videoDir?: string,
+): Promise<SoundResult> {
+  const root = videoDirOf(state.request.videoId, videoDir)
+  const tracks = []
+  for (const film of filmsOf(state)) {
+    const narration = state.narrations?.find((n) => n.language === film.language)
+    if (!narration)
+      throw new MissingFilmPartError(
+        state.request.videoId,
+        'the sound',
+        `the ${film.language} narration`,
+      )
+    const file = `voice-${film.language}.wav`
+    await tools.voiceTrack(
+      film.timeline.takes.map((take, i) => ({
+        file: join(root, narration.lines[i]?.file ?? ''),
+        start: take.start,
+        gainDb: take.gainDb,
+      })),
+      film.timeline.duration,
+      join(root, file),
+    )
+    tracks.push({ language: film.language, file })
+  }
+  return { tracks }
+}
+
+/**
+ * Render: draws each language's composition, then delivers it with its voice, its subtitles (off
+ * by default) and its chapters. Each file is checked before it takes its name.
+ */
+export async function render(
+  state: VideoState,
+  tools: Pick<FilmTools, 'renderFilm' | 'assembleFilm'>,
+  videoDir?: string,
+): Promise<RenderResult> {
+  const { request } = state
+  const root = videoDirOf(request.videoId, videoDir)
+  const ratio = state.animatic?.ratio ?? '16:9'
+  const frame = DESIGN_FRAME[ratio]
+  const films = []
+  for (const film of filmsOf(state)) {
+    const track = state.sound?.tracks.find((t) => t.language === film.language)
+    const narration = state.narrations?.find((n) => n.language === film.language)
+    if (!track || !narration)
+      throw new MissingFilmPartError(request.videoId, 'the render', `the ${film.language} sound`)
+    const { timeline } = film
+    const silent = join(root, `render-${film.language}.mp4`)
+    await tools.renderFilm(filmDir(root, film.language), silent, {
+      fps: timeline.fps,
+      duration: timeline.duration,
+      ratio,
+    })
+    const file = `${
+      request.productName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'film'
+    }-${film.language}.mp4`
+    await tools.assembleFilm(
+      {
+        video: silent,
+        narrated: join(root, track.file),
+        cues: subtitleCues(
+          timeline,
+          narration.lines.map((line) => line.seconds),
+        ),
+        timeline,
+        language: film.language,
+        title: request.productName,
+        comment: FILM_COMMENT,
+      },
+      join(root, file),
+      { ...frame, fps: timeline.fps, frames: Math.ceil(timeline.duration * timeline.fps) },
+    )
+    films.push({ language: film.language, file, seconds: timeline.duration })
+  }
+  return { films }
+}
+
+/**
+ * Review: a frame of each delivered film at every chapter's mark, the pictures the film gate is
+ * judged on, and the problems the contact sheets found.
+ */
+export async function reviewFilm(
+  state: VideoState,
+  tools: Pick<FilmTools, 'frameAt'>,
+  videoDir?: string,
+): Promise<FilmReview> {
+  const root = videoDirOf(state.request.videoId, videoDir)
+  const films = []
+  for (const film of filmsOf(state)) {
+    const delivered = state.render?.films.find((f) => f.language === film.language)
+    if (!delivered)
+      throw new MissingFilmPartError(
+        state.request.videoId,
+        'the review',
+        `the ${film.language} film`,
+      )
+    const frames = []
+    for (const [chapter, { mark }] of film.timeline.chapters.entries()) {
+      const file = `review-${film.language}-${chapter + 1}.jpg`
+      await tools.frameAt(join(root, delivered.file), mark, join(root, file))
+      frames.push({ chapter, at: mark, file })
+    }
+    films.push({ language: film.language, frames })
+  }
+  const problems = filmsOf(state).flatMap((film) =>
+    film.sheet.problems.map((p) => `${film.language}, chapter ${p.chapter + 1}: ${p.problem}`),
+  )
+  return { films, problems }
+}

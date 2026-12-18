@@ -13,8 +13,18 @@ import {
 import { pendingStages, type VideoStages, type VideoState } from '../pipeline/make-video'
 import { modalClient } from '../modal'
 import { spendLedger } from '../spend'
+import { buildAnimatic } from './animatic'
 import { directArt, type RenderObject } from './art-direction'
+import {
+  compose,
+  designSound,
+  realFilmTools,
+  render,
+  reviewFilm,
+  type FilmTools,
+} from './film-stages'
 import { runStudioBot } from './ask'
+import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
 
@@ -137,18 +147,38 @@ const renderObjectOnModal: RenderObject = async (brief, signal) => {
   return render.png
 }
 
-/**
- * The studio's stages: the brief, the script and the art direction by their bots, the rest still
- * to be built.
- */
-export function createStudioStages(
-  run: RunBot = runStudioBot,
-  renderObject: RenderObject = renderObjectOnModal,
-): VideoStages {
+/** What the studio's stages call outside the process; the real services unless a test says otherwise. */
+export type StudioServices = {
+  run: RunBot
+  renderObject: RenderObject
+  speak: Speak
+  film: FilmTools
+  /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
+  videoDir?: string
+}
+
+/** The real services, each made on its first call, so a missing key fails the stage that needs it. */
+const realServices: StudioServices = {
+  run: runStudioBot,
+  renderObject: renderObjectOnModal,
+  speak: (lines, signal) => elevenLabsSpeech()(lines, signal),
+  film: realFilmTools,
+}
+
+/** The studio's stages, by their bots, with the ones still to be built passing through. */
+export function createStudioStages(overrides: Partial<StudioServices> = {}): VideoStages {
+  const services = { ...realServices, ...overrides }
+  const { run } = services
   return {
     ...pendingStages,
     writeBrief: (state, ctx) => writeBrief(run, state, ctx),
     planScript: (state, ctx) => planScript(run, state, ctx),
-    directArt: (state, ctx) => directArt({ run, renderObject }, state, ctx),
+    directArt: (state, ctx) => directArt(services, state, ctx),
+    narrate: (state, language, ctx) => narrate(services, state, language, ctx),
+    buildAnimatic: (state, ctx) => buildAnimatic(services, state, ctx),
+    compose: (state) => compose(state, services.videoDir),
+    designSound: (state) => designSound(state, services.film, services.videoDir),
+    render: (state) => render(state, services.film, services.videoDir),
+    review: (state) => reviewFilm(state, services.film, services.videoDir),
   }
 }
