@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { videoOrderSchema, type VideoOrder } from '../../../shared/video'
 import { videoIdFor } from '../../pipeline/video-id'
+import { listVideos, recordOrder } from '../../pipeline/video-list'
 import { orderedRequest } from '../../pipeline/video-status'
 import { makeVideo } from '../../pipeline/videos'
 
@@ -51,6 +52,7 @@ export const POST = route()
       })
     }
     if (!started) {
+      await recordOrder({ ...body, videoId }, new Date())
       ctx.queue.enqueue(
         'make-video',
         { ...body, videoId },
@@ -59,4 +61,10 @@ export const POST = route()
     }
     return Response.json({ videoId }, { status: 201 })
   })
+  .build()
+
+/** Every video ordered here, the latest first, with where each one is now. */
+export const GET = route()
+  .policy('public')
+  .handler(() => listVideos(makeVideo))
   .build()

@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A Videos page lists every video ordered, newest first, orders a new one, and shows each video's state with its brief, script, art direction, narration, storyboard and films, where the owner approves, revises or rejects the gate it waits at; `GET /api/videos` returns the list (#9)
+- The creative director judges each gate by its own criteria, in three tiers, and while the film does not work at all (no product on screen, unreadable, a claim without backing) its notes are about that only, not about finish (#9)
+- A bot that ends its turn without submitting its work fails with what it said instead, so a failed stage shows why (#9)
+- The motion designer's scenes are refused when they set text too small to read: under 32 px in a wide film, under 44 px in a vertical one (#9)
 - A video is made to the end: the narrator voices each line in Brazilian Portuguese and English with ElevenLabs (`ELEVENLABS_API_KEY`, voice `LOOPREEL_VOICE_ID`), the motion designer animates one scene per chapter, and each language is rendered to `<product>-<language>.mp4` with the voice mixed to -16 LUFS (#8)
 - The storyboard gate shows a contact sheet per language, one still per chapter, and the film gate a frame of each chapter of the delivered films; under the autopilot the creative director judges both on the pictures (#8)
 - `GET /api/videos/:id/material` returns what a reviewer judges, from the brief to the delivered films, with a URL for each picture, voice line and film (#8)
@@ -20,8 +24,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The bots write and draw to the bar of Anthropic's launch films: one case followed from the input to a visible result, a working screen of the product in most of a launch or demo, a word budget per second of film, framing built around the one picture that proves the promise, and interface motion that changes state in place (#9)
 - ElevenLabs narration counts against the 20 USD monthly cap, reserved before each line is spoken; `ELEVENLABS_BASE_URL` points it at another endpoint (#8)
 - The scriptwriter and the story method no longer put people on screen, since the film draws none: a person in the story is shown through what they type, read or click (#7)
+
+### Fixed
+
+- A finished film no longer fails its check because its voice track ended up to 70 ms before the picture (#9)
+- The art director no longer writes notes to the reviewer where a shot's focus should describe the picture (#9)
 
 ## [0.1.0] - 2026-12-18
 

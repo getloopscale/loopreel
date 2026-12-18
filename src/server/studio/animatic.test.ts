@@ -65,6 +65,24 @@ describe('motionSchema', () => {
     ])
   })
 
+  it('sends back text too small to read in the film', () => {
+    const scenes = [
+      { primitives: [{ ...label('Fine print', 0), size: 24 }] },
+      { primitives: [label('Hi', 0)] },
+    ]
+    expect(issues(schema.safeParse({ scenes }))).toEqual([
+      'scene 0 primitive 0 sets "Fine print" at 24 px, too small to read; text in a 16:9 film is at least 32 px',
+    ])
+  })
+
+  it('holds text in a vertical film to a larger floor, for the phone', () => {
+    const vertical = motionSchema([2], [], '9:16')
+    const scenes = [{ primitives: [{ ...label('Small', 0), size: 40 }] }]
+    expect(issues(vertical.safeParse({ scenes }))).toEqual([
+      'scene 0 primitive 0 sets "Small" at 40 px, too small to read; text in a 9:16 film is at least 44 px',
+    ])
+  })
+
   it('wants one scene per shot', () => {
     expect(issues(schema.safeParse({ scenes: [{ primitives: [label('Hi', 0)] }] }))).toEqual([
       'the film has 2 shots; give exactly one scene per shot',

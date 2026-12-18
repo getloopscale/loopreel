@@ -222,3 +222,10 @@ export const videoStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('rejected') }),
 ])
 export type VideoStatus = z.infer<typeof videoStatusSchema>
+
+/** One video in the list: what was ordered, when, and where it is now. */
+export const videoSummarySchema = videoRequestSchema.extend({
+  orderedAt: z.iso.datetime(),
+  state: videoStatusSchema,
+})
+export type VideoSummary = z.infer<typeof videoSummarySchema>

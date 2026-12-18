@@ -80,14 +80,14 @@ function revisionLines(previous: unknown, notes: string | undefined): string[] {
 }
 
 const BRIEF_TASK = [
-  'Close the brief for the video ordered. Everything after it is built from this brief, so leave nothing for the team to guess.',
-  '- "audience": who watches, specific enough to picture one person.',
-  '- "pain": what bothers that person today, in their own words.',
-  '- "promise": the one thing they must leave knowing.',
-  '- "claims": only facts the request states. A claim the request makes without anything to back it does not go here.',
+  'Close the brief for the video ordered. Everything after it is built from this brief, so leave nothing for the team to guess. A brief is a decision, not a summary of the request: choose.',
+  '- "audience": who watches, specific enough to picture one person: their job, the tool they use today and the moment they would watch this.',
+  '- "pain": what bothers that person today, in their own words, as they would say it to a colleague.',
+  '- "promise": the one thing they must leave knowing, in one sentence of at most 15 words, with no "and". If you need two sentences, you have two films: keep the stronger one.',
+  '- "claims": only facts the request states, each one something a screen can show. A claim the request makes without anything to back it does not go here.',
   '- "openQuestions": what the request leaves open, and each claim it makes without backing. The team works around these; it never fills them in.',
-  '- "callToAction": the one next step, or "none" when the video only teaches.',
-  '- "durationSeconds": the length the story needs, within what its kind allows.',
+  '- "callToAction": the one next step, with the place to take it when the request gives one, or "none" when the video only teaches.',
+  '- "durationSeconds": the length the story needs, within what its kind allows. Shorter wins: a launch film with one case lands in 45 to 75 seconds.',
   'Write the brief in English.',
 ].join('\n')
 
@@ -109,13 +109,22 @@ async function writeBrief(run: RunBot, state: VideoState, ctx: StepContext): Pro
   })
 }
 
+/**
+ * The word budget. The owner's reference film (90 s, LoopScale's production manual) speaks 169
+ * Brazilian Portuguese words in 61 s of voice: 2.76 words a second while speaking, about a third of
+ * the film left to the picture, so 1.9 words per second of film. English promo narration runs at
+ * 130 to 150 words a minute while speaking (voice-over guides, read 2026-12-18), which leaves about
+ * 1.6 per second of film at the same share of silence.
+ */
 const SCRIPT_TASK = [
   'Write the script of the video from the approved brief.',
-  '- One entry per beat, in the order the film plays them. The first is the hook.',
-  '- "onScreen" says what the viewer sees: a screen of the product doing the work, words on screen, or a physical object the story is about. The film draws no people: show the person in the story through what they type, read or click. Never a screen of something the product does not do, and never a note to the crew.',
-  `- "voiceover" is what the narrator says over the beat, in each language (${VIDEO_LANGUAGES.join(', ')}): one or two short spoken sentences, plain words, nothing a narrator cannot read aloud. Write each language as a native speaker would say it, not as a translation.`,
+  '- One entry per continuous framing, in the order the film plays them; the first is the hook. Repeat a beat type for a closer view or a new screen. Keep an action and the response it causes in one entry when the framing stays the same.',
+  '- "onScreen" says exactly what the viewer sees, so the art director and the screen builder can draw it without asking: which screen of the product, the exact visible text (what the person types, word for word, and the labels, values and controls that matter), the action, and the state the entry ends on. Or a standalone line of words of at most 7 words. Or a physical object the story is about. The film draws no people: show the person in the story through what they type, read or click. Never a screen of something the product does not do, and never a note to the crew.',
+  `- "voiceover" is what the narrator says over the entry, in each language (${VIDEO_LANGUAGES.join(', ')}). Write each language as a native speaker would say it, not as a translation.`,
+  '- Write for the ear: at most two short sentences per entry, and a few words is often better, so the picture has room. Each sentence under 15 words, one idea, plain words, active verbs, no parentheses, slashes, symbols, abbreviations or lists. Numbers as a speaker says them ("forty percent", "quarenta por cento").',
+  '- The voice adds what the picture cannot show (why it matters, what it changes) and does not recite the screen; name a control only when the viewer needs it to act. Keep the voice light over the decisive change, so the viewer can watch it happen.',
   '- A spoken fact is one of the brief\'s "claims". Nothing from "openQuestions" is stated as true.',
-  '- The whole voice-over fits the brief\'s "durationSeconds" said calmly.',
+  '- The whole voice-over fits the brief\'s "durationSeconds" said calmly, with a third of the film left to the picture alone: about 1.9 words per second of film in Brazilian Portuguese and 1.6 in English. A film of 60 seconds carries about 115 Portuguese words and 95 English ones; never more. The recorded voice sets the final timing.',
 ].join('\n')
 
 /** Scriptwriter: the hook, the beats and the voice-over in both languages, from the brief. */
