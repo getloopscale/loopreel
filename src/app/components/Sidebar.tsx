@@ -1,7 +1,7 @@
 import { ThemeSwitcher } from 'loopzero-ui'
 import { Button } from 'loopzero-ui'
 import { Link } from 'loopzero/client'
-import { Info, PanelLeftClose, SquarePen, Trash2 } from 'lucide-react'
+import { Clapperboard, Info, PanelLeftClose, SquarePen, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 
 import { AGENT } from '../../shared/agent'
@@ -94,6 +94,17 @@ export function Sidebar({
             <SquarePen className="size-4" aria-hidden />
             New chat
           </Button>
+          <Link
+            to="/videos"
+            prefetch="intent"
+            onClick={() => {
+              if (drawerOpen) onClose()
+            }}
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 text-sm transition-colors hover:bg-muted/60 max-md:min-h-11 md:min-h-9"
+          >
+            <Clapperboard className="size-4" aria-hidden />
+            Videos
+          </Link>
         </div>
 
         <nav aria-label="Recent conversations" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
