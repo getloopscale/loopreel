@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { route } from 'loopzero/server/define'
+import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { videoOrderSchema, type VideoOrder } from '../../../shared/video'
@@ -36,28 +37,18 @@ export const POST = route()
     const header = request.headers.get('idempotency-key')
     const key = header === null ? undefined : idempotencyKeySchema.safeParse(header)
     if (key && !key.success) {
-      return Response.json(
-        {
-          error: {
-            code: 'BAD_REQUEST',
-            message: 'Idempotency-Key must be 8 to 200 characters',
-          },
-        },
-        { status: 400 },
-      )
+      throw new LoopZeroError({
+        code: 'BAD_REQUEST',
+        message: 'Idempotency-Key must be 8 to 200 characters',
+      })
     }
     const videoId = key ? videoIdFor(key.data) : randomUUID()
     const started = key ? await orderedRequest(makeVideo, videoId) : undefined
     if (started && !sameOrder(started, body)) {
-      return Response.json(
-        {
-          error: {
-            code: 'CONFLICT',
-            message: 'This Idempotency-Key was already used for a different order',
-          },
-        },
-        { status: 409 },
-      )
+      throw new LoopZeroError({
+        code: 'CONFLICT',
+        message: 'This Idempotency-Key was already used for a different order',
+      })
     }
     if (!started) {
       ctx.queue.enqueue(

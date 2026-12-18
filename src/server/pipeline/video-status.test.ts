@@ -61,4 +61,19 @@ describe('videoStatus', () => {
 
     expect(await videoStatus(workflow, videoId)).toEqual({ status: 'approved' })
   })
+
+  it('reports failed, after the last step that finished, when a stage fails', async () => {
+    const stages: VideoStages = {
+      ...pendingStages,
+      writeBrief: () => Promise.reject(new Error('strategist unavailable')),
+    }
+    const workflow = createMakeVideoWorkflow({ stages, persistence })
+    const input = request()
+    await workflow.run(input, { runId: input.videoId }).catch(() => undefined)
+
+    expect(await videoStatus(workflow, input.videoId)).toEqual({
+      status: 'failed',
+      afterStep: 'accept-request',
+    })
+  })
 })

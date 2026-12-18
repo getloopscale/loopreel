@@ -1,4 +1,5 @@
 import { route } from 'loopzero/server/define'
+import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { gateDecisionSchema } from '../../../../shared/video'
@@ -9,8 +10,7 @@ import { gateRequestFor } from '../../../studio/decide-gate'
 import { enqueueReviewOn, studioRuntimeOn } from '../../../studio/runtime'
 import { studioStore } from '../../../studio/store'
 
-const conflict = (message: string) =>
-  Response.json({ error: { code: 'CONFLICT', message } }, { status: 409 })
+const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', message })
 
 /**
  * Reviews the gate a video waits at: approve, reject, or send the stage back with notes. The review
@@ -28,14 +28,12 @@ export const POST = route()
   .params(z.object({ id: z.uuid() }))
   .body(gateDecisionSchema)
   .handler(async ({ params, body, ctx }) => {
-    // A 409 is answered with Response.json: a thrown LoopZeroError reaches the client as a 500,
-    // because loopzero 0.10 ships two copies of the class (getloopscale/loopzero#140).
     const status = await videoStatus(makeVideo, params.id)
     if (status.status !== 'waiting') {
-      return conflict(`Video ${params.id} is ${status.status}, not waiting at a gate`)
+      throw conflict(`Video ${params.id} is ${status.status}, not waiting at a gate`)
     }
     if (status.ownerOnly && body.decision === 'revise') {
-      return conflict(`${status.gate} used every revision; approve or reject it`)
+      throw conflict(`${status.gate} used every revision; approve or reject it`)
     }
     const stepId = reviewStepId(status.gate, status.round)
     const request = await gateRequestFor(studioStore, params.id, stepId)

@@ -65,15 +65,17 @@ export type VideoOrder = z.infer<typeof videoOrderSchema>
  * Where a video is, as the API reports it.
  * - `not_started`: no run carries this id yet. The job may still be queued, or the id was never
  *   ordered: the two look the same until a run starts.
- * - `working`: a stage is running, or one failed and its job will try it again. A run whose job
- *   gave up still reads as working: the workflow store does not record a failed run yet
- *   (getloopscale/loopzero-sdk#161).
+ * - `working`: a stage is running.
+ * - `failed`: a stage failed or was cancelled; `afterStep` is the last step that finished, the one
+ *   the work picks up from. The job tries again while it has attempts left, so a failed video can go
+ *   back to working; once the job gives up, it stays failed.
  * - `waiting`: a gate waits for a review. `ownerOnly` marks the review after the last revision.
  * - `approved` and `rejected`: the video ended.
  */
 export const videoStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('not_started') }),
   z.object({ status: z.literal('working'), step: z.string() }),
+  z.object({ status: z.literal('failed'), afterStep: z.string() }),
   z.object({
     status: z.literal('waiting'),
     gate: approvalGateSchema,

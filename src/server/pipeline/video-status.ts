@@ -36,6 +36,9 @@ export async function videoStatus(
     return { status: 'waiting', ...review }
   }
   if (listed?.status === 'running') return { status: 'working', step: listed.currentStepId }
+  if (listed?.status === 'failed' || listed?.status === 'cancelled') {
+    return { status: 'failed', afterStep: listed.currentStepId }
+  }
 
   const last = (await workflow.history(videoId)).at(-1)
   if (!last) return { status: 'not_started' }

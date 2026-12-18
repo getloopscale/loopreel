@@ -120,6 +120,7 @@ describe('video API', () => {
     const late = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
 
     expect(late.status).toBe(409)
+    expect(await late.json()).toMatchObject({ error: { code: 'CONFLICT' } })
   })
 
   it('answers a retried order with the same video instead of making a second one', async () => {
@@ -143,6 +144,14 @@ describe('video API', () => {
     const other = await post('/api/videos', { ...order, kind: 'short' }, key)
 
     expect(other.status).toBe(409)
+    expect(await other.json()).toMatchObject({ error: { code: 'CONFLICT' } })
+  })
+
+  it('refuses an idempotency key shorter than eight characters', async () => {
+    const response = await post('/api/videos', order, { 'idempotency-key': 'short' })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: { code: 'BAD_REQUEST' } })
   })
 
   it('refuses an order outside the four kinds of video', async () => {
