@@ -226,6 +226,6 @@ describe('renderSceneObject', () => {
       'Blender exited with 1',
     )
     // 30 s of 8 cores and 8 GiB at Modal's sandbox prices.
-    expect(await ledger.spent('modal', 'utc-month')).toBeCloseTo(0.011, 4)
+    expect(await ledger.spent('modal', 'utc-month')).toBeCloseTo(0.0110616, 7)
   })
 })
