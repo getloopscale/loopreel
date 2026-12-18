@@ -90,6 +90,8 @@ export async function stillsAt(
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files'],
+    // A busy CI runner has taken more than puppeteer's default 30 s to start Chrome.
+    timeout: 120_000,
   })
   try {
     const page = await browser.newPage()

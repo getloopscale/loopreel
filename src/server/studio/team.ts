@@ -1,6 +1,6 @@
 import { defineTeam } from 'loopzero-team'
 
-import { gateDecisionSchema } from '../../shared/video'
+import { gateDecisionSchema, type ApprovalGate } from '../../shared/video'
 
 export const CREATIVE_DIRECTOR = 'creative-director'
 
@@ -148,3 +148,14 @@ export const studio = defineTeam({
 })
 
 export type StudioBot = (typeof studio.bots)[number]['handle']
+
+/**
+ * The bots whose work each gate judges. An owner's review of a gate is kept in their memory, so
+ * the next video starts from what the owner already said.
+ */
+export const GATE_AUTHORS: Record<ApprovalGate, readonly StudioBot[]> = {
+  'approve-brief': ['strategist'],
+  'approve-script': ['scriptwriter'],
+  'approve-storyboard': ['art-director', 'screen-builder', 'narrator', 'animatic'],
+  'approve-film': ['motion', 'sound', 'render'],
+}

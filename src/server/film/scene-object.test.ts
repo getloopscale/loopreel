@@ -3,9 +3,10 @@ import type {
   ModalSandbox,
   ModalSandboxCreateParams,
 } from 'loopzero-sandbox-modal'
+import { createMemorySpendLedger, SpendCapExceededError } from 'loopzero-sdk-budget'
 import { describe, expect, it } from 'vitest'
 
-import lamp from '../../../test/fixtures/orbita-lamp.json'
+import lamp from '../../../assets/film/blender/example-lamp.json'
 import { sceneObjectSchema } from '../../shared/scene-object'
 import { BLENDER_SANDBOX, pngSize, renderSceneObject } from './scene-object'
 
@@ -146,7 +147,10 @@ describe('renderSceneObject', () => {
       files.set('/work/object.png', pngHead(1100, 1240))
       return { code: 0 }
     })
-    const { png } = await renderSceneObject(object, { client: modal.client })
+    const { png } = await renderSceneObject(object, {
+      client: modal.client,
+      ledger: createMemorySpendLedger(),
+    })
     expect(pngSize(png)).toEqual({ width: 1100, height: 1240 })
     expect(modal.seen.params?.blockNetwork).toBe(true)
     expect(modal.seen.terminated).toBe(true)
@@ -157,7 +161,7 @@ describe('renderSceneObject', () => {
       files.set('/work/object.png', pngHead(1100, 1240))
       return { code: 0 }
     })
-    await renderSceneObject(object, { client: modal.client })
+    await renderSceneObject(object, { client: modal.client, ledger: createMemorySpendLedger() })
     expect(JSON.parse(Buffer.from(modal.files.get('/work/object.json') ?? []).toString())).toEqual(
       object,
     )
@@ -173,9 +177,9 @@ describe('renderSceneObject', () => {
 
   it("names Blender's error and still ends the sandbox", async () => {
     const modal = fakeModal(() => ({ code: 2, stderr: "object.py: part 3 is a 'cone'" }))
-    await expect(renderSceneObject(object, { client: modal.client })).rejects.toThrow(
-      "Blender exited with 2:\nobject.py: part 3 is a 'cone'",
-    )
+    await expect(
+      renderSceneObject(object, { client: modal.client, ledger: createMemorySpendLedger() }),
+    ).rejects.toThrow("Blender exited with 2:\nobject.py: part 3 is a 'cone'")
     expect(modal.seen.terminated).toBe(true)
   })
 
@@ -184,8 +188,44 @@ describe('renderSceneObject', () => {
       files.set('/work/object.png', pngHead(550, 620))
       return { code: 0 }
     })
-    await expect(renderSceneObject(object, { client: modal.client })).rejects.toThrow(
-      'Blender rendered 550x620, expected 1100x1240',
+    await expect(
+      renderSceneObject(object, { client: modal.client, ledger: createMemorySpendLedger() }),
+    ).rejects.toThrow('Blender rendered 550x620, expected 1100x1240')
+  })
+
+  it('refuses before any sandbox exists when the month has no room left', async () => {
+    const ledger = createMemorySpendLedger()
+    await ledger.reserve({ key: 'modal', costUsd: 19.8 }, { capUsd: 20, period: 'utc-month' })
+    const modal = fakeModal(() => ({ code: 0 }))
+    await expect(renderSceneObject(object, { client: modal.client, ledger })).rejects.toThrow(
+      SpendCapExceededError,
     )
+    expect(modal.seen.params).toBeUndefined()
+  })
+
+  it('records what the sandbox ran, not its whole lifetime', async () => {
+    const ledger = createMemorySpendLedger()
+    const modal = fakeModal((files) => {
+      files.set('/work/object.png', pngHead(1100, 1240))
+      return { code: 0 }
+    })
+    const { costUsd } = await renderSceneObject(object, { client: modal.client, ledger })
+    const spent = await ledger.spent('modal', 'utc-month')
+    expect(spent).toBeCloseTo(costUsd, 9)
+    // The 20 minute lifetime that was reserved would have been about 0.44 USD.
+    expect(spent).toBeLessThan(0.01)
+  })
+
+  it('records the time a failed render ran', async () => {
+    const ledger = createMemorySpendLedger()
+    const modal = fakeModal(() => ({ code: 1, stderr: 'Segmentation fault' }))
+    // A clock that moves 30 s each time it is read: the render failed 30 s after it started.
+    let ms = 0
+    const now = () => (ms += 30_000)
+    await expect(renderSceneObject(object, { client: modal.client, ledger, now })).rejects.toThrow(
+      'Blender exited with 1',
+    )
+    // 30 s of 8 cores and 8 GiB at Modal's sandbox prices.
+    expect(await ledger.spent('modal', 'utc-month')).toBeCloseTo(0.0110616, 7)
   })
 })
