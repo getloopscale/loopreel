@@ -18,6 +18,7 @@ const request = (): VideoRequest => ({
   kind: 'demo',
   productName: 'Acme Queue',
   brief: 'Show how a support lead clears the approval queue.',
+  autopilot: true,
 })
 
 async function startedVideo(stages: VideoStages = pendingStages) {

@@ -19,14 +19,16 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "login:chatgpt": "tsx scripts/login-chatgpt.ts"
   },
   "dependencies": {
     "hast-util-sanitize": "^5.0.0",
     "hast-util-to-jsx-runtime": "^2.0.0",
-    "loopzero": "^0.10.0",
+    "loopzero": "^0.10.2",
     "loopzero-agents": "^0.8.1",
-    "loopzero-sdk": "^0.10.2",
+    "loopzero-sdk": "^0.12.0",
+    "loopzero-team": "^0.1.0",
     "loopzero-ui": "^0.6.0",
     "lucide-react": "^0.469.0",
     "mdast-util-from-markdown": "^2.0.0",

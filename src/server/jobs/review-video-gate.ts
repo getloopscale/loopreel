@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { gateDecisionSchema, type GateDecision } from '../../shared/video'
 import { makeVideo } from '../pipeline/videos'
+import { decideOnSuspend } from '../studio/runtime'
 
 /**
  * Applies one review to a video waiting at a gate, and runs the work up to the next gate. A
@@ -12,4 +13,5 @@ export default defineWorkflowResumeJob<GateDecision>('review-video-gate', {
   workflow: makeVideo,
   input: z.object({ runId: z.uuid(), stepId: z.string().min(1), payload: gateDecisionSchema }),
   maxAttempts: 3,
+  onSuspended: decideOnSuspend,
 })

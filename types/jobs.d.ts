@@ -8,6 +8,7 @@ declare module 'loopzero/server/jobs' {
     'review-video-gate': import('loopzero/server/jobs').WorkflowResumeJobInput<
       import('../src/shared/video').GateDecision
     >
+    'decide-video-gate': { videoId: string; stepId: string }
   }
 }
 

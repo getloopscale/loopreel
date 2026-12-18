@@ -48,6 +48,7 @@ const request = (): VideoRequest => ({
   kind: 'launch',
   productName: 'Acme Queue',
   brief: 'Launch the new approval queue for support teams.',
+  autopilot: true,
 })
 
 const memory: WorkflowPersistenceOptions = { backend: 'memory' }

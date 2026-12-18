@@ -11,7 +11,10 @@ import { makeVideo } from '../../pipeline/videos'
 const idempotencyKeySchema = z.string().trim().min(8).max(200)
 
 const sameOrder = (a: VideoOrder, b: VideoOrder) =>
-  a.kind === b.kind && a.productName === b.productName && a.brief === b.brief
+  a.kind === b.kind &&
+  a.productName === b.productName &&
+  a.brief === b.brief &&
+  a.autopilot === b.autopilot
 
 /**
  * Orders a video and queues the work; the response does not wait for it. The video id is minted

@@ -15,13 +15,15 @@ export type VideoLanguage = z.infer<typeof videoLanguageSchema>
 
 /**
  * What a person asks for. `videoId` is minted by the server when the request is accepted, so the
- * caller can follow and approve the video with it.
+ * caller can follow and approve the video with it. With `autopilot` on (the default), the creative
+ * director decides every gate; with it off, every gate waits for the owner's review.
  */
 export const videoRequestSchema = z.object({
   videoId: z.uuid(),
   kind: videoKindSchema,
   productName: z.string().trim().min(1).max(120),
   brief: z.string().trim().min(1).max(4000),
+  autopilot: z.boolean().default(true),
 })
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 

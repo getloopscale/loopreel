@@ -28,10 +28,13 @@ afterAll(async () => {
   await rm(workflowDir, { recursive: true, force: true })
 })
 
+// The autopilot is off so the reviews come from the test, as the owner; with it on, the creative
+// director would call a real model (`decide-gate.test.ts` covers the director with a fake one).
 const order = {
   kind: 'launch',
   productName: 'Acme Queue',
   brief: 'Launch the new approval queue for support teams.',
+  autopilot: false,
 }
 
 async function post(path: string, body: unknown, extraHeaders: Record<string, string> = {}) {
