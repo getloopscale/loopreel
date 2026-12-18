@@ -6,7 +6,7 @@ import type { VideoLanguage } from '../../shared/video'
 import { assembleFilm } from '../film/assemble'
 import { composeFilm } from '../film/compose'
 import { floorProblems, measureFilm, productShare } from '../film/floor'
-import { frameAt } from '../film/frames'
+import { frameAt, stripAt, stripTimes } from '../film/frames'
 import { renderFilm, writeComposition } from '../film/render'
 import { voiceTrack } from '../film/voice-track'
 import type {
@@ -26,6 +26,7 @@ export type FilmTools = {
   assembleFilm: typeof assembleFilm
   voiceTrack: typeof voiceTrack
   frameAt: typeof frameAt
+  stripAt: typeof stripAt
   measureFilm: typeof measureFilm
 }
 
@@ -34,6 +35,7 @@ export const realFilmTools: FilmTools = {
   assembleFilm,
   voiceTrack,
   frameAt,
+  stripAt,
   measureFilm,
 }
 
@@ -155,13 +157,13 @@ export async function render(
 }
 
 /**
- * Review: a frame of each delivered film at every chapter's mark, the pictures the film gate is
- * judged on, the problems the contact sheets found and those of the mechanical floor: black or
+ * Review: a strip of four frames of each delivered film per chapter (just in, a third, two thirds,
+ * its mark), the pictures the film gate is judged on so its motion is seen, the problems the contact sheets found and those of the mechanical floor: black or
  * frozen picture, loudness, and how much of the film shows the product.
  */
 export async function reviewFilm(
   state: VideoState,
-  tools: Pick<FilmTools, 'frameAt' | 'measureFilm'>,
+  tools: Pick<FilmTools, 'stripAt' | 'measureFilm'>,
   videoDir?: string,
 ): Promise<FilmReview> {
   const root = videoDirOf(state.request.videoId, videoDir)
@@ -176,9 +178,13 @@ export async function reviewFilm(
         `the ${film.language} film`,
       )
     const frames = []
-    for (const [chapter, { mark }] of film.timeline.chapters.entries()) {
+    for (const [chapter, { start, end, mark }] of film.timeline.chapters.entries()) {
       const file = `review-${film.language}-${chapter + 1}.jpg`
-      await tools.frameAt(join(root, delivered.file), mark, join(root, file))
+      await tools.stripAt(
+        join(root, delivered.file),
+        stripTimes(start, end, mark),
+        join(root, file),
+      )
       frames.push({ chapter, at: mark, file })
     }
     films.push({ language: film.language, frames })

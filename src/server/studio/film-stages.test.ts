@@ -107,13 +107,16 @@ const clean: FilmMeasure = {
 }
 
 describe('reviewFilm', () => {
-  it("takes a frame of each delivered film at every chapter's mark", async () => {
+  it('takes a strip of each delivered film per chapter, ending on its mark', async () => {
     const taken: [string, number, string][] = []
     const video = state({ render: sampleRender })
     const review = await reviewFilm(
       video,
       {
-        frameAt: async (film, at, output) => (taken.push([film, at, output]), output),
+        stripAt: async (film, times, output) => (
+          taken.push([film, times.at(-1) ?? 0, output]),
+          output
+        ),
         measureFilm: async () => clean,
       },
       videoDir,
@@ -133,7 +136,7 @@ describe('reviewFilm', () => {
     const review = await reviewFilm(
       video,
       {
-        frameAt: async (_film, _at, output) => output,
+        stripAt: async (_film, _times, output) => output,
         measureFilm: async (film) => {
           measured.push(film)
           return film.endsWith('en-US.mp4') ? { ...clean, black: [{ start: 4, end: 5 }] } : clean
