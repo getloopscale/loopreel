@@ -24,7 +24,7 @@ export function screenBoxOf(ratio: Ratio): Box {
   return { x: margin, y: margin, width: width - 2 * margin, height: height - 2 * margin }
 }
 
-const FAMILIES = ['Hanken Grotesk', 'JetBrains Mono']
+const FAMILIES = ['Hanken Grotesk', 'JetBrains Mono', 'Source Serif 4']
 
 /** The page around a screen: no script, no network, the brand fonts and colours as variables. */
 export function screenPage(html: string, box: Box, background: 'dark' | 'light'): string {
@@ -40,7 +40,7 @@ export function screenPage(html: string, box: Box, background: 'dark' | 'light')
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src file: data:; img-src data:">
 <style>
 ${fonts}
-:root { ${colors} --sans: 'Hanken Grotesk', sans-serif; --mono: 'JetBrains Mono', monospace; }
+:root { ${colors} --sans: 'Hanken Grotesk', sans-serif; --mono: 'JetBrains Mono', monospace; --serif: 'Source Serif 4', serif; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: ${box.width}px; height: ${box.height}px; overflow: hidden; }
 body { font-family: var(--sans); color: var(--ink); background: var(--surface); -webkit-font-smoothing: antialiased; }

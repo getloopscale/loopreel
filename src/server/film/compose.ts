@@ -143,9 +143,17 @@ const ORIGIN = { start: 'left', center: 'center', end: 'right' } as const
 
 type Built = { html: string; tracks: Track[]; texts: TextTrack[] }
 
+/** The brand's three faces: the interface, code, and the serif of the title cards. */
+const FAMILY = {
+  sans: "'Hanken Grotesk', sans-serif",
+  mono: "'JetBrains Mono', monospace",
+  serif: "'Source Serif 4', serif",
+} as const
+const TRACKING = { sans: '-0.025em', mono: '0', serif: '-0.015em' } as const
+
 function textStyle(p: Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>) {
-  const family = p.font === 'mono' ? "'JetBrains Mono', monospace" : "'Hanken Grotesk', sans-serif"
-  const tracking = p.font === 'mono' ? '0' : '-0.025em'
+  const family = FAMILY[p.font]
+  const tracking = TRACKING[p.font]
   return [
     `left:${p.x}px`,
     `top:${p.y}px`,
@@ -383,6 +391,7 @@ export const RUNTIME = `(() => {
 const STYLE = `
 @font-face { font-family: 'Hanken Grotesk'; src: url('fonts/HankenGrotesk-Variable.woff2') format('woff2'); font-weight: 100 900; }
 @font-face { font-family: 'JetBrains Mono'; src: url('fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-weight: 100 800; }
+@font-face { font-family: 'Source Serif 4'; src: url('fonts/SourceSerif4-Variable.woff2') format('woff2'); font-weight: 200 900; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { overflow: hidden; background: #111415; }
 #root { position: relative; overflow: hidden; }

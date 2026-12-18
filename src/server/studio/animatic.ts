@@ -159,7 +159,7 @@ const MOTION_TASK = (ratio: Ratio) => {
   return [
     `Compose the picture of every shot of the film, as data. The frame is ${width} x ${height} (x to the right, y down, from the top left), and times are seconds from the start of the shot.`,
     'Each scene is a list of primitives, drawn in order (a later one sits on top). Each comes in at "at" and may leave at "leave".',
-    '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the baseline-left corner for align "start"), "size" in px, "font" ("sans" or "mono"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
+    '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the baseline-left corner for align "start"), "size" in px, "font" ("sans", "mono" or "serif"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
     '- "panel": a raised card ("x", "y", "width", "height", "radius") that holds what sits on it.',
     '- "cursor": a pointer from "from" to "to" over "duration", pressing at "clickAt". "pencil": a hand-drawn underline ("x", "y", "width"). "check": a tick in a circle ("x", "y", "size").',
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
@@ -170,6 +170,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
     'How a good frame looks:',
+    '- A line of words that stands alone in the frame (a title card, the closing line) is set in "serif", weight 400, in sentence case, large and calm. Everything on or about a screen of the product stays "sans", and code or commands "mono".',
     "- One idea per shot, landing on the shot's focus. A standalone line of words has 2 to 7 words and is never the voice-over; text the person types on a screen can be longer.",
     `- The subject fills the frame. Keep ${margin} px clear at the frame edges; inside that safe area, the working screen of the product (or its close view) takes at least 90% of the width or 80% of the height. Make the content on it big before making the panel big: a large panel with three small labels is still an empty frame. A standalone line of words spans at least 60% of the safe width, or is set at 120 px or more.`,
     `- Type: the text the viewer must read (the typed request, the changed value, the result) at 48 px or more; other labels at least ${minTextPx(ratio)} px. Text on a panel sits at least 40 px inside it. Line up left edges on a few shared columns. Nothing overlaps except what sits on a panel, and no text crosses another.`,

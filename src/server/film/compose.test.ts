@@ -74,6 +74,22 @@ describe('composeFilm', () => {
     expect(html).not.toContain('<img src=x')
   })
 
+  it('sets a title card in the serif the page loads', () => {
+    const { html } = composeFilm(
+      timeline,
+      [
+        scene([
+          { kind: 'words', text: 'You decide.', x: 0, y: 0, size: 120, font: 'serif', at: 0 },
+        ]),
+        scene([]),
+      ],
+      '16:9',
+    )
+
+    expect(html).toContain("font-family:'Source Serif 4', serif")
+    expect(html).toContain("url('fonts/SourceSerif4-Variable.woff2')")
+  })
+
   it('escapes a line a bot wrote before it reaches the page', () => {
     const { html } = composeFilm(
       timeline,

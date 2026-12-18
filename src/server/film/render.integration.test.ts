@@ -1,13 +1,15 @@
 import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
+import puppeteer from 'puppeteer-core'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { sceneSchema } from '../../shared/scene'
 import { contactSheet, timelineSchema } from '../../shared/timeline'
 import { composeFilm } from './compose'
-import { probeFilm, renderFilm, stillsAt, writeComposition } from './render'
+import { CHROME, probeFilm, renderFilm, stillsAt, writeComposition } from './render'
 import { contactSheetOf } from './sheet'
 
 /** Two chapters in the shape of the LoopScale film's studio scene: ask, type, click, done. */
@@ -107,6 +109,29 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     expect(fit).toHaveLength(1)
     expect(fit[0].scale).toBeGreaterThan(0.4)
     expect(fit[0].scale).toBeLessThan(0.9)
+  })
+
+  it('loads every brand face the page declares', async () => {
+    const browser = await puppeteer.launch({
+      executablePath: CHROME,
+      args: ['--no-sandbox', '--allow-file-access-from-files'],
+    })
+    try {
+      const page = await browser.newPage()
+      await page.goto(pathToFileURL(join(dir, 'index.html')).href, { waitUntil: 'load' })
+
+      const loaded = await page.evaluate(async () => {
+        await document.fonts.ready
+        const faces = ['Hanken Grotesk', 'JetBrains Mono', 'Source Serif 4']
+        return Promise.all(
+          faces.map((f) => document.fonts.load(`40px '${f}'`).then((l) => l.length)),
+        )
+      })
+
+      expect(loaded).toEqual([1, 1, 1])
+    } finally {
+      await browser.close()
+    }
   })
 
   it('measures what is on screen at each still, as laid out', async () => {

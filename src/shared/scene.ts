@@ -33,7 +33,8 @@ const textBase = {
   x: coordinate,
   y: coordinate,
   size: z.number().min(10).max(240),
-  font: z.enum(['sans', 'mono']).default('sans'),
+  /** `serif` is for words that stand alone, such as a title card; screens and labels are `sans`. */
+  font: z.enum(['sans', 'mono', 'serif']).default('sans'),
   weight: z.union([z.literal(400), z.literal(500), z.literal(600)]).default(400),
   color: colorRoleSchema.default('ink'),
   align: z.enum(['start', 'center', 'end']).default('start'),
