@@ -15,6 +15,9 @@ node_modules/
 !.loopzero/agents/
 !.loopzero/commands/
 !.loopzero/hooks.json
+# The runtime registry of local agent instances is written next to the agent definitions; it is
+# state, not context.
+.loopzero/agents/registry.json
 dist/
 
 # env files

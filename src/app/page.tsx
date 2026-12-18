@@ -28,7 +28,7 @@ export default function Page() {
   const { activeId, activeThread, saveActiveThread } = useConversations()
   return (
     <>
-      <Metadata title="LoopZero agent" description="Chat with your LoopZero agent." />
+      <Metadata title="LoopReel" description="Ask LoopReel for a video of your software product." />
       {/*
         The `key` is what opens a conversation: a new id remounts `Chat`, which then starts from
         that conversation's saved messages and continues it on the server under the same id.

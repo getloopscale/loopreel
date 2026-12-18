@@ -1,0 +1,187 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { startTestServer, type TestServer } from 'loopzero/testing'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { startFakeModel } from '../../../test/fake-model'
+import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
+import { sampleBrief, sampleScript } from '../pipeline/sample-stages'
+
+/**
+ * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.
+ * The bots talk to a fake model over HTTP: the strategist and the scriptwriter submit the samples,
+ * and the creative director approves. The later stages are still pending, so this proves the
+ * plumbing, not a film.
+ */
+let server: TestServer
+let workflowDir: string
+let model: Awaited<ReturnType<typeof startFakeModel>>
+
+beforeAll(async () => {
+  workflowDir = await mkdtemp(join(tmpdir(), 'loopreel-e2e-'))
+  model = await startFakeModel((call) => {
+    if (call.tools.includes('submit_brief')) return { tool: 'submit_brief', arguments: sampleBrief }
+    if (call.tools.includes('submit_script')) {
+      return { tool: 'submit_script', arguments: sampleScript }
+    }
+    return { text: JSON.stringify({ outcome: { decision: 'approve' }, reason: 'On brief.' }) }
+  })
+  server = await startTestServer({
+    cwd: process.cwd(),
+    env: {
+      LOOPREEL_WORKFLOW_DIR: workflowDir,
+      LLM_MODEL: 'ollama/fake',
+      OLLAMA_HOST: model.url,
+    },
+    timeoutMs: 120_000,
+  })
+}, 150_000)
+
+afterAll(async () => {
+  await server?.close()
+  await model?.close()
+  await rm(workflowDir, { recursive: true, force: true })
+})
+
+// The autopilot is off so the reviews come from the test, as the owner.
+const order = {
+  kind: 'launch',
+  productName: 'Acme Queue',
+  brief: 'Launch the new approval queue for support teams.',
+  autopilot: false,
+}
+
+async function post(path: string, body: unknown, extraHeaders: Record<string, string> = {}) {
+  return fetch(`${server.origin}${path}`, {
+    method: 'POST',
+    // What `loopZeroFetch` sends from the app's own page. LoopZero refuses a write without the
+    // action header and a same-origin source (CSRF).
+    headers: {
+      'content-type': 'application/json',
+      origin: server.origin,
+      'x-loopzero-action': '1',
+      ...extraHeaders,
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+async function statusOf(videoId: string): Promise<VideoStatus> {
+  const response = await fetch(`${server.origin}/api/videos/${videoId}`)
+  expect(response.status).toBe(200)
+  return videoStatusSchema.parse(await response.json())
+}
+
+/** Polls until the video reaches `expected`; the worker runs the stages in the background. */
+async function until(videoId: string, expected: Partial<VideoStatus>) {
+  const deadline = Date.now() + 20_000
+  let last = await statusOf(videoId)
+  while (Date.now() < deadline) {
+    if (Object.entries(expected).every(([key, value]) => Reflect.get(last, key) === value)) {
+      return last
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    last = await statusOf(videoId)
+  }
+  throw new Error(
+    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}`,
+  )
+}
+
+async function ordered() {
+  const response = await post('/api/videos', order)
+  expect(response.status).toBe(201)
+  const { videoId } = await response.json()
+  return String(videoId)
+}
+
+describe('video API', () => {
+  it('answers 201 with a video id, and the video then waits for its brief review', async () => {
+    const videoId = await ordered()
+
+    const status = await until(videoId, { status: 'waiting' })
+
+    expect(status).toEqual({ status: 'waiting', gate: 'approve-brief', round: 1, ownerOnly: false })
+  })
+
+  it('takes a video through four approved reviews to approved', async () => {
+    const videoId = await ordered()
+
+    for (const gate of APPROVAL_GATES) {
+      await until(videoId, { status: 'waiting', gate })
+      const review = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
+      expect(review.status).toBe(202)
+    }
+
+    expect(await until(videoId, { status: 'approved' })).toEqual({ status: 'approved' })
+  })
+
+  it('takes a video to approved with the creative director deciding every gate', async () => {
+    const response = await post('/api/videos', { ...order, autopilot: true })
+    const { videoId } = await response.json()
+
+    expect(await until(String(videoId), { status: 'approved' })).toEqual({ status: 'approved' })
+    const asked = model.calls.filter((call) => call.lastMessage.includes(String(videoId)))
+    expect(asked.length).toBeGreaterThanOrEqual(APPROVAL_GATES.length)
+  })
+
+  it('sends the brief back for a second round when the review asks for a revision', async () => {
+    const videoId = await ordered()
+    await until(videoId, { status: 'waiting' })
+
+    await post(`/api/videos/${videoId}/reviews`, { decision: 'revise', notes: 'The hook is weak.' })
+
+    expect(await until(videoId, { round: 2 })).toMatchObject({ gate: 'approve-brief', round: 2 })
+  })
+
+  it('refuses a review for a video that is not waiting at a gate', async () => {
+    const videoId = await ordered()
+    await until(videoId, { status: 'waiting' })
+    await post(`/api/videos/${videoId}/reviews`, { decision: 'reject' })
+    await until(videoId, { status: 'rejected' })
+
+    const late = await post(`/api/videos/${videoId}/reviews`, { decision: 'approve' })
+
+    expect(late.status).toBe(409)
+    expect(await late.json()).toMatchObject({ error: { code: 'CONFLICT' } })
+  })
+
+  it('answers a retried order with the same video instead of making a second one', async () => {
+    const key = { 'idempotency-key': `retry-${crypto.randomUUID()}` }
+    const first = await post('/api/videos', order, key)
+    const { videoId } = await first.json()
+    await until(String(videoId), { status: 'waiting' })
+
+    const retry = await post('/api/videos', order, key)
+
+    expect(retry.status).toBe(201)
+    expect(await retry.json()).toEqual({ videoId })
+    expect(await statusOf(String(videoId))).toMatchObject({ gate: 'approve-brief', round: 1 })
+  })
+
+  it('refuses an idempotency key reused for a different order', async () => {
+    const key = { 'idempotency-key': `reuse-${crypto.randomUUID()}` }
+    const { videoId } = await (await post('/api/videos', order, key)).json()
+    await until(String(videoId), { status: 'waiting' })
+
+    const other = await post('/api/videos', { ...order, kind: 'short' }, key)
+
+    expect(other.status).toBe(409)
+    expect(await other.json()).toMatchObject({ error: { code: 'CONFLICT' } })
+  })
+
+  it('refuses an idempotency key shorter than eight characters', async () => {
+    const response = await post('/api/videos', order, { 'idempotency-key': 'short' })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: { code: 'BAD_REQUEST' } })
+  })
+
+  it('refuses an order outside the four kinds of video', async () => {
+    const response = await post('/api/videos', { ...order, kind: 'vlog' })
+
+    expect(response.status).toBe(400)
+  })
+})
