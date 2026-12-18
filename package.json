@@ -9,6 +9,9 @@
     "url": "git+https://github.com/getloopscale/loopreel.git"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "dev": "loopzero dev",
     "build": "loopzero build",
@@ -20,13 +23,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "login:chatgpt": "tsx scripts/login-chatgpt.ts"
+    "login:chatgpt": "tsx scripts/login-chatgpt.ts",
+    "render:object": "tsx scripts/render-scene-object.ts"
   },
   "dependencies": {
     "hast-util-sanitize": "^5.0.0",
     "hast-util-to-jsx-runtime": "^2.0.0",
+    "hyperframes": "0.10.46",
     "loopzero": "^0.10.2",
     "loopzero-agents": "^0.8.1",
+    "loopzero-sandbox-modal": "0.2.0",
     "loopzero-sdk": "^0.12.0",
     "loopzero-team": "^0.1.0",
     "loopzero-ui": "^0.6.0",
@@ -35,6 +41,8 @@
     "mdast-util-gfm": "^3.0.0",
     "mdast-util-to-hast": "^13.0.0",
     "micromark-extension-gfm": "^3.0.0",
+    "modal": "0.12.0",
+    "puppeteer-core": "25.19.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router": "^7.0.0",

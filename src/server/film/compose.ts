@@ -1,0 +1,444 @@
+/**
+ * Turns a timeline and one scene per chapter into a HyperFrames composition: plain HTML, the
+ * brand's fonts and one fixed script that LoopReel owns. The script puts every move at the time it
+ * is asked for, so any frame can be drawn alone and out of order, and a chapter renders without
+ * the ones before it. No GSAP (its licence is proprietary): moves are Web Animations, sampled from
+ * the curves in `easing.ts`, and paused.
+ */
+import {
+  DESIGN_FRAME,
+  type ColorRole,
+  type Primitive,
+  type Ratio,
+  type Scene,
+} from '../../shared/scene'
+import { TRANSITION_HALF_SECONDS, type Timeline, type Transition } from '../../shared/timeline'
+import { curve, progress, pulse, ramp, sampled, smooth } from './easing'
+
+type Keyframe = Record<string, string | number> & { offset: number }
+
+/** One move of one element, from `start` for `duration`, both in absolute seconds. */
+export type Track = { target: string; start: number; duration: number; keyframes: Keyframe[] }
+/** A line typed out: the first ceil(length x progress) characters show. */
+export type TextTrack = { target: string; start: number; duration: number; text: string }
+
+export class SceneCountError extends Error {
+  constructor(chapters: number, scenes: number) {
+    super(`the timeline has ${chapters} chapters but ${scenes} scenes were given`)
+    this.name = 'SceneCountError'
+  }
+}
+
+const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
+  dark: {
+    ink: '#E7E6E0',
+    muted: '#9BA29F',
+    accent: '#C4E34F',
+    surface: '#111415',
+    raised: '#181C1D',
+    outline: '#2A3032',
+  },
+  light: {
+    ink: '#16191A',
+    muted: '#5A615F',
+    accent: '#688508',
+    surface: '#F4F3EF',
+    raised: '#FBFAF7',
+    outline: '#DCDAD3',
+  },
+}
+
+/** How long a word takes to rise, and the gap between words, from the LoopScale film. */
+const WORD_RISE_SECONDS = 0.65
+const WORD_FADE_SECONDS = 0.4
+const WORD_STAGGER_SECONDS = 0.067
+/** A panel rises 65 px from 95% of its size in 0.86 s, and is opaque after 0.31 s. */
+const PANEL_RISE_SECONDS = 0.86
+const LEAVE_SECONDS = 0.3
+const PENCIL_SECONDS = 0.56
+const CHECK_SECONDS = 0.26
+
+const round = (n: number) => Math.round(n * 1000) / 1000
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+}
+
+/** JSON safe inside a script element: no `</script>` and no HTML comment can close it. */
+const scriptJson = (value: unknown) =>
+  JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+
+const frames = (steps: number, at: (x: number) => Record<string, string | number>): Keyframe[] =>
+  sampled(steps, at).map(({ offset, value }) => ({ ...value, offset: round(offset) }))
+
+const stepsFor = (seconds: number) => Math.max(4, Math.ceil(seconds * 24))
+
+function transitionTrack(
+  target: string,
+  transition: Transition,
+  start: number,
+  frame: { width: number; height: number },
+): Track | undefined {
+  if (transition === 'cut') return undefined
+  const span = 2 * TRANSITION_HALF_SECONDS
+  const radius = Math.hypot(frame.width, frame.height) / 2 + 10
+  const at = (x: number): Record<string, string | number> => {
+    const a = smooth(x)
+    switch (transition) {
+      case 'fade':
+        return { opacity: round(a) }
+      case 'circle':
+        return {
+          clipPath: `circle(${round(radius * a)}px at ${frame.width / 2}px ${frame.height / 2}px)`,
+        }
+      case 'slide-left':
+        return { clipPath: `inset(0px 0px 0px ${round(frame.width * (1 - a))}px)` }
+      case 'slide-up':
+        return { clipPath: `inset(${round(frame.height * (1 - a))}px 0px 0px 0px)` }
+    }
+  }
+  return {
+    target,
+    start: start - TRANSITION_HALF_SECONDS,
+    duration: span,
+    keyframes: frames(stepsFor(span), at),
+  }
+}
+
+/** Rises `distance` px into place from `1 - zoom` of its size, as panels do in the LoopScale film. */
+function riseTrack(target: string, start: number, distance: number, zoom: number): Track {
+  return {
+    target,
+    start,
+    duration: PANEL_RISE_SECONDS,
+    keyframes: frames(stepsFor(PANEL_RISE_SECONDS), (x) => {
+      const a = ramp(progress(0, 0.86 / PANEL_RISE_SECONDS, x))
+      return {
+        transform: `translateY(${round(distance * (1 - a))}px) scale(${round(1 - zoom * (1 - a))})`,
+        opacity: round(smooth(progress(0, 0.31 / PANEL_RISE_SECONDS, x))),
+      }
+    }),
+  }
+}
+
+function fadeTrack(
+  target: string,
+  start: number,
+  seconds: number,
+  from: number,
+  to: number,
+): Track {
+  return {
+    target,
+    start,
+    duration: seconds,
+    keyframes: frames(stepsFor(seconds), (x) => ({
+      opacity: round(from + (to - from) * smooth(x)),
+    })),
+  }
+}
+
+const ANCHOR = { start: '0', center: '-50%', end: '-100%' } as const
+const ORIGIN = { start: 'left', center: 'center', end: 'right' } as const
+
+type Built = { html: string; tracks: Track[]; texts: TextTrack[] }
+
+function textStyle(p: Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>) {
+  const family = p.font === 'mono' ? "'JetBrains Mono', monospace" : "'Hanken Grotesk', sans-serif"
+  const tracking = p.font === 'mono' ? '0' : '-0.025em'
+  return [
+    `left:${p.x}px`,
+    `top:${p.y}px`,
+    `translate:${ANCHOR[p.align]} 0`,
+    `font-family:${family}`,
+    `font-size:${p.size}px`,
+    `font-weight:${p.weight}`,
+    `letter-spacing:${tracking}`,
+    `color:var(--${p.color})`,
+  ].join(';')
+}
+
+const fitAttributes = (id: string, p: { maxWidth?: number; align: keyof typeof ORIGIN }) =>
+  p.maxWidth === undefined
+    ? `class="fit"`
+    : `class="fit" id="${id}f" data-max-width="${p.maxWidth}" style="transform-origin:${ORIGIN[p.align]} center"`
+
+function build(p: Primitive, id: string, start: number, chapterEnd: number): Built {
+  switch (p.kind) {
+    case 'words': {
+      const words = p.text.split(/\s+/)
+      const rise = 1.28 * 0.53 * p.size
+      const tracks = words.map((_, k) => ({
+        target: `${id}w${k}`,
+        start: start + k * WORD_STAGGER_SECONDS,
+        duration: WORD_RISE_SECONDS,
+        keyframes: frames(stepsFor(WORD_RISE_SECONDS), (x) => ({
+          transform: `translateY(${round(rise * (1 - ramp(x)))}px)`,
+          opacity: round(smooth(progress(0, WORD_FADE_SECONDS / WORD_RISE_SECONDS, x))),
+        })),
+      }))
+      const spans = words
+        .map(
+          (word, k) =>
+            `<span class="mask"><span class="word" id="${id}w${k}">${escapeHtml(word)}</span></span>`,
+        )
+        .join(' ')
+      return {
+        html: `<div class="prim line" id="${id}" style="${textStyle(p)}"><span ${fitAttributes(id, p)}>${spans}</span></div>`,
+        tracks,
+        texts: [],
+      }
+    }
+    case 'typing': {
+      return {
+        html: `<div class="prim line" id="${id}" style="${textStyle(p)}"><span ${fitAttributes(id, p)}><span id="${id}t"></span><span class="caret" id="${id}c"></span></span></div>`,
+        tracks: [
+          fadeTrack(id, start, 0.2, 0, 1),
+          // The caret holds while the line is typed and goes once it is done.
+          {
+            target: `${id}c`,
+            start,
+            duration: p.duration + 0.6,
+            keyframes: [
+              { opacity: 1, offset: 0 },
+              { opacity: 1, offset: 0.99 },
+              { opacity: 0, offset: 1 },
+            ],
+          },
+        ],
+        texts: [{ target: `${id}t`, start, duration: p.duration, text: p.text }],
+      }
+    }
+    case 'label':
+      return {
+        html: `<div class="prim line" id="${id}" style="${textStyle(p)}"><span ${fitAttributes(id, p)}>${escapeHtml(p.text)}</span></div>`,
+        tracks: [riseTrack(id, start, 24, 0)],
+        texts: [],
+      }
+    case 'panel':
+      return {
+        html: `<div class="prim panel" id="${id}" style="left:${p.x}px;top:${p.y}px;width:${p.width}px;height:${p.height}px;border-radius:${p.radius}px"></div>`,
+        tracks: [riseTrack(id, start, 65, 0.05)],
+        texts: [],
+      }
+    case 'cursor': {
+      const until =
+        p.clickAt === undefined ? p.duration : Math.max(p.duration, p.clickAt - p.at + 0.3)
+      const distance = Math.hypot(p.to.x - p.from.x, p.to.y - p.from.y)
+      return {
+        html: `<div class="prim cursor" id="${id}"><svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 3 L4 42 L15 32 L23 50 L31 46 L23 29 L38 29 Z" fill="#FFFFFF" stroke="#111415" stroke-width="3" stroke-linejoin="round"/></svg></div>`,
+        tracks: [
+          {
+            target: id,
+            start,
+            duration: until,
+            keyframes: frames(stepsFor(until), (x) => {
+              const t = x * until
+              const k = curve(progress(0, p.duration, t))
+              const press = p.clickAt === undefined ? 0 : pulse(t, p.clickAt - p.at)
+              const cx = p.from.x + (p.to.x - p.from.x) * k
+              const cy =
+                p.from.y + (p.to.y - p.from.y) * k - 0.15 * distance * Math.sin(Math.PI * k)
+              return {
+                transform: `translate(${round(cx)}px, ${round(cy)}px) rotate(-11deg) scale(${round(1 - 0.19 * press)})`,
+                opacity: round(smooth(progress(0, 0.2, t))),
+              }
+            }),
+          },
+        ],
+        texts: [],
+      }
+    }
+    case 'pencil': {
+      const w = p.width
+      return {
+        html: `<svg class="prim" id="${id}" style="left:${p.x}px;top:${p.y - 10}px" width="${w}" height="20" viewBox="0 0 ${w} 20"><path id="${id}s" d="M2 12 Q ${round(w / 4)} 6 ${round(w / 2)} 11 T ${w - 2} 9" pathLength="1" fill="none" stroke="var(--${p.color})" stroke-width="5" stroke-linecap="round" stroke-dasharray="1"/></svg>`,
+        tracks: [
+          {
+            target: `${id}s`,
+            start,
+            duration: PENCIL_SECONDS,
+            keyframes: frames(stepsFor(PENCIL_SECONDS), (x) => ({
+              strokeDashoffset: round(1 - ramp(x)),
+            })),
+          },
+        ],
+        texts: [],
+      }
+    }
+    case 'check':
+      return {
+        html: `<div class="prim check" id="${id}" style="left:${p.x}px;top:${p.y}px;width:${p.size}px;height:${p.size}px"><svg viewBox="0 0 24 24" width="${p.size}" height="${p.size}"><path id="${id}s" d="M6.5 12.5 L10.5 16.5 L17.5 8" pathLength="1" fill="none" stroke="var(--surface)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1"/></svg></div>`,
+        tracks: [
+          {
+            target: id,
+            start,
+            duration: CHECK_SECONDS,
+            keyframes: frames(stepsFor(CHECK_SECONDS), (x) => ({
+              transform: `scale(${round(ramp(x))})`,
+            })),
+          },
+          {
+            target: `${id}s`,
+            start: start + 0.03,
+            duration: 0.18,
+            keyframes: frames(6, (x) => ({ strokeDashoffset: round(1 - smooth(x)) })),
+          },
+        ],
+        texts: [],
+      }
+    case 'image': {
+      const to = p.to ?? p.from
+      const reframe = Math.max(0.5, chapterEnd - start)
+      return {
+        html: `<div class="prim image" id="${id}" style="left:${p.x}px;top:${p.y}px;width:${p.width}px;height:${p.height}px;border-radius:${p.radius}px"><img id="${id}i" src="assets/${p.asset}" alt="" /></div>`,
+        tracks: [
+          riseTrack(id, start, 65, 0.05),
+          {
+            target: `${id}i`,
+            start,
+            duration: reframe,
+            keyframes: frames(stepsFor(reframe), (x) => {
+              const k = smooth(x)
+              const mix = (a: number, b: number) => round(a + (b - a) * k)
+              return {
+                transformOrigin: `${mix(p.from.focusX, to.focusX) * 100}% ${mix(p.from.focusY, to.focusY) * 100}%`,
+                transform: `scale(${mix(p.from.zoom, to.zoom)})`,
+              }
+            }),
+          },
+        ],
+        texts: [],
+      }
+    }
+  }
+}
+
+/** The script every composition carries; the only script in it. */
+export const RUNTIME = `(() => {
+  const spec = JSON.parse(document.getElementById('film-spec').textContent);
+  const moves = spec.tracks.map((t) => {
+    const move = document.getElementById(t.target).animate(t.keyframes, {
+      delay: t.start * 1000, duration: t.duration * 1000, fill: 'both', easing: 'linear',
+    });
+    move.pause();
+    return move;
+  });
+  const typed = spec.texts.map((t) => ({ ...t, el: document.getElementById(t.target) }));
+  const clips = Array.from(document.querySelectorAll('.clip[data-start]'));
+  const fitted = Array.from(document.querySelectorAll('[data-max-width]'));
+  let fit = false;
+  function fitLines() {
+    for (const el of fitted) {
+      el.style.transform = 'none';
+      const max = Number(el.dataset.maxWidth);
+      const scale = el.scrollWidth > max ? max / el.scrollWidth : 1;
+      el.style.transform = scale < 1 ? 'scaleX(' + scale + ')' : '';
+      el.dataset.fitScale = String(scale);
+    }
+    fit = true;
+  }
+  function renderAt(time) {
+    if (!fit && document.fonts.status === 'loaded') fitLines();
+    for (const clip of clips) {
+      const start = Number(clip.dataset.start);
+      const end = start + Number(clip.dataset.duration);
+      clip.style.visibility = time >= start && time < end ? 'visible' : 'hidden';
+    }
+    for (const move of moves) move.currentTime = time * 1000;
+    for (const t of typed) {
+      const p = Math.min(1, Math.max(0, (time - t.start) / t.duration));
+      t.el.textContent = t.text.slice(0, Math.ceil(t.text.length * p));
+    }
+  }
+  window.__loopreel = {
+    renderAt,
+    ready: () => document.fonts.ready.then(fitLines),
+    fitReport: () => fitted.map((el) => ({ id: el.id, scale: Number(el.dataset.fitScale || 1) })),
+  };
+  window.addEventListener('hf-seek', (event) => renderAt(event.detail.time));
+  renderAt(0);
+})();`
+
+const STYLE = `
+@font-face { font-family: 'Hanken Grotesk'; src: url('fonts/HankenGrotesk-Variable.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'JetBrains Mono'; src: url('fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-weight: 100 800; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { overflow: hidden; background: #111415; }
+#root { position: relative; overflow: hidden; }
+.chapter { position: absolute; inset: 0; background: var(--surface); }
+${(['dark', 'light'] as const)
+  .map(
+    (mode) =>
+      `.${mode} { ${Object.entries(PALETTE[mode])
+        .map(([role, hex]) => `--${role}: ${hex};`)
+        .join(' ')} }`,
+  )
+  .join('\n')}
+.prim { position: absolute; }
+.line { white-space: nowrap; line-height: 1.15; }
+.fit { display: inline-block; }
+.mask { display: inline-block; overflow: hidden; padding-bottom: 0.18em; margin-bottom: -0.18em; vertical-align: top; }
+.word { display: inline-block; }
+.caret { display: inline-block; width: 0.06em; height: 0.95em; margin-left: 4px; vertical-align: -0.1em; background: var(--accent); }
+.panel { background: var(--raised); border: 1.4px solid var(--outline); box-shadow: 0 18px 36px rgba(0, 0, 0, 0.32); }
+.cursor { left: 0; top: 0; }
+.check { border-radius: 50%; background: var(--accent); }
+.check svg { display: block; }
+.image { overflow: hidden; background: var(--raised); }
+.image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+`
+
+export type Composition = { html: string; tracks: Track[]; texts: TextTrack[] }
+
+/** The composition of a whole film. `scenes[i]` is what chapter i shows. */
+export function composeFilm(
+  timeline: Timeline,
+  scenes: readonly Scene[],
+  ratio: Ratio,
+): Composition {
+  if (scenes.length !== timeline.chapters.length)
+    throw new SceneCountError(timeline.chapters.length, scenes.length)
+  const frame = DESIGN_FRAME[ratio]
+  const tracks: Track[] = []
+  const texts: TextTrack[] = []
+  const chapters = timeline.chapters.map((chapter, i) => {
+    const next = timeline.chapters[i + 1]
+    const clipStart =
+      chapter.transition === 'cut' ? chapter.start : chapter.start - TRANSITION_HALF_SECONDS
+    const clipEnd =
+      next && next.transition !== 'cut' ? chapter.end + TRANSITION_HALF_SECONDS : chapter.end
+    const id = `c${i}`
+    const intro = transitionTrack(id, chapter.transition, chapter.start, frame)
+    if (intro) tracks.push(intro)
+    const parts = scenes[i].primitives.map((primitive, j) => {
+      const pid = `${id}p${j}`
+      const start = chapter.start + primitive.at
+      const built = build(primitive, pid, start, clipEnd)
+      tracks.push(...built.tracks)
+      texts.push(...built.texts)
+      if (primitive.leave === undefined) return built.html
+      tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
+      return `<div class="leave" id="${pid}l">${built.html}</div>`
+    })
+    return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}">${parts.join('')}</div>`
+  })
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=${frame.width}, height=${frame.height}" />
+<style>${STYLE}
+html, body, #root { width: ${frame.width}px; height: ${frame.height}px; }</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="${timeline.duration}" data-width="${frame.width}" data-height="${frame.height}">
+${chapters.join('\n')}
+</div>
+<script type="application/json" id="film-spec">${scriptJson({ tracks, texts })}</script>
+<script>${RUNTIME}</script>
+</body>
+</html>
+`
+  return { html, tracks, texts }
+}

@@ -1,0 +1,326 @@
+{
+  "fps": 30,
+  "duration": 90,
+  "chapters": [
+    {
+      "title": "Você já usa IA",
+      "start": 0.0,
+      "end": 4.25,
+      "transition": "cut",
+      "mark": 2.65
+    },
+    {
+      "title": "Seu próprio agente",
+      "start": 4.25,
+      "end": 8.17,
+      "transition": "cut",
+      "mark": 6.15
+    },
+    {
+      "title": "LoopScale • Infraestrutura para agentes de IA",
+      "start": 8.17,
+      "end": 12.5,
+      "transition": "fade",
+      "mark": 10.55
+    },
+    {
+      "title": "LoopStudio • Criar a Lia com um prompt",
+      "start": 12.5,
+      "end": 20.0,
+      "transition": "fade",
+      "mark": 16.43
+    },
+    {
+      "title": "Projects • Publicar a agente",
+      "start": 20.0,
+      "end": 25.0,
+      "transition": "slide-up",
+      "mark": 24
+    },
+    {
+      "title": "O pedido de 40 luminárias",
+      "start": 25.0,
+      "end": 30.0,
+      "transition": "circle",
+      "mark": 28.5
+    },
+    {
+      "title": "Memory • Recuperar a cor do último pedido",
+      "start": 30.0,
+      "end": 35.0,
+      "transition": "slide-left",
+      "mark": 33.4
+    },
+    {
+      "title": "Databases • Conferir o estoque",
+      "start": 35.0,
+      "end": 39.5,
+      "transition": "slide-up",
+      "mark": 38.3
+    },
+    {
+      "title": "Knowledge Base • Consultar a política comercial",
+      "start": 39.5,
+      "end": 44.0,
+      "transition": "slide-left",
+      "mark": 42.65
+    },
+    {
+      "title": "Prompts • Definir a resposta",
+      "start": 44.0,
+      "end": 48.5,
+      "transition": "slide-up",
+      "mark": 47.43
+    },
+    {
+      "title": "Skills • Escolher a habilidade",
+      "start": 48.5,
+      "end": 52.5,
+      "transition": "fade",
+      "mark": 51.5
+    },
+    {
+      "title": "Sandboxes • Calcular o valor em ambiente isolado",
+      "start": 52.5,
+      "end": 57.5,
+      "transition": "circle",
+      "mark": 56.63
+    },
+    {
+      "title": "Workspace • Organizar os arquivos",
+      "start": 57.5,
+      "end": 61.5,
+      "transition": "slide-up",
+      "mark": 59.06
+    },
+    {
+      "title": "Trust • Ocultar o contato interno",
+      "start": 61.5,
+      "end": 65.5,
+      "transition": "slide-up",
+      "mark": 64.38
+    },
+    {
+      "title": "Artifacts • Compartilhar a proposta",
+      "start": 65.5,
+      "end": 73.0,
+      "transition": "slide-up",
+      "mark": 71.75
+    },
+    {
+      "title": "Observability • Medir custo e latência",
+      "start": 73.0,
+      "end": 78.0,
+      "transition": "slide-up",
+      "mark": 76.8
+    },
+    {
+      "title": "Uma única PaaS",
+      "start": 78.0,
+      "end": 83.0,
+      "transition": "fade",
+      "mark": 81.1
+    },
+    {
+      "title": "O que o seu agente vai fazer?",
+      "start": 83.0,
+      "end": 86.5,
+      "transition": "slide-up",
+      "mark": 84.8
+    },
+    {
+      "title": "LoopScale",
+      "start": 86.5,
+      "end": 90.0,
+      "transition": "fade",
+      "mark": 88.9
+    }
+  ],
+  "takes": [
+    {
+      "start": 0.55,
+      "end": 3.66,
+      "text": "A inteligência artificial já faz parte do seu dia.",
+      "speed": 0.935,
+      "gainDb": -0.45
+    },
+    {
+      "start": 4.31,
+      "end": 7.14,
+      "text": "E se você pudesse criar o seu próprio agente?",
+      "speed": 0.93,
+      "gainDb": -0.16
+    },
+    {
+      "start": 8.86,
+      "end": 11.19,
+      "text": "A LoopScale cuida da infraestrutura.",
+      "speed": 0.87,
+      "gainDb": 0.09
+    },
+    {
+      "start": 12.7,
+      "end": 14.62,
+      "text": "No LoopStudio, basta pedir.",
+      "speed": 0.956,
+      "gainDb": 0.0
+    },
+    {
+      "start": 14.92,
+      "end": 17.72,
+      "text": "Crie uma agente de vendas que monte propostas.",
+      "speed": 1.005,
+      "gainDb": -0.26
+    },
+    {
+      "start": 18.48,
+      "end": 19.67,
+      "text": "Essa é a Lia.",
+      "speed": 0.923,
+      "gainDb": -0.48
+    },
+    {
+      "start": 20.69,
+      "end": 23.84,
+      "text": "Com um clique, ela já pode atender o primeiro cliente.",
+      "speed": 0.977,
+      "gainDb": 0.0
+    },
+    {
+      "start": 25.25,
+      "end": 28.45,
+      "text": "Quero quarenta luminárias na mesma cor de antes.",
+      "speed": 0.93,
+      "gainDb": -0.36
+    },
+    {
+      "start": 28.62,
+      "end": 29.92,
+      "text": "Tem desconto?",
+      "speed": 0.942,
+      "gainDb": -0.26
+    },
+    {
+      "start": 30.41,
+      "end": 32.59,
+      "text": "Ela se lembra do último pedido.",
+      "speed": 0.937,
+      "gainDb": 0.0
+    },
+    {
+      "start": 33.0,
+      "end": 34.59,
+      "text": "O tom era terracota.",
+      "speed": 0.94,
+      "gainDb": -0.42
+    },
+    {
+      "start": 35.42,
+      "end": 38.31,
+      "text": "E no estoque, ainda tem sessenta e quatro.",
+      "speed": 0.87,
+      "gainDb": 0.0
+    },
+    {
+      "start": 39.84,
+      "end": 43.32,
+      "text": "Pela política da loja, o desconto é de dez por cento.",
+      "speed": 0.962,
+      "gainDb": 0.0
+    },
+    {
+      "start": 44.41,
+      "end": 47.0,
+      "text": "Você decide o que entra na resposta.",
+      "speed": 0.879828,
+      "gainDb": 0.0
+    },
+    {
+      "start": 48.68,
+      "end": 50.82,
+      "text": "A Lia escolhe a ferramenta certa.",
+      "speed": 0.87,
+      "gainDb": 0.0
+    },
+    {
+      "start": 52.46,
+      "end": 54.96,
+      "text": "E faz as contas num ambiente isolado.",
+      "speed": 0.95,
+      "gainDb": 0.0
+    },
+    {
+      "start": 55.42,
+      "end": 57.17,
+      "text": "O total? Nove mil reais.",
+      "speed": 0.991,
+      "gainDb": -0.26
+    },
+    {
+      "start": 57.84,
+      "end": 60.49,
+      "text": "Ela organiza os arquivos da proposta.",
+      "speed": 0.874224,
+      "gainDb": 0.0
+    },
+    {
+      "start": 61.83,
+      "end": 64.43,
+      "text": "E o contato interno fica de fora.",
+      "speed": 0.87,
+      "gainDb": 0.0
+    },
+    {
+      "start": 65.83,
+      "end": 68.71,
+      "text": "Proposta pronta. É só compartilhar o link.",
+      "speed": 0.93,
+      "gainDb": 0.0
+    },
+    {
+      "start": 69.14,
+      "end": 72.84,
+      "text": "Quarenta peças em terracota, com dez por cento de desconto.",
+      "speed": 1.0,
+      "gainDb": -0.36
+    },
+    {
+      "start": 73.44,
+      "end": 76.59,
+      "text": "E você acompanha o tempo e o custo de cada etapa.",
+      "speed": 0.903178,
+      "gainDb": 0.0
+    },
+    {
+      "start": 78.74,
+      "end": 80.91,
+      "text": "Tudo isso começou com uma frase.",
+      "speed": 0.917188,
+      "gainDb": 0.44
+    },
+    {
+      "start": 83.14,
+      "end": 85.34,
+      "text": "E o seu agente? O que vai fazer?",
+      "speed": 0.881696,
+      "gainDb": 0.0
+    },
+    {
+      "start": 87.37,
+      "end": 88.33,
+      "text": "LoopScale.",
+      "speed": 0.854,
+      "gainDb": 0.25
+    }
+  ],
+  "pronunciations": [
+    {
+      "written": "LoopScale",
+      "spoken": "Lup Squeil"
+    },
+    {
+      "written": "LoopStudio",
+      "spoken": "Lup Istúdio"
+    }
+  ]
+}

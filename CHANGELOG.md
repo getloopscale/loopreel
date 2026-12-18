@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `npm run render:object -- <object.json> <out.png>` renders a physical object for a scene in Blender 4.3.2, on a Modal sandbox with no network that ends with the render (#5)
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

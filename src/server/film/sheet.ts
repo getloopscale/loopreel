@@ -1,0 +1,40 @@
+/**
+ * What a gate judges instead of a whole film: one still per chapter, at the moment its picture is
+ * complete, and the problems that can be measured without anyone's taste. A bot or the owner looks
+ * at a dozen stills; the chapter that fails is the only one made again.
+ */
+import type { Ratio } from '../../shared/scene'
+import { contactSheet, type Timeline } from '../../shared/timeline'
+import { stillsAt } from './render'
+
+/** A line narrowed below this to fit its width reads as squeezed. */
+export const MIN_FIT_SCALE = 0.85
+
+export type SheetStill = { chapter: number; title: string; at: number; file: string }
+export type SheetProblem = { chapter: number; problem: string }
+
+export async function contactSheetOf(
+  dir: string,
+  timeline: Timeline,
+  ratio: Ratio,
+): Promise<{ stills: SheetStill[]; problems: SheetProblem[] }> {
+  const marks = contactSheet(timeline)
+  const { stills, fit } = await stillsAt(
+    dir,
+    marks.map((mark) => mark.at),
+    { ratio, scale: 0.5 },
+  )
+  const problems = fit
+    .filter((line) => line.scale < MIN_FIT_SCALE)
+    .map((line) => {
+      const chapter = Number(/^c(\d+)p/.exec(line.id)?.[1])
+      return {
+        chapter,
+        problem: `a line is narrowed to ${Math.round(line.scale * 100)}% of its width to fit; shorten it or give it more room`,
+      }
+    })
+  return {
+    stills: marks.map((mark, i) => ({ ...mark, file: stills[i].file })),
+    problems,
+  }
+}

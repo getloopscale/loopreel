@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+
+import { sceneSchema, type Scene } from '../../shared/scene'
+import { timelineSchema } from '../../shared/timeline'
+import { composeFilm, escapeHtml, SceneCountError } from './compose'
+
+const timeline = timelineSchema.parse({
+  fps: 30,
+  duration: 6,
+  chapters: [
+    { title: 'Ask', start: 0, end: 3, transition: 'cut', mark: 2 },
+    { title: 'Answer', start: 3, end: 6, transition: 'circle', mark: 5 },
+  ],
+  takes: [],
+})
+
+const scene = (primitives: unknown[]): Scene => sceneSchema.parse({ primitives })
+
+describe('composeFilm', () => {
+  it('refuses a scene count that differs from the chapters', () => {
+    expect(() => composeFilm(timeline, [scene([])], '16:9')).toThrow(SceneCountError)
+  })
+
+  it('keeps the outgoing chapter on screen until the incoming transition ends', () => {
+    const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9')
+    expect(html).toContain('id="c0" data-start="0" data-duration="3.24"')
+    expect(html).toContain('id="c1" data-start="2.76" data-duration="3.24"')
+  })
+
+  it('opens the circle over the 0.48 s around the chapter start', () => {
+    const { tracks } = composeFilm(timeline, [scene([]), scene([])], '16:9')
+    const circle = tracks.find((track) => track.target === 'c1')
+    expect(circle?.start).toBeCloseTo(2.76, 6)
+    expect(circle?.duration).toBeCloseTo(0.48, 6)
+    expect(circle?.keyframes[0].clipPath).toBe('circle(0px at 960px 540px)')
+    expect(circle?.keyframes.at(-1)?.clipPath).toBe('circle(1111.454px at 960px 540px)')
+  })
+
+  it('reveals a line one word every 67 ms from the chapter clock', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [
+        scene([]),
+        scene([{ kind: 'words', text: 'Essa é a Lia.', x: 960, y: 500, size: 120, at: 0.5 }]),
+      ],
+      '16:9',
+    )
+    const words = tracks.filter((track) => /^c1p0w\d$/.test(track.target))
+    expect(words.map((track) => track.start)).toEqual(
+      [3.5, 3.567, 3.634, 3.701].map((t) => expect.closeTo(t, 6)),
+    )
+  })
+
+  it('writes a typed line as text, not as markup', () => {
+    const { html, texts } = composeFilm(
+      timeline,
+      [
+        scene([
+          {
+            kind: 'typing',
+            text: '<img src=x onerror=alert(1)>',
+            x: 0,
+            y: 0,
+            size: 40,
+            at: 0,
+            duration: 1,
+          },
+        ]),
+        scene([]),
+      ],
+      '16:9',
+    )
+    expect(texts[0].text).toBe('<img src=x onerror=alert(1)>')
+    expect(html).not.toContain('<img src=x')
+  })
+
+  it('escapes a line a bot wrote before it reaches the page', () => {
+    const { html } = composeFilm(
+      timeline,
+      [
+        scene([{ kind: 'label', text: 'Total </script><b>9k</b>', x: 0, y: 0, size: 40, at: 0 }]),
+        scene([]),
+      ],
+      '16:9',
+    )
+    expect(html).toContain('Total &#60;/script&#62;&#60;b&#62;9k&#60;/b&#62;')
+    // The spec cannot close its own script element either.
+    expect(html.match(/<\/script>/g)).toHaveLength(2)
+  })
+
+  it('carries no script but its own runtime', () => {
+    const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9')
+    expect(html.match(/<script/g)).toHaveLength(2)
+    expect(html).not.toMatch(/gsap/i)
+  })
+
+  it('fades a primitive out when it leaves', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [
+        scene([
+          { kind: 'label', text: 'Criando sua agente…', x: 0, y: 0, size: 60, at: 0, leave: 1.2 },
+        ]),
+        scene([]),
+      ],
+      '16:9',
+    )
+    const leave = tracks.find((track) => track.target === 'c0p0l')
+    expect(leave).toMatchObject({ start: 1.2, duration: 0.3 })
+    expect(leave?.keyframes.at(-1)?.opacity).toBe(0)
+  })
+})
+
+describe('sceneSchema', () => {
+  it('refuses an asset that is a path', () => {
+    const result = sceneSchema.safeParse({
+      primitives: [
+        { kind: 'image', asset: '../../etc/passwd.png', x: 0, y: 0, width: 10, height: 10, at: 0 },
+      ],
+    })
+    expect(result.success).toBe(false)
+  })
+})
+
+describe('escapeHtml', () => {
+  it('escapes every character that can open markup or an attribute', () => {
+    expect(escapeHtml(`<a href="x" title='y'>&`)).toBe(
+      '&#60;a href=&#34;x&#34; title=&#39;y&#39;&#62;&#38;',
+    )
+  })
+})

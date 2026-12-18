@@ -1,0 +1,158 @@
+import { mkdtemp, readFile, readdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { beforeAll, describe, expect, it } from 'vitest'
+
+import { sceneSchema } from '../../shared/scene'
+import { contactSheet, timelineSchema } from '../../shared/timeline'
+import { composeFilm } from './compose'
+import { probeFilm, renderFilm, stillsAt, writeComposition } from './render'
+import { contactSheetOf } from './sheet'
+
+/** Two chapters in the shape of the LoopScale film's studio scene: ask, type, click, done. */
+const timeline = timelineSchema.parse({
+  fps: 30,
+  duration: 4,
+  chapters: [
+    { title: 'Ask', start: 0, end: 2, transition: 'cut', mark: 1.9 },
+    { title: 'Ready', start: 2, end: 4, transition: 'circle', mark: 3.6 },
+  ],
+  takes: [],
+})
+
+const scenes = [
+  sceneSchema.parse({
+    primitives: [
+      {
+        kind: 'words',
+        text: 'O que você quer criar?',
+        x: 960,
+        y: 200,
+        size: 96,
+        weight: 600,
+        align: 'center',
+        at: 0,
+      },
+      { kind: 'panel', x: 250, y: 400, width: 1420, height: 300, at: 0.1 },
+      {
+        kind: 'typing',
+        text: 'Crie uma agente de vendas',
+        x: 310,
+        y: 470,
+        size: 48,
+        at: 0.3,
+        duration: 1,
+      },
+      {
+        kind: 'cursor',
+        from: { x: 1500, y: 900 },
+        to: { x: 1560, y: 600 },
+        at: 0.9,
+        duration: 0.6,
+        clickAt: 1.6,
+      },
+      // Too long for its 400 px: the runtime narrows it, and the report says by how much.
+      {
+        kind: 'label',
+        text: 'Descreva sua ideia sem escrever código.',
+        x: 960,
+        y: 760,
+        size: 36,
+        color: 'muted',
+        align: 'center',
+        maxWidth: 400,
+        at: 0.2,
+      },
+    ],
+  }),
+  sceneSchema.parse({
+    background: 'light',
+    primitives: [
+      {
+        kind: 'words',
+        text: 'Lia está pronta.',
+        x: 960,
+        y: 420,
+        size: 120,
+        align: 'center',
+        at: 0.2,
+      },
+      { kind: 'check', x: 700, y: 640, at: 0.6 },
+      { kind: 'pencil', x: 760, y: 590, width: 400, at: 0.9 },
+    ],
+  }),
+]
+
+let dir: string
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'loopreel-film-'))
+  await writeComposition(dir, composeFilm(timeline, scenes, '16:9'))
+}, 60_000)
+
+describe('stillsAt', { timeout: 120_000 }, () => {
+  it('draws the same frame whatever was drawn before it', async () => {
+    const marks = contactSheet(timeline).map((mark) => mark.at)
+    const { stills } = await stillsAt(dir, [marks[1], 0.5, marks[0], marks[1]], {
+      ratio: '16:9',
+      scale: 0.5,
+    })
+    const [first, , , again] = await Promise.all(stills.map((still) => readFile(still.file)))
+    expect(again.equals(first)).toBe(true)
+  })
+
+  it('reports how much a line was narrowed to fit its width', async () => {
+    const { fit } = await stillsAt(dir, [1], { ratio: '16:9', scale: 0.5 })
+    expect(fit).toHaveLength(1)
+    expect(fit[0].scale).toBeGreaterThan(0.4)
+    expect(fit[0].scale).toBeLessThan(0.9)
+  })
+
+  it('shows nothing of a primitive before its time', async () => {
+    const { stills } = await stillsAt(dir, [0, 0.05], { ratio: '16:9', scale: 0.25, quality: 100 })
+    const [atZero, justAfter] = await Promise.all(stills.map((still) => readFile(still.file)))
+    // The words start rising at 0, so the two frames already differ.
+    expect(atZero.equals(justAfter)).toBe(false)
+  })
+})
+
+describe('renderFilm', { timeout: 300_000 }, () => {
+  it('renders the whole film with the expected frames', async () => {
+    const output = join(dir, 'out', 'film.mp4')
+    await renderFilm(dir, output, { fps: 30, duration: 4, ratio: '16:9' })
+    expect(await probeFilm(output, { width: 1920, height: 1080, fps: 30, frames: 120 })).toEqual([])
+  })
+
+  it('renders one chapter alone and leaves no temporary folder', async () => {
+    const output = join(dir, 'chapter', 'ready.mp4')
+    await renderFilm(dir, output, { fps: 30, start: 2, end: 4, duration: 4, ratio: '16:9' })
+    expect(await probeFilm(output, { width: 1920, height: 1080, fps: 30, frames: 60 })).toEqual([])
+    expect(await readdir(join(dir, 'chapter'))).toEqual(['ready.mp4'])
+  })
+
+  it('refuses a range outside the film', async () => {
+    await expect(
+      renderFilm(dir, join(dir, 'bad.mp4'), {
+        fps: 30,
+        start: 3,
+        end: 5,
+        duration: 4,
+        ratio: '16:9',
+      }),
+    ).rejects.toThrow('cannot render 3 to 5 of a 4 s film')
+  })
+})
+
+describe('contactSheetOf', { timeout: 120_000 }, () => {
+  it('gives one still per chapter and flags the squeezed line in the first', async () => {
+    const { stills, problems } = await contactSheetOf(dir, timeline, '16:9')
+    expect(stills.map((still) => [still.chapter, still.at])).toEqual([
+      [0, 1.9],
+      [1, 3.6],
+    ])
+    expect(problems).toHaveLength(1)
+    expect(problems[0].chapter).toBe(0)
+    expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)
+  })
+})
