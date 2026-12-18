@@ -133,8 +133,15 @@ async function until(videoId: string, expected: Partial<VideoStatus>, waitMs = 4
     await new Promise((resolve) => setTimeout(resolve, 200))
     last = await statusOf(videoId)
   }
+  // What the server logged about failures, so a stuck video says why.
+  const failures = server
+    .output()
+    .split('\n')
+    .filter((line) => /failed|error/i.test(line))
+    .slice(-5)
+    .join('\n')
   throw new Error(
-    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}`,
+    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}\n${failures}`,
   )
 }
 
