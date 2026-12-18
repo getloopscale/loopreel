@@ -79,17 +79,20 @@ export async function renderSceneObject(
     ledger,
     signal,
     tags,
+    now = Date.now,
   }: {
     client: ModalClientLike
     ledger: SpendLedger
     signal?: AbortSignal
     tags?: Record<string, string>
+    /** The clock the sandbox's seconds are measured with, in milliseconds. */
+    now?: () => number
   },
 ): Promise<SceneObjectRender> {
   const spec = sceneObjectSchema.parse(object)
   const builder = await readFile(BUILDER)
-  const started = Date.now()
-  const elapsed = () => (Date.now() - started) / 1000
+  const started = now()
+  const elapsed = () => (now() - started) / 1000
   const { png, seconds } = await paidCall(
     ledger,
     {

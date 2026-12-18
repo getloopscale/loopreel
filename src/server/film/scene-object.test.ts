@@ -219,11 +219,13 @@ describe('renderSceneObject', () => {
   it('records the time a failed render ran', async () => {
     const ledger = createMemorySpendLedger()
     const modal = fakeModal(() => ({ code: 1, stderr: 'Segmentation fault' }))
-    await expect(renderSceneObject(object, { client: modal.client, ledger })).rejects.toThrow(
+    // A clock that moves 30 s each time it is read: the render failed 30 s after it started.
+    let ms = 0
+    const now = () => (ms += 30_000)
+    await expect(renderSceneObject(object, { client: modal.client, ledger, now })).rejects.toThrow(
       'Blender exited with 1',
     )
-    const spent = await ledger.spent('modal', 'utc-month')
-    expect(spent).toBeGreaterThan(0)
-    expect(spent).toBeLessThan(0.01)
+    // 30 s of 8 cores and 8 GiB at Modal's sandbox prices.
+    expect(await ledger.spent('modal', 'utc-month')).toBeCloseTo(0.011, 4)
   })
 })
