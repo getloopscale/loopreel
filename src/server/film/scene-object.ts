@@ -90,7 +90,7 @@ export async function renderSceneObject(
   const builder = await readFile(BUILDER)
   const started = Date.now()
   const elapsed = () => (Date.now() - started) / 1000
-  const png = await paidCall(
+  const { png, seconds } = await paidCall(
     ledger,
     {
       provider: 'modal',
@@ -122,7 +122,9 @@ export async function renderSceneObject(
         },
         { client, signal },
       )
-      return { result: bytes, costUsd: sandboxUsd(elapsed()) }
+      // Measured once, so the cost booked and the cost returned are the same number.
+      const ran = elapsed()
+      return { result: { png: bytes, seconds: ran }, costUsd: sandboxUsd(ran) }
     },
   )
   const size = pngSize(png)
@@ -131,6 +133,5 @@ export async function renderSceneObject(
     throw new RenderError(
       `Blender rendered ${size.width}x${size.height}, expected ${spec.width}x${spec.height}`,
     )
-  const seconds = elapsed()
   return { png, seconds, costUsd: sandboxUsd(seconds) }
 }
