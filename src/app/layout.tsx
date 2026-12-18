@@ -3,6 +3,7 @@ import './app.css'
 
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
+import { ThemeProvider, loopscale } from 'loopzero-ui'
 
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
@@ -44,13 +45,15 @@ export default function RootLayout() {
     else setDrawerOpen(false)
   }
 
+  // The LoopScale brand (DESIGN.md at the root): dark by default, light as a full peer.
   return (
-    <ConversationsProvider>
-      <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
-        <Sidebar collapsed={collapsed} drawerOpen={drawerOpen} onClose={closeSidebar} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar sidebarShowing={!collapsed} onOpenSidebar={openSidebar} />
-          {/*
+    <ThemeProvider themes={[loopscale]} defaultTheme={loopscale.name} defaultMode="dark">
+      <ConversationsProvider>
+        <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+          <Sidebar collapsed={collapsed} drawerOpen={drawerOpen} onClose={closeSidebar} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar sidebarShowing={!collapsed} onOpenSidebar={openSidebar} />
+            {/*
             `<main>` SCROLLS. The shell pins itself to the viewport (`h-dvh`), so the document never
             scrolls and something inside has to. The default is here, where an ordinary page gets
             it for free. It used to be `overflow-hidden`, which is right for the chat and wrong for
@@ -67,11 +70,12 @@ export default function RootLayout() {
             The value is the id: add the attribute to any other element you scroll, with a
             different value.
           */}
-          <main data-loopzero-scroll="main" className="min-h-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
+            <main data-loopzero-scroll="main" className="min-h-0 flex-1 overflow-y-auto">
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
-    </ConversationsProvider>
+      </ConversationsProvider>
+    </ThemeProvider>
   )
 }

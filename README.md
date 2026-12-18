@@ -1,30 +1,79 @@
 # LoopReel
 
-LoopReel is an agentic app that makes product videos: demos, shorts for the feeds and launch films.
-You describe the product and what the video should sell; a team of agents writes the script, records
-the voice-over, renders the screens and cuts the film, then checks it before you see it.
+LoopReel is an agentic app that makes videos of software products. You describe the product and
+what the video should sell; a team of agents writes the script, records the voice-over, renders the
+screens and cuts the film, then checks it before you see it.
 
 It is built with [LoopZero](https://github.com/getloopscale/loopzero) and is part of
 [LoopScale](https://getloopscale.com).
 
+## What it makes
+
+You pick one of four kinds of video when you ask for one:
+
+| Kind     | What it shows                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Demo     | The product at work on its real screens, one flow from start to end, and what the user gets out of it.                                            |
+| Launch   | A product or feature announcement: a hook in the first two seconds, a story with a turn, and the logo, call to action and site on the last frame. |
+| Tutorial | How to do one thing in the product, step by step, with the screens in the order a user meets them and the narration explaining each step.         |
+| Short    | A vertical 9:16 video for TikTok, Reels, YouTube Shorts and X, 15 to 60 seconds long, built around a single idea.                                 |
+
+Every video comes out in Brazilian Portuguese and in American English. The screens are the
+product's own components filled with made-up data, never a customer's. The product's brand kit
+decides the look, and a faint logo of the product sits on each frame.
+
+A video may play up how it feels to use the product, never the facts. Every number on screen traces
+back to a source, and a price appears only when the product's owner has set one.
+
+LoopReel only makes videos about a software product. Vlogs, a talking avatar without the product on
+screen and generated images in place of the real screens are out of scope.
+
 ## Status
 
-Early. This repository holds the LoopZero app the product grows in. The video engine that LoopReel
-is built around runs today inside [LoopGTM](https://github.com/getloopscale/loopgtm), where it makes
-the launch films for LoopScale products, and moves here next.
+Early. A video can be ordered, followed and reviewed through the API, and it moves through the
+stages of a studio: brief, script, art direction, screens, narration, animatic, composition, sound,
+render and a final review. Today the strategist writes the brief and the scriptwriter writes the
+script with the voice-over in both languages; the later stages do not build anything yet. The video
+engine that renders the films runs today inside [LoopGTM](https://github.com/getloopscale/loopgtm),
+where it makes the launch films for LoopScale products, and moves here next.
+
+The work stops at four gates: the brief, the script, the storyboard and the final film. With the
+autopilot on, which is the default, a creative director bot decides each gate: it approves, sends
+the stage back with notes, or rejects the video. A stage can come back three times; the review after
+that is always the owner's.
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.example .env    # then set one provider key, see below
+npm run login:chatgpt   # once: the studio's bots run on your ChatGPT subscription
 npm run dev
 ```
 
-The agent needs one model provider key in `.env`: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or
-`OPENAI_API_KEY`. The first segment of the model id in `src/server/agents/chat.ts` picks the
-provider, so `openrouter/openai/gpt-4o-mini` needs `OPENROUTER_API_KEY` even when other keys are
-set.
+`npm run login:chatgpt` prints an address and a code. The credential is kept in `~/.loopreel`, apart
+from any other app's login, and LoopZero refreshes it. `LLM_MODEL` points the bots at another model.
+
+The chat agent on the home page uses its own model, set in `src/server/agents/chat.ts`; it needs one
+provider key in `.env` (`cp .env.example .env`), such as `OPENROUTER_API_KEY` for the default
+`openrouter/openai/gpt-4o-mini`.
+
+### Ordering a video
+
+```bash
+curl -X POST http://localhost:3000/api/videos \
+  -H 'content-type: application/json' -H 'origin: http://localhost:3000' -H 'x-loopzero-action: 1' \
+  -d '{"kind":"demo","productName":"Acme Queue","brief":"What the product does and what the video should show."}'
+```
+
+| Route                          | What it does                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/videos`             | Orders a video and answers 201 with its id. `autopilot: false` sends every gate to you. An `Idempotency-Key` header makes a retry safe. |
+| `GET /api/videos/:id`          | Whether the video is working, failed, waiting at a gate (which one, which round), approved or rejected.                                 |
+| `POST /api/videos/:id/reviews` | Your review of the gate it waits at: `{"decision":"approve"}`, `{"decision":"revise","notes":"..."}` or `{"decision":"reject"}`.        |
+
+The routes are open while LoopReel has no sign-in, so LoopZero only serves them on a local address.
+The job queue and the record of who decided each gate live in memory: a restart forgets a review
+that waits for you.
 
 ## Commands
 

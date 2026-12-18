@@ -11,10 +11,7 @@ import { Link, Metadata } from 'loopzero/client'
 export default function AboutPage() {
   return (
     <>
-      <Metadata
-        title="About · LoopZero agent"
-        description="How screens are added to a LoopZero app."
-      />
+      <Metadata title="About · LoopReel" description="How screens are added to a LoopZero app." />
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-6 py-10">
         <h1 className="font-semibold text-xl tracking-tight">Adding screens</h1>
         <p className="text-muted-foreground text-sm leading-relaxed">
