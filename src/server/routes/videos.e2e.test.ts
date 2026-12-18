@@ -80,6 +80,11 @@ async function statusOf(videoId: string): Promise<VideoStatus> {
   return videoStatusSchema.parse(await response.json())
 }
 
+const briefAttempts = (productName: string) =>
+  model.calls.filter(
+    (call) => call.tools.includes('submit_brief') && call.lastMessage.includes(productName),
+  ).length
+
 /** Polls until the video reaches `expected`; the worker runs the stages in the background. */
 async function until(videoId: string, expected: Partial<VideoStatus>) {
   const deadline = Date.now() + 40_000
@@ -191,6 +196,8 @@ describe('video API', { timeout: 60_000 }, () => {
     const { videoId } = await response.json()
     const failed = await until(String(videoId), { status: 'failed' })
     expect(failed).toEqual({ status: 'failed', afterStep: 'accept-request' })
+    // Failed is final: nothing tries again behind the owner's back.
+    expect(briefAttempts(FLAKY)).toBe(1)
 
     flakyWorks = true
     const retry = await post(`/api/videos/${videoId}/retry`, {})

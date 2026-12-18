@@ -12,6 +12,9 @@ import { decideOnSuspend } from '../studio/runtime'
 export default defineWorkflowResumeJob<GateDecision>('review-video-gate', {
   workflow: makeVideo,
   input: z.object({ runId: z.uuid(), stepId: z.string().min(1), payload: gateDecisionSchema }),
-  maxAttempts: 3,
+  // One attempt, so a video reported failed has stopped for good and POST /retry cannot race a
+  // second attempt still waiting in the queue. Automatic retries come back once the job can tell
+  // its last attempt apart (getloopscale/loopzero#142).
+  maxAttempts: 1,
   onSuspended: decideOnSuspend,
 })
