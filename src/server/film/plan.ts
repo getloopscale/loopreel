@@ -62,7 +62,11 @@ function doneAt(p: Scene['primitives'][number]): number {
  * primitive has finished and settled, and never later than just before the chapter ends.
  */
 export function markOf(scene: Scene, start: number, end: number): number {
-  const settled = Math.max(0, ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS))
+  const settled = Math.max(
+    0,
+    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
+    ...(scene.camera ?? []).map((move) => move.at + move.duration + SETTLE_SECONDS),
+  )
   return Math.min(start + settled, end - 0.1)
 }
 

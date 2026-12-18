@@ -133,8 +133,37 @@ export const primitiveSchema = z.discriminatedUnion('kind', [
 ])
 export type Primitive = z.infer<typeof primitiveSchema>
 
+/**
+ * A move of the camera over the whole scene: in `duration` seconds from `at`, it comes to `zoom`
+ * centred on the point (`x`, `y`) of the design frame, and stays there. Everything in the scene
+ * moves with it, so what is laid over a screen stays on its element. The edges of the frame never
+ * show past the scene: the centre is held in as far as the zoom needs.
+ */
+export const cameraMoveSchema = z.object({
+  at,
+  duration: z.number().finite().min(0.3).max(8),
+  zoom: z.number().min(1).max(2.5),
+  x: coordinate,
+  y: coordinate,
+})
+export type CameraMove = z.infer<typeof cameraMoveSchema>
+
 export const sceneSchema = z.object({
   background: z.enum(['dark', 'light']).default('dark'),
+  /** Starts wide (zoom 1); moves run in order and may not overlap. */
+  camera: z
+    .array(cameraMoveSchema)
+    .max(4)
+    .refine(
+      (moves) =>
+        moves.every(
+          (m, i) => i === 0 || m.at >= (moves[i - 1]?.at ?? 0) + (moves[i - 1]?.duration ?? 0),
+        ),
+      {
+        message: 'camera moves run in order, each after the one before has ended',
+      },
+    )
+    .optional(),
   /** Drawn in order: a later primitive sits on top of an earlier one. */
   primitives: z.array(primitiveSchema).max(60),
 })

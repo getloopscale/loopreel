@@ -118,6 +118,23 @@ describe('translation', () => {
   })
 })
 
+describe('motionSchema camera', () => {
+  it('refuses a camera move that is still moving when the shortest chapter ends', () => {
+    const result = motionSchema([3], [], '16:9').safeParse({
+      scenes: [
+        {
+          camera: [{ at: 2, duration: 1.5, zoom: 2, x: 960, y: 540 }],
+          primitives: [{ kind: 'label', text: 'Approve', x: 200, y: 400, size: 48, at: 0 }],
+        },
+      ],
+    })
+
+    expect(result.error?.issues[0]?.message).toBe(
+      'scene 0 camera move 0 still moves at 3.50 s; it must settle by 3.00 s',
+    )
+  })
+})
+
 describe('buildAnimatic', () => {
   const state = (): VideoState => ({
     request: {

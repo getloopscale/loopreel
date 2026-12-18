@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   DESIGN_FRAME,
   primitiveSchema,
+  sceneSchema,
   type Primitive,
   type Ratio,
   type Scene,
@@ -71,7 +72,12 @@ export function motionSchema(limits: readonly number[], assets: readonly string[
   const frame = DESIGN_FRAME[ratio]
   return z
     .object({
-      scenes: z.array(z.object({ primitives: z.array(primitiveSchema).min(1).max(24) })),
+      scenes: z.array(
+        z.object({
+          camera: sceneSchema.shape.camera,
+          primitives: z.array(primitiveSchema).min(1).max(24),
+        }),
+      ),
     })
     .superRefine(({ scenes }, ctx) => {
       if (scenes.length !== limits.length) {
@@ -82,6 +88,16 @@ export function motionSchema(limits: readonly number[], assets: readonly string[
         })
         return
       }
+      scenes.forEach((scene, i) =>
+        (scene.camera ?? []).forEach((move, j) => {
+          if (move.at + move.duration > limits[i])
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'camera', j],
+              message: `scene ${i} camera move ${j} still moves at ${(move.at + move.duration).toFixed(2)} s; it must settle by ${limits[i].toFixed(2)} s`,
+            })
+        }),
+      )
       scenes.forEach((scene, i) =>
         scene.primitives.forEach((p, j) => {
           const path = ['scenes', i, 'primitives', j]
@@ -166,7 +182,8 @@ const MOTION_TASK = (ratio: Ratio) => {
     'The screens of the product were rebuilt and drawn as stills, listed under "screens" with their box and where each named element lands. Show the product through them:',
     '- Place a screen as an "image" at exactly its box. Then the element coordinates hold: type into a field at its box (the baseline about two thirds down it, 24 px in from its left edge), point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action.',
     '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
-    '- To bring the viewer close, reframe the image ("to" with "zoom" up to 2 and "focusX"/"focusY" on the element, as fractions of the screen). Element coordinates hold only at zoom 1, so lay nothing over a screen while it is zoomed.',
+    '- To bring the viewer close, move the camera: a scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing or on the result after it lands (zoom 1.4 to 2, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
+    '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
     '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
     'How a good frame looks:',

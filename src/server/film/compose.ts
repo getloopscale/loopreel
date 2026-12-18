@@ -7,6 +7,7 @@
  */
 import {
   DESIGN_FRAME,
+  type CameraMove,
   type ColorRole,
   type Primitive,
   type Ratio,
@@ -322,6 +323,55 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
   }
 }
 
+/** Where the camera is: its zoom and the offset that puts the scene's point in view. */
+export type CameraState = { zoom: number; tx: number; ty: number }
+
+/**
+ * The camera at `t` seconds into a chapter: wide until its first move, easing from one framing to
+ * the next during each move. The offset is held so the frame never shows past the scene's edges.
+ */
+export function cameraAt(
+  moves: readonly CameraMove[],
+  t: number,
+  frame: { width: number; height: number },
+): CameraState {
+  let from = { zoom: 1, x: frame.width / 2, y: frame.height / 2 }
+  let now = from
+  for (const move of moves) {
+    if (t <= move.at) break
+    const k = smooth(Math.min(1, (t - move.at) / move.duration))
+    const mix = (a: number, b: number) => a + (b - a) * k
+    now = { zoom: mix(from.zoom, move.zoom), x: mix(from.x, move.x), y: mix(from.y, move.y) }
+    from = { zoom: move.zoom, x: move.x, y: move.y }
+  }
+  const clamp = (offset: number, size: number) =>
+    Math.min(0, Math.max(size - now.zoom * size, offset))
+  return {
+    zoom: round(now.zoom),
+    tx: round(clamp(frame.width / 2 - now.zoom * now.x, frame.width)),
+    ty: round(clamp(frame.height / 2 - now.zoom * now.y, frame.height)),
+  }
+}
+
+function cameraTrack(
+  target: string,
+  moves: readonly CameraMove[],
+  start: number,
+  end: number,
+  frame: { width: number; height: number },
+): Track {
+  const span = Math.max(0.5, end - start)
+  return {
+    target,
+    start,
+    duration: span,
+    keyframes: frames(stepsFor(span), (x) => {
+      const { zoom, tx, ty } = cameraAt(moves, x * span, frame)
+      return { transform: `translate(${tx}px, ${ty}px) scale(${zoom})` }
+    }),
+  }
+}
+
 /** The script every composition carries; the only script in it. */
 export const RUNTIME = `(() => {
   const spec = JSON.parse(document.getElementById('film-spec').textContent);
@@ -366,6 +416,15 @@ export const RUNTIME = `(() => {
     layoutAt: () => {
       const clip = clips.find((c) => c.style.visibility === 'visible');
       if (!clip) return [];
+      // Boxes are given in the scene's own coordinates, as if the camera were wide.
+      const cam = clip.querySelector('.camera');
+      const matrix = cam ? new DOMMatrix(getComputedStyle(cam).transform) : new DOMMatrix();
+      const inverse = matrix.inverse();
+      const unzoom = (r) => {
+        const a = inverse.transformPoint(new DOMPoint(r.x, r.y));
+        const b = inverse.transformPoint(new DOMPoint(r.x + r.width, r.y + r.height));
+        return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+      };
       const placed = [];
       for (const el of clip.querySelectorAll('.prim')) {
         let opacity = 1;
@@ -375,7 +434,7 @@ export const RUNTIME = `(() => {
           : el.classList.contains('panel') ? 'panel'
           : el.classList.contains('image') ? 'image'
           : el.classList.contains('cursor') ? 'cursor' : 'mark';
-        const box = (kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect();
+        const box = unzoom((kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect());
         if (box.width < 1 || box.height < 1) continue;
         const text = kind === 'text' ? el.textContent.trim() : '';
         if (kind === 'text' && text === '') continue;
@@ -404,6 +463,7 @@ ${(['dark', 'light'] as const)
         .join(' ')} }`,
   )
   .join('\n')}
+.camera { position: absolute; inset: 0; transform-origin: 0 0; }
 .prim { position: absolute; }
 .line { white-space: nowrap; line-height: 1.15; }
 .fit { display: inline-block; }
@@ -450,7 +510,10 @@ export function composeFilm(
       tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
       return `<div class="leave" id="${pid}l">${built.html}</div>`
     })
-    return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}">${parts.join('')}</div>`
+    const camera = scenes[i].camera ?? []
+    if (camera.length > 0)
+      tracks.push(cameraTrack(`${id}cam`, camera, chapter.start, clipEnd, frame))
+    return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}"><div class="camera" id="${id}cam">${parts.join('')}</div></div>`
   })
   const html = `<!doctype html>
 <html lang="en">

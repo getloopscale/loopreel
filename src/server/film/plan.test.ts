@@ -70,6 +70,15 @@ describe('markOf', () => {
     expect(markOf(scene(4.9), 10, 13)).toBeCloseTo(12.9, 9)
   })
 
+  it('waits for the camera to settle', () => {
+    const moved: Scene = {
+      ...scene(0.2),
+      camera: [{ at: 1, duration: 2, zoom: 2, x: 960, y: 540 }],
+    }
+
+    expect(markOf(moved, 10, 20)).toBeCloseTo(10 + 3 + SETTLE_SECONDS, 9)
+  })
+
   it('waits for a line to finish typing and a cursor to press', () => {
     const typed: Scene = {
       background: 'dark',

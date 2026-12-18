@@ -134,6 +134,43 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     }
   })
 
+  it('measures a scene in its own coordinates while the camera is in close', async () => {
+    const zoomed = await mkdtemp(join(tmpdir(), 'loopreel-camera-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Close', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const close = sceneSchema.parse({
+      camera: [{ at: 0, duration: 1, zoom: 2, x: 960, y: 540 }],
+      primitives: [{ kind: 'label', text: 'Approve', x: 900, y: 500, size: 48, at: 0 }],
+    })
+    await writeComposition(zoomed, composeFilm(one, [close], '16:9'))
+
+    const { stills } = await stillsAt(zoomed, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const label = stills[0]?.placed.find((b) => b.text === 'Approve')
+    expect(label?.x).toBeCloseTo(900, -1)
+    expect(label?.height).toBeLessThan(80)
+    const browser = await puppeteer.launch({
+      executablePath: CHROME,
+      args: ['--no-sandbox', '--allow-file-access-from-files'],
+    })
+    try {
+      const page = await browser.newPage()
+      await page.goto(pathToFileURL(join(zoomed, 'index.html')).href, { waitUntil: 'load' })
+      const transform = await page.evaluate(() => {
+        Reflect.get(window, '__loopreel').renderAt(2.5)
+        const cam = document.getElementById('c0cam')
+        return cam ? getComputedStyle(cam).transform : ''
+      })
+      expect(transform).toBe('matrix(2, 0, 0, 2, -960, -540)')
+    } finally {
+      await browser.close()
+    }
+  })
+
   it('measures what is on screen at each still, as laid out', async () => {
     const { stills } = await stillsAt(dir, [3.6], { ratio: '16:9', scale: 0.25 })
 
