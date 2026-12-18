@@ -1,3 +1,4 @@
+import type { FilmMeasure } from '../film/floor'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
@@ -99,13 +100,22 @@ describe('render', () => {
   })
 })
 
+const clean: FilmMeasure = {
+  black: [],
+  frozen: [],
+  loudness: { integrated: -16, truePeak: -2 },
+}
+
 describe('reviewFilm', () => {
   it("takes a frame of each delivered film at every chapter's mark", async () => {
     const taken: [string, number, string][] = []
     const video = state({ render: sampleRender })
     const review = await reviewFilm(
       video,
-      { frameAt: async (film, at, output) => (taken.push([film, at, output]), output) },
+      {
+        frameAt: async (film, at, output) => (taken.push([film, at, output]), output),
+        measureFilm: async () => clean,
+      },
       videoDir,
     )
     const root = videoDirOf(video.request.videoId, videoDir)
@@ -114,5 +124,27 @@ describe('reviewFilm', () => {
     expect(taken[0]?.[0]).toBe(join(root, 'acme-pt-BR.mp4'))
     expect(review.films[0]?.frames[0]?.file).toBe('review-pt-BR-1.jpg')
     expect(review.problems).toEqual([])
+  })
+
+  it('adds the floor problems of each delivered film, named by language', async () => {
+    const video = state({ render: sampleRender })
+    const measured: string[] = []
+
+    const review = await reviewFilm(
+      video,
+      {
+        frameAt: async (_film, _at, output) => output,
+        measureFilm: async (film) => {
+          measured.push(film)
+          return film.endsWith('en-US.mp4') ? { ...clean, black: [{ start: 4, end: 5 }] } : clean
+        },
+      },
+      videoDir,
+    )
+
+    expect(measured).toHaveLength(2)
+    expect(review.problems).toEqual([
+      'en-US: the picture is black from 4.0 s to 5.0 s; a scene did not render',
+    ])
   })
 })

@@ -5,6 +5,7 @@ import { subtitleCues } from '../../shared/timeline'
 import type { VideoLanguage } from '../../shared/video'
 import { assembleFilm } from '../film/assemble'
 import { composeFilm } from '../film/compose'
+import { floorProblems, measureFilm, productShare } from '../film/floor'
 import { frameAt } from '../film/frames'
 import { renderFilm, writeComposition } from '../film/render'
 import { voiceTrack } from '../film/voice-track'
@@ -25,9 +26,16 @@ export type FilmTools = {
   assembleFilm: typeof assembleFilm
   voiceTrack: typeof voiceTrack
   frameAt: typeof frameAt
+  measureFilm: typeof measureFilm
 }
 
-export const realFilmTools: FilmTools = { renderFilm, assembleFilm, voiceTrack, frameAt }
+export const realFilmTools: FilmTools = {
+  renderFilm,
+  assembleFilm,
+  voiceTrack,
+  frameAt,
+  measureFilm,
+}
 
 /** Every delivered film says what in it is not real. */
 export const FILM_COMMENT =
@@ -148,15 +156,17 @@ export async function render(
 
 /**
  * Review: a frame of each delivered film at every chapter's mark, the pictures the film gate is
- * judged on, and the problems the contact sheets found.
+ * judged on, the problems the contact sheets found and those of the mechanical floor: black or
+ * frozen picture, loudness, and how much of the film shows the product.
  */
 export async function reviewFilm(
   state: VideoState,
-  tools: Pick<FilmTools, 'frameAt'>,
+  tools: Pick<FilmTools, 'frameAt' | 'measureFilm'>,
   videoDir?: string,
 ): Promise<FilmReview> {
   const root = videoDirOf(state.request.videoId, videoDir)
   const films = []
+  const floor: string[] = []
   for (const film of filmsOf(state)) {
     const delivered = state.render?.films.find((f) => f.language === film.language)
     if (!delivered)
@@ -172,9 +182,12 @@ export async function reviewFilm(
       frames.push({ chapter, at: mark, file })
     }
     films.push({ language: film.language, frames })
+    const share = productShare(film.timeline, (i) => film.sheet.stills[i]?.product === true)
+    const measured = await tools.measureFilm(join(root, delivered.file))
+    floor.push(...floorProblems(measured, share).map((p) => `${film.language}: ${p}`))
   }
   const problems = filmsOf(state).flatMap((film) =>
     film.sheet.problems.map((p) => `${film.language}, chapter ${p.chapter + 1}: ${p.problem}`),
   )
-  return { films, problems }
+  return { films, problems: [...problems, ...floor] }
 }
