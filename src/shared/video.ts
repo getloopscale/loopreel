@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+import { assetNameSchema } from './scene'
+import { TRANSITIONS } from './timeline'
+
 /**
  * The four kinds of video LoopReel makes. Each one has its own story shape and pacing; anything
  * that is not about a software product is out of scope (README, "What it makes").
@@ -80,7 +83,7 @@ export const scriptSchema = z.object({
     .array(
       z.object({
         beat: storyBeatSchema,
-        /** What is on screen while the beat plays: a real screen of the product, or the person. */
+        /** What is on screen while the beat plays: a screen of the product, words, or an object. */
         onScreen: z.string().trim().min(1).max(500),
         voiceover: voiceoverSchema,
       }),
@@ -90,6 +93,75 @@ export const scriptSchema = z.object({
     .refine((beats) => beats[0]?.beat === 'hook', 'the script opens on the hook'),
 })
 export type Script = z.infer<typeof scriptSchema>
+
+/** At most this many physical objects in one video: each one is a render on Modal. */
+export const MAX_OBJECTS = 2
+
+/** A name the shots use for an object, also the name of its still: `object-<name>.png`. */
+export const objectNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,30}$/)
+
+/**
+ * A physical thing the story is about, such as the device the product runs on. It is designed and
+ * rendered once, so every shot that shows it shows the same object.
+ */
+export const directedObjectSchema = z.object({
+  name: objectNameSchema,
+  /** What it is and what it must show, for the one still every shot uses. */
+  subject: z.string().trim().min(1).max(500),
+})
+
+/** One shot of the film: what one beat of the script looks like. */
+export const shotSchema = z.object({
+  /** How the shot comes in. The first shot cuts in: there is nothing before it. */
+  transition: z.enum(TRANSITIONS),
+  /** What the viewer's eye must land on, the one thing the shot is about. */
+  focus: z.string().trim().min(1).max(300),
+  /** The name of the object the shot shows, one of the art direction's `objects`. */
+  object: objectNameSchema.optional(),
+})
+
+/** What the art director decides: the look of the film, its objects and one shot per beat. */
+export const artDirectionSchema = z
+  .object({
+    background: z.enum(['dark', 'light']),
+    objects: z.array(directedObjectSchema).max(MAX_OBJECTS).default([]),
+    shots: z.array(shotSchema).min(4).max(12),
+  })
+  .superRefine(({ objects, shots }, ctx) => {
+    if (shots[0]?.transition !== 'cut')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['shots', 0, 'transition'],
+        message: 'the first shot cuts in',
+      })
+    const names = new Set(objects.map((object) => object.name))
+    if (names.size < objects.length)
+      ctx.addIssue({ code: 'custom', path: ['objects'], message: 'two objects share a name' })
+    shots.forEach((shot, i) => {
+      if (shot.object && !names.has(shot.object))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['shots', i, 'object'],
+          message: `shot ${i} shows "${shot.object}", which is not one of the objects`,
+        })
+    })
+    for (const name of names)
+      if (!shots.some((shot) => shot.object === name))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['objects'],
+          message: `no shot shows the object "${name}"`,
+        })
+  })
+export type ArtDirection = z.infer<typeof artDirectionSchema>
+
+/** The art direction with the still of each of its objects. */
+export const directedArtSchema = z.object({
+  background: z.enum(['dark', 'light']),
+  objects: z.array(directedObjectSchema.extend({ file: assetNameSchema })),
+  shots: z.array(shotSchema),
+})
+export type DirectedArt = z.infer<typeof directedArtSchema>
 
 /**
  * The points where the pipeline stops for a person's yes, in the order they come: the checkpoints a
