@@ -15,7 +15,10 @@ import {
   type ModalClientLike,
 } from 'loopzero-sandbox-modal'
 
+import type { SpendLedger } from 'loopzero-sdk-budget'
+
 import { sceneObjectSchema, type SceneObject } from '../../shared/scene-object'
+import { modalSandboxUsd, paidCall } from '../spend'
 import { RenderError } from './render'
 
 const BLENDER_URL = 'https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz'
@@ -58,37 +61,69 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }
 }
 
-export type SceneObjectRender = { png: Buffer; seconds: number }
+export type SceneObjectRender = { png: Buffer; seconds: number; costUsd: number }
+
+const sandboxUsd = (seconds: number) =>
+  modalSandboxUsd(seconds, BLENDER_SANDBOX.cpu ?? 1, BLENDER_SANDBOX.memoryMiB ?? 1024)
 
 /**
- * Renders `object` and returns the PNG. Throws a RenderError naming Blender's last lines when it
- * fails, and when what comes back is not a PNG of the size asked for.
+ * Renders `object` and returns the PNG. The sandbox's whole lifetime is reserved under Modal's
+ * monthly cap first, and what it really ran is recorded after, success or not. Throws a
+ * RenderError naming Blender's last lines when it fails, and when what comes back is not a PNG
+ * of the size asked for.
  */
 export async function renderSceneObject(
   object: SceneObject,
-  { client, signal }: { client: ModalClientLike; signal?: AbortSignal },
+  {
+    client,
+    ledger,
+    signal,
+    tags,
+  }: {
+    client: ModalClientLike
+    ledger: SpendLedger
+    signal?: AbortSignal
+    tags?: Record<string, string>
+  },
 ): Promise<SceneObjectRender> {
   const spec = sceneObjectSchema.parse(object)
   const builder = await readFile(BUILDER)
   const started = Date.now()
-  const png = await withEphemeralModalSandbox(
-    BLENDER_SANDBOX,
-    async (sandbox) => {
-      await sandbox.uploadFile('/work/object.py', builder)
-      await sandbox.uploadFile('/work/object.json', JSON.stringify(spec))
-      const ran = await sandbox.execute(
-        '/opt/blender/blender -b --factory-startup -t 0 --python /work/object.py -- /work/object.json /work/object.png',
-        { timeoutMs: RENDER_TIMEOUT_MS },
-      )
-      if (ran.timedOut)
-        throw new RenderError(`Blender did not finish within ${RENDER_TIMEOUT_MS / 60_000} minutes`)
-      if (ran.exitCode !== 0) {
-        const tail = `${ran.stdout}\n${ran.stderr}`.trim().split('\n').slice(-15).join('\n')
-        throw new RenderError(`Blender exited with ${ran.exitCode}:\n${tail}`)
-      }
-      return Buffer.from(await sandbox.readFileBytes('/work/object.png', { maxBytes: 64 << 20 }))
+  const elapsed = () => (Date.now() - started) / 1000
+  const png = await paidCall(
+    ledger,
+    {
+      provider: 'modal',
+      worstUsd: sandboxUsd(LIFETIME_MS / 1000),
+      tags: { ...tags, stage: 'scene-object' },
+      costOfFailure: () => sandboxUsd(elapsed()),
     },
-    { client, signal },
+    async () => {
+      const bytes = await withEphemeralModalSandbox(
+        BLENDER_SANDBOX,
+        async (sandbox) => {
+          await sandbox.uploadFile('/work/object.py', builder)
+          await sandbox.uploadFile('/work/object.json', JSON.stringify(spec))
+          const ran = await sandbox.execute(
+            '/opt/blender/blender -b --factory-startup -t 0 --python /work/object.py -- /work/object.json /work/object.png',
+            { timeoutMs: RENDER_TIMEOUT_MS },
+          )
+          if (ran.timedOut)
+            throw new RenderError(
+              `Blender did not finish within ${RENDER_TIMEOUT_MS / 60_000} minutes`,
+            )
+          if (ran.exitCode !== 0) {
+            const tail = `${ran.stdout}\n${ran.stderr}`.trim().split('\n').slice(-15).join('\n')
+            throw new RenderError(`Blender exited with ${ran.exitCode}:\n${tail}`)
+          }
+          return Buffer.from(
+            await sandbox.readFileBytes('/work/object.png', { maxBytes: 64 << 20 }),
+          )
+        },
+        { client, signal },
+      )
+      return { result: bytes, costUsd: sandboxUsd(elapsed()) }
+    },
   )
   const size = pngSize(png)
   if (!size) throw new RenderError('Blender returned a file that is not a PNG')
@@ -96,5 +131,6 @@ export async function renderSceneObject(
     throw new RenderError(
       `Blender rendered ${size.width}x${size.height}, expected ${spec.width}x${spec.height}`,
     )
-  return { png, seconds: (Date.now() - started) / 1000 }
+  const seconds = elapsed()
+  return { png, seconds, costUsd: sandboxUsd(seconds) }
 }

@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- Paid providers have a monthly cap each, 20 USD for Modal and 20 USD for ElevenLabs unless `LOOPREEL_MODAL_CAP_USD` or `LOOPREEL_ELEVENLABS_CAP_USD` say otherwise; a call reserves its worst case before it runs and records what it cost after, in the Postgres database at `DATABASE_URL`, without which LoopReel refuses to spend (#6)
 - `npm run render:object -- <object.json> <out.png>` renders a physical object for a scene in Blender 4.3.2, on a Modal sandbox with no network that ends with the render (#5)
 
 ## [0.1.0] - 2026-12-18
