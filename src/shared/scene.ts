@@ -1,0 +1,140 @@
+import { z } from 'zod'
+
+/**
+ * What a chapter shows, as data. The bots that compose a film pick primitives and their numbers;
+ * they never write markup or script, so nothing they say can run in the renderer. Positions and
+ * sizes are in the design frame of the film's ratio (1920 x 1080 for 16:9) and times are seconds
+ * from the start of the chapter, so a chapter can move without its scene changing.
+ */
+
+export const RATIOS = ['16:9', '9:16', '1:1'] as const
+export const ratioSchema = z.enum(RATIOS)
+export type Ratio = z.infer<typeof ratioSchema>
+
+/** The design frame of each ratio. The renderer scales it to the output size at the end. */
+export const DESIGN_FRAME: Record<Ratio, { width: number; height: number }> = {
+  '16:9': { width: 1920, height: 1080 },
+  '9:16': { width: 1080, height: 1920 },
+  '1:1': { width: 1080, height: 1080 },
+}
+
+/** Colours by role, from the brand's DESIGN.md; a scene never names a hex value. */
+export const COLOR_ROLES = ['ink', 'muted', 'accent', 'surface', 'raised', 'outline'] as const
+export const colorRoleSchema = z.enum(COLOR_ROLES)
+export type ColorRole = z.infer<typeof colorRoleSchema>
+
+const coordinate = z.number().finite().min(-2000).max(4000)
+const size = z.number().finite().positive().max(4000)
+const at = z.number().finite().min(-0.24).max(300)
+const duration = z.number().finite().positive().max(60)
+
+const textBase = {
+  text: z.string().trim().min(1).max(160),
+  x: coordinate,
+  y: coordinate,
+  size: z.number().min(10).max(240),
+  font: z.enum(['sans', 'mono']).default('sans'),
+  weight: z.union([z.literal(400), z.literal(500), z.literal(600)]).default(400),
+  color: colorRoleSchema.default('ink'),
+  align: z.enum(['start', 'center', 'end']).default('start'),
+  /** The widest the line may be; a longer one is narrowed to fit, and a gate flags a big squeeze. */
+  maxWidth: size.optional(),
+}
+
+/** Every primitive comes in at `at` and may leave at `leave`, fading out in 0.3 s. */
+const timing = { at, leave: at.optional() }
+
+/** A line that comes in word by word, each word rising out of a mask. */
+const wordsSchema = z.object({ kind: z.literal('words'), ...textBase, ...timing })
+/** A line typed out over `duration`, with a caret. */
+const typingSchema = z.object({ kind: z.literal('typing'), ...textBase, ...timing, duration })
+/** A still line that rises in. */
+const labelSchema = z.object({ kind: z.literal('label'), ...textBase, ...timing })
+
+const point = z.object({ x: coordinate, y: coordinate })
+
+/** The pointer travels in an arc and presses at `clickAt`, when given. */
+const cursorSchema = z.object({
+  kind: z.literal('cursor'),
+  from: point,
+  to: point,
+  ...timing,
+  duration,
+  clickAt: at.optional(),
+})
+
+/** A hand-drawn underline drawn from left to right. */
+const pencilSchema = z.object({
+  kind: z.literal('pencil'),
+  x: coordinate,
+  y: coordinate,
+  width: size,
+  color: colorRoleSchema.default('accent'),
+  ...timing,
+})
+
+/** A tick in a circle: the circle grows, then the tick is drawn. */
+const checkSchema = z.object({
+  kind: z.literal('check'),
+  x: coordinate,
+  y: coordinate,
+  size: z.number().min(12).max(200).default(42),
+  ...timing,
+})
+
+/** A raised panel that rises into place, under the primitives that sit on it. */
+const panelSchema = z.object({
+  kind: z.literal('panel'),
+  x: coordinate,
+  y: coordinate,
+  width: size,
+  height: size,
+  radius: z.number().min(0).max(120).default(32),
+  ...timing,
+})
+
+/** A file of the film: a rebuilt screen or the still of a scene object. */
+export const assetNameSchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{0,62}\.(png|jpg|jpeg|webp)$/, 'an asset is a plain file name')
+
+const framing = z.object({
+  /** 1 shows the whole image; 2 shows half its width. */
+  zoom: z.number().min(1).max(4).default(1),
+  /** The point of the image kept at the centre of the box, from 0 to 1. */
+  focusX: z.number().min(0).max(1).default(0.5),
+  focusY: z.number().min(0).max(1).default(0.5),
+})
+
+/** An image in a box, reframed from one framing to another while the chapter plays. */
+const imageSchema = z.object({
+  kind: z.literal('image'),
+  asset: assetNameSchema,
+  x: coordinate,
+  y: coordinate,
+  width: size,
+  height: size,
+  radius: z.number().min(0).max(120).default(24),
+  from: framing.default({ zoom: 1, focusX: 0.5, focusY: 0.5 }),
+  to: framing.optional(),
+  ...timing,
+})
+
+export const primitiveSchema = z.discriminatedUnion('kind', [
+  wordsSchema,
+  typingSchema,
+  labelSchema,
+  cursorSchema,
+  pencilSchema,
+  checkSchema,
+  panelSchema,
+  imageSchema,
+])
+export type Primitive = z.infer<typeof primitiveSchema>
+
+export const sceneSchema = z.object({
+  background: z.enum(['dark', 'light']).default('dark'),
+  /** Drawn in order: a later primitive sits on top of an earlier one. */
+  primitives: z.array(primitiveSchema).max(60),
+})
+export type Scene = z.infer<typeof sceneSchema>
