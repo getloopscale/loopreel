@@ -1,7 +1,7 @@
 /**
  * Renders a scene object (src/shared/scene-object.ts) on Modal and writes the PNG:
  *
- *   npm run render:object -- test/fixtures/orbita-lamp.json orbita.png
+ *   npm run render:object -- assets/film/blender/example-lamp.json orbita.png
  *
  * It uses the Modal credentials of this machine (~/.modal.toml or MODAL_TOKEN_ID and
  * MODAL_TOKEN_SECRET), costs one short CPU sandbox, and books it under LoopReel's Modal cap in the

@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The art director designs a scene object from what the object must show, and `npm run design:object -- "<product>" "<object>" <out.png>` designs and renders one; a design that does not stand on the floor or fill the frame goes back to the bot with the reason (#6)
+- The studio bots remember: with `LOOPMEM_URL` and `LOOPMEM_API_KEY` set, each bot reads its own instructions and notes before every run, and the notes of an owner's review are kept for the bots whose work the gate judged (#6)
 - Paid providers have a monthly cap each, 20 USD for Modal and 20 USD for ElevenLabs unless `LOOPREEL_MODAL_CAP_USD` or `LOOPREEL_ELEVENLABS_CAP_USD` say otherwise; a call reserves its worst case before it runs and records what it cost after, in the Postgres database at `DATABASE_URL`, without which LoopReel refuses to spend (#6)
 - `npm run render:object -- <object.json> <out.png>` renders a physical object for a scene in Blender 4.3.2, on a Modal sandbox with no network that ends with the render (#5)
 

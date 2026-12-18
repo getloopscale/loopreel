@@ -6,7 +6,7 @@ import type {
 import { createMemorySpendLedger, SpendCapExceededError } from 'loopzero-sdk-budget'
 import { describe, expect, it } from 'vitest'
 
-import lamp from '../../../test/fixtures/orbita-lamp.json'
+import lamp from '../../../assets/film/blender/example-lamp.json'
 import { sceneObjectSchema } from '../../shared/scene-object'
 import { BLENDER_SANDBOX, pngSize, renderSceneObject } from './scene-object'
 
