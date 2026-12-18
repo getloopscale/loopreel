@@ -355,6 +355,26 @@ export const RUNTIME = `(() => {
     renderAt,
     ready: () => document.fonts.ready.then(fitLines),
     fitReport: () => fitted.map((el) => ({ id: el.id, scale: Number(el.dataset.fitScale || 1) })),
+    layoutAt: () => {
+      const clip = clips.find((c) => c.style.visibility === 'visible');
+      if (!clip) return [];
+      const placed = [];
+      for (const el of clip.querySelectorAll('.prim')) {
+        let opacity = 1;
+        for (let n = el; n && n !== clip; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+        if (opacity < 0.5) continue;
+        const kind = el.classList.contains('line') ? 'text'
+          : el.classList.contains('panel') ? 'panel'
+          : el.classList.contains('image') ? 'image'
+          : el.classList.contains('cursor') ? 'cursor' : 'mark';
+        const box = (kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) continue;
+        const text = kind === 'text' ? el.textContent.trim() : '';
+        if (kind === 'text' && text === '') continue;
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, ...(text ? { text } : {}) });
+      }
+      return placed;
+    },
   };
   window.addEventListener('hf-seek', (event) => renderAt(event.detail.time));
   renderAt(0);

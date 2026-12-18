@@ -14,6 +14,7 @@ import { z } from 'zod'
 
 import { assetNameSchema, DESIGN_FRAME, type Ratio } from '../../shared/scene'
 import type { Composition } from './compose'
+import { placedSchema, type Placed } from './layout'
 
 const run = promisify(execFile)
 
@@ -72,14 +73,16 @@ export type StillOptions = {
   quality?: number
 }
 
-export type Still = { at: number; file: string }
+/** A still, with what was on screen at that instant, as laid out. */
+export type Still = { at: number; file: string; placed: Placed[] }
 export type FitReport = { id: string; scale: number }[]
 
 const fitReportSchema = z.array(z.object({ id: z.string(), scale: z.number() }))
 
 /**
- * One JPEG per time in `times`, written to `<dir>/still-<n>.jpg`, and how much each line that has
- * a maximum width had to be narrowed. Times may come in any order.
+ * One JPEG per time in `times`, written to `<dir>/still-<n>.jpg`, with the boxes of what was on
+ * screen at that instant, and how much each line that has a maximum width had to be narrowed.
+ * Times may come in any order.
  */
 export async function stillsAt(
   dir: string,
@@ -110,7 +113,10 @@ export async function stillsAt(
       await page.evaluate((t) => Reflect.get(window, '__loopreel').renderAt(t), at)
       const file = join(dir, `still-${i + 1}.jpg`)
       await page.screenshot({ path: file, type: 'jpeg', quality })
-      stills.push({ at, file })
+      const placed = z
+        .array(placedSchema)
+        .parse(await page.evaluate(() => Reflect.get(window, '__loopreel').layoutAt()))
+      stills.push({ at, file, placed })
     }
     const fit = fitReportSchema.parse(
       await page.evaluate(() => Reflect.get(window, '__loopreel').fitReport()),

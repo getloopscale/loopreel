@@ -127,6 +127,7 @@ export function sampleAnimatic(): Animatic {
           title: chapter.title,
           at: chapter.mark,
           file: `film-${language}/still-${i + 1}.jpg`,
+          product: true,
         })),
         problems: [],
       },

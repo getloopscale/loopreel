@@ -16,7 +16,7 @@ import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../share
 import { composeFilm } from '../film/compose'
 import { chapterTimes, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
-import { contactSheetOf } from '../film/sheet'
+import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
@@ -36,8 +36,11 @@ export class MissingStoryboardPartError extends Error {
   }
 }
 
-/** The contact sheet of one composition: a still per chapter and the lines squeezed to fit. */
+/** The contact sheet of one composition: a still per chapter and what is measured wrong in it. */
 export type SheetOf = typeof contactSheetOf
+
+/** How many times the motion designer gets its scenes back with the layout check's problems. */
+export const LAYOUT_FIXES = 2
 
 const TEXT_KINDS = new Set(['words', 'typing', 'label'])
 type TextPrimitive = Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>
@@ -219,41 +222,70 @@ export async function buildAnimatic(
   const background = artDirection?.background ?? 'dark'
   const notes = revisionNotes(state, 'approve-storyboard')
 
-  const motion = await deps.run({
-    handle: 'motion',
-    task: MOTION_TASK(ratio),
-    message: [
-      `Product: ${request.productName}`,
-      `Background: ${background}`,
-      '## The shots, with the script line each one plays under and how long it can last',
-      asData(
-        'shots',
-        (artDirection?.shots ?? []).map((shot, i) => ({
-          shot: i,
-          focus: shot.focus,
-          object: shot.object
-            ? artDirection?.objects.find((o) => o.name === shot.object)?.file
-            : undefined,
-          onScreen: script?.beats[i]?.onScreen,
-          voiceover: script?.beats[i]?.voiceover['en-US'],
-          everythingInBySeconds: Number(limits[i].toFixed(2)),
-        })),
-      ),
-      'Write the words on screen in English.',
-      ...(notes && state.animatic
-        ? [
-            '## Your last scenes came back for revision',
-            asData('previous-version', state.animatic.films[0]?.scenes),
-            'The reviewer asked for this. Address every point that concerns the picture:',
-            asData('review-notes', notes),
-          ]
-        : []),
-    ].join('\n\n'),
-    schema: motionSchema(limits, assets, ratio),
-    submitWith: 'submit_scenes',
-    signal: ctx.signal,
-  })
-  const english: Scene[] = motion.scenes.map((scene) => ({ background, ...scene }))
+  const shots = asData(
+    'shots',
+    (artDirection?.shots ?? []).map((shot, i) => ({
+      shot: i,
+      focus: shot.focus,
+      object: shot.object
+        ? artDirection?.objects.find((o) => o.name === shot.object)?.file
+        : undefined,
+      onScreen: script?.beats[i]?.onScreen,
+      voiceover: script?.beats[i]?.voiceover['en-US'],
+      everythingInBySeconds: Number(limits[i].toFixed(2)),
+    })),
+  )
+  const compose = (fix?: { scenes: Scene[]; problems: SheetProblem[] }) =>
+    deps.run({
+      handle: 'motion',
+      task: MOTION_TASK(ratio),
+      message: [
+        `Product: ${request.productName}`,
+        `Background: ${background}`,
+        '## The shots, with the script line each one plays under and how long it can last',
+        shots,
+        'Write the words on screen in English.',
+        ...(notes && state.animatic
+          ? [
+              '## Your last scenes came back for revision',
+              asData('previous-version', state.animatic.films[0]?.scenes),
+              'The reviewer asked for this. Address every point that concerns the picture:',
+              asData('review-notes', notes),
+            ]
+          : []),
+        ...(fix
+          ? [
+              '## The layout check measured your scenes on screen',
+              asData('your-scenes', fix.scenes),
+              'Each problem names its scene. Fix every one and keep what works:',
+              asData(
+                'problems',
+                fix.problems.map((p) => `scene ${p.chapter}: ${p.problem}`),
+              ),
+            ]
+          : []),
+      ].join('\n\n'),
+      schema: motionSchema(limits, assets, ratio),
+      submitWith: 'submit_scenes',
+      signal: ctx.signal,
+    })
+
+  const root = videoDirOf(request.videoId, deps.videoDir)
+  const sheetOf = deps.sheetOf ?? contactSheetOf
+  // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
+  let english: Scene[] = (await compose()).scenes.map((scene) => ({ background, ...scene }))
+  for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
+    const dir = join(root, 'film-en-US')
+    await rm(dir, { recursive: true, force: true })
+    const timeline = timelineOf(planned['en-US'], english, FILM_FPS)
+    await writeComposition(dir, composeFilm(timeline, english, ratio), root)
+    const { problems } = await sheetOf(dir, timeline, ratio)
+    if (problems.length === 0) break
+    english = (await compose({ scenes: english, problems })).scenes.map((scene) => ({
+      background,
+      ...scene,
+    }))
+  }
   const translated = await deps.run({
     handle: 'motion',
     task: TRANSLATE_TASK,
@@ -276,8 +308,6 @@ export async function buildAnimatic(
     'pt-BR': withTexts(english, translated.texts),
   }
 
-  const root = videoDirOf(request.videoId, deps.videoDir)
-  const sheetOf = deps.sheetOf ?? contactSheetOf
   const films: FilmPlan[] = []
   for (const language of VIDEO_LANGUAGES) {
     const timeline: Timeline = timelineOf(planned[language], scenes[language], FILM_FPS)

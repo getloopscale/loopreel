@@ -109,6 +109,15 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     expect(fit[0].scale).toBeLessThan(0.9)
   })
 
+  it('measures what is on screen at each still, as laid out', async () => {
+    const { stills } = await stillsAt(dir, [3.6], { ratio: '16:9', scale: 0.25 })
+
+    const line = stills[0]?.placed.find((b) => b.text === 'Lia está pronta.')
+    expect(line?.kind).toBe('text')
+    expect(line?.height).toBeGreaterThan(120)
+    expect(line?.x).toBeGreaterThan(0)
+  })
+
   it('shows nothing of a primitive before its time', async () => {
     const { stills } = await stillsAt(dir, [0, 0.05], { ratio: '16:9', scale: 0.25, quality: 100 })
     const [atZero, justAfter] = await Promise.all(stills.map((still) => readFile(still.file)))
@@ -151,6 +160,7 @@ describe('contactSheetOf', { timeout: 120_000 }, () => {
       [0, 1.9],
       [1, 3.6],
     ])
+    expect(stills.map((still) => still.product)).toEqual([true, false])
     expect(problems).toHaveLength(1)
     expect(problems[0].chapter).toBe(0)
     expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)

@@ -62,9 +62,18 @@ export const filmPlanSchema = z.object({
   timeline: timelineSchema,
   scenes: z.array(sceneSchema),
   sheet: z.object({
-    /** One still per chapter, at its mark; `file` is relative to the video's files. */
+    /**
+     * One still per chapter, at its mark; `file` is relative to the video's files, and `product`
+     * says whether it shows a screen of the product (false for a video planned before it was measured).
+     */
     stills: z.array(
-      z.object({ chapter: z.number().int(), title: z.string(), at: z.number(), file: z.string() }),
+      z.object({
+        chapter: z.number().int(),
+        title: z.string(),
+        at: z.number(),
+        file: z.string(),
+        product: z.boolean().default(false),
+      }),
     ),
     /** What the sheet found wrong, such as a line squeezed to fit. */
     problems: z.array(z.object({ chapter: z.number(), problem: z.string() })),

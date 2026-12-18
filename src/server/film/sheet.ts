@@ -1,16 +1,25 @@
 /**
  * What a gate judges instead of a whole film: one still per chapter, at the moment its picture is
- * complete, and the problems that can be measured without anyone's taste. A bot or the owner looks
+ * complete, and the problems that can be measured without anyone's taste: squeezed lines, texts
+ * overlapping or past the margin, a screen too small, words lost in an empty frame. A bot or the owner looks
  * at a dozen stills; the chapter that fails is the only one made again.
  */
 import type { Ratio } from '../../shared/scene'
 import { contactSheet, type Timeline } from '../../shared/timeline'
+import { layoutProblems, showsProduct } from './layout'
 import { stillsAt } from './render'
 
 /** A line narrowed below this to fit its width reads as squeezed. */
 export const MIN_FIT_SCALE = 0.85
 
-export type SheetStill = { chapter: number; title: string; at: number; file: string }
+/** A still of the sheet, and whether it shows a screen of the product. */
+export type SheetStill = {
+  chapter: number
+  title: string
+  at: number
+  file: string
+  product: boolean
+}
 export type SheetProblem = { chapter: number; problem: string }
 
 export async function contactSheetOf(
@@ -24,7 +33,7 @@ export async function contactSheetOf(
     marks.map((mark) => mark.at),
     { ratio, scale: 0.5 },
   )
-  const problems = fit
+  const squeezed = fit
     .filter((line) => line.scale < MIN_FIT_SCALE)
     .map((line) => {
       const chapter = Number(/^c(\d+)p/.exec(line.id)?.[1])
@@ -33,8 +42,15 @@ export async function contactSheetOf(
         problem: `a line is narrowed to ${Math.round(line.scale * 100)}% of its width to fit; shorten it or give it more room`,
       }
     })
+  const laidOut = marks.flatMap((mark, i) =>
+    layoutProblems(stills[i].placed, ratio).map((problem) => ({ chapter: mark.chapter, problem })),
+  )
   return {
-    stills: marks.map((mark, i) => ({ ...mark, file: stills[i].file })),
-    problems,
+    stills: marks.map((mark, i) => ({
+      ...mark,
+      file: stills[i].file,
+      product: showsProduct(stills[i].placed, ratio),
+    })),
+    problems: [...squeezed, ...laidOut],
   }
 }

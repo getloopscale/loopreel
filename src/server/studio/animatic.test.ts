@@ -149,6 +149,7 @@ describe('buildAnimatic', () => {
         title: chapter.title,
         at: chapter.mark,
         file: join(dir, `still-${i + 1}.jpg`),
+        product: false,
       })),
       problems: [],
     })
@@ -169,5 +170,50 @@ describe('buildAnimatic', () => {
       'utf8',
     )
     expect(page).toContain('pt hook')
+  })
+
+  it('gives the motion designer its scenes back with what the layout check measured, then uses the fix', async () => {
+    const messages: string[] = []
+    let round = 0
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      round++
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({
+          primitives: [label(round === 1 ? 'small' : beat.beat, 0.2)],
+        })),
+      })
+    }
+    let measured = 0
+    const sheetOf: SheetOf = async (dir, timeline) => {
+      measured++
+      return {
+        stills: timeline.chapters.map((chapter, i) => ({
+          chapter: i,
+          title: chapter.title,
+          at: chapter.mark,
+          file: join(dir, `still-${i + 1}.jpg`),
+          product: false,
+        })),
+        problems:
+          measured === 1
+            ? [
+                {
+                  chapter: 0,
+                  problem: 'the words span 25% of the safe width in an otherwise empty frame',
+                },
+              ]
+            : [],
+      }
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+
+    expect(messages).toHaveLength(2)
+    expect(messages[1]).toContain('scene 0: the words span 25% of the safe width')
+    expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
   })
 })
