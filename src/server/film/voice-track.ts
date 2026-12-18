@@ -42,7 +42,8 @@ export async function voiceTrack(
     '-v', 'error', '-nostdin', '-y',
     ...lines.flatMap((line) => ['-i', line.file]),
     '-filter_complex', [...placed, mix].join(';'),
-    '-map', '[out]', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', '-t', String(duration),
+    // No output `-t`: it cut the track up to 70 ms short of the film. The filter ends it exactly.
+    '-map', '[out]', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le',
     made,
   ]
   try {

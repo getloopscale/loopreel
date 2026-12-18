@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net'
 /** What the fake model answers to one chat request: a tool call, or text. */
 export type FakeReply = { tool: string; arguments: unknown } | { text: string }
 
-/** One chat request the fake model received: the tools it was offered and the last message. */
+/** One chat request the fake model received: the tools it was offered, its system prompt and the last message. */
 export interface FakeModelCall {
   readonly tools: string[]
+  readonly system: string
   readonly lastMessage: string
 }
 
@@ -69,6 +70,11 @@ function readCall(body: unknown): FakeModelCall {
         String(Reflect.get(Reflect.get(Object(tool), 'function') ?? {}, 'name')),
       )
     : []
-  const last = Array.isArray(messages) ? messages.at(-1) : undefined
-  return { tools: names, lastMessage: String(Reflect.get(Object(last), 'content') ?? '') }
+  const list: unknown[] = Array.isArray(messages) ? messages : []
+  const system = list.find((message) => Reflect.get(Object(message), 'role') === 'system')
+  return {
+    tools: names,
+    system: String(Reflect.get(Object(system), 'content') ?? ''),
+    lastMessage: String(Reflect.get(Object(list.at(-1)), 'content') ?? ''),
+  }
 }

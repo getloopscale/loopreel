@@ -77,6 +77,29 @@ describe('voiceTrack', { timeout: 60_000 }, () => {
     expect(Number(duration)).toBeCloseTo(4, 1)
   })
 
+  // A film of 1660 frames at 30 fps. ffmpeg's output `-t` used to cut the last 30 to 70 ms, and
+  // the delivered film then failed its check on the audio length.
+  it('lasts the film to the millisecond, also when the film is not a whole second', async () => {
+    const seconds = 1660 / 30
+    const long = await voiceTrack(
+      [{ file: join(dir, 'a.mp3'), start: 0.5, gainDb: 0 }],
+      seconds,
+      join(dir, 'out', 'long.wav'),
+    )
+
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=duration',
+      '-of',
+      'csv=p=0',
+      long,
+    ])
+
+    expect(Math.abs(Number(stdout.trim()) - seconds)).toBeLessThan(0.001)
+  })
+
   it('is silent until the first line starts and between the lines', async () => {
     expect(await peakDb(track, 0, 0.4)).toBeLessThan(-60)
     expect(await peakDb(track, 1.7, 2.4)).toBeLessThan(-60)

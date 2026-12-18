@@ -43,6 +43,13 @@ const TEXT_KINDS = new Set(['words', 'typing', 'label'])
 type TextPrimitive = Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>
 const isText = (p: Primitive): p is TextPrimitive => TEXT_KINDS.has(p.kind)
 
+/**
+ * The smallest text a film may set, in design px. A vertical film is watched on a phone, so its
+ * floor is higher; the motion designer is asked for 40 px and up, and this only refuses what no
+ * viewer could read.
+ */
+export const minTextPx = (ratio: Ratio): number => (ratio === '9:16' ? 44 : 32)
+
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
   const ends = [p.at, p.leave ?? 0]
@@ -79,6 +86,10 @@ export function motionSchema(limits: readonly number[], assets: readonly string[
           if (last > limits[i])
             issue(
               `scene ${i} primitive ${j} still moves at ${last.toFixed(2)} s, but the chapter can be as short as ${(limits[i] + 0.3).toFixed(2)} s; everything must be in by ${limits[i].toFixed(2)} s`,
+            )
+          if (isText(p) && p.size < minTextPx(ratio))
+            issue(
+              `scene ${i} primitive ${j} sets "${p.text}" at ${p.size} px, too small to read; text in a ${ratio} film is at least ${minTextPx(ratio)} px`,
             )
           if (p.kind === 'image' && !assets.includes(p.asset))
             issue(
@@ -140,6 +151,7 @@ export function translationSchema(scenes: readonly Scene[]) {
 
 const MOTION_TASK = (ratio: Ratio) => {
   const { width, height } = DESIGN_FRAME[ratio]
+  const margin = Math.round(Math.min(width, height) / 9)
   return [
     `Compose the picture of every shot of the film, as data. The frame is ${width} x ${height} (x to the right, y down, from the top left), and times are seconds from the start of the shot.`,
     'Each scene is a list of primitives, drawn in order (a later one sits on top). Each comes in at "at" and may leave at "leave".',
@@ -149,10 +161,14 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
     'How a good frame looks:',
-    "- One idea per shot, landing on the shot's focus. The words on screen are short: a headline of 2 to 6 words, not the voice-over.",
-    `- Big type: a headline 72 to 120 px, nothing under 32 px. Keep 120 px of margin on every side, left aligned on a common edge unless the shot centres one thing.`,
-    '- Stagger the entrances, 0.15 to 0.4 s apart, in the order the eye should read; everything is in before the voice ends.',
-    '- At most one "accent" element per shot, and at most 8 primitives in most shots.',
+    "- One idea per shot, landing on the shot's focus. A standalone line of words has 2 to 7 words and is never the voice-over; text the person types on a screen can be longer.",
+    `- The subject fills the frame. Keep ${margin} px clear at the frame edges; inside that safe area, the working screen of the product (or its close view) takes at least 90% of the width or 80% of the height. Make the content on it big before making the panel big: a large panel with three small labels is still an empty frame. A standalone line of words spans at least 60% of the safe width, or is set at 120 px or more.`,
+    `- Type: the text the viewer must read (the typed request, the changed value, the result) at 48 px or more; other labels at least ${minTextPx(ratio)} px. Text on a panel sits at least 40 px inside it. Line up left edges on a few shared columns. Nothing overlaps except what sits on a panel, and no text crosses another.`,
+    '- Software has state: animate behavior, not entrances. The interface settles in as one group, then the viewer gets a moment to find the target before anything moves. Elements that do not change stay fixed and visible across the shot; a value that changes is replaced in place, the old one leaving at the same instant the new one comes in.',
+    '- A cursor only for a pointer action: it arrives, rests, then presses ("clickAt"), and the response comes after the press. Typing only for real text entry, at about 30 characters a second ("duration" = characters / 30).',
+    '- Hold the decisive result still for at least 2 seconds, and any words on screen for at least one second plus a second for every 2.5 words, before the shot ends.',
+    '- A pencil stroke underlines: its "y" sits 16 to 28 px below the baseline of the line it marks, never through the letters. Use it, the check and the accent only when they point at the result; never as decoration.',
+    '- At most one "accent" element at a time; it moves from the action to the outcome. Aim for about 8 primitives in a shot, and cut decoration before cutting interface detail the case needs.',
     'There are no people in the film: show a person through what they type, read or click on a screen.',
   ].join('\n')
 }

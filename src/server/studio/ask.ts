@@ -6,6 +6,7 @@ import {
   AgentRunner,
   compileAgentDefinition,
   createResultCapture,
+  NoResultSubmittedError,
 } from 'loopzero-agents'
 import { Provider } from 'loopzero-sdk'
 import { resolveProvider } from 'loopzero/server/agent'
@@ -14,7 +15,8 @@ import { z } from 'zod'
 
 import { botMemoryPlugin, memorySettings } from '../memory/bot-memory'
 import { gateImages } from './gate-material'
-import { studio, type StudioBot } from './team'
+import { approvalGateSchema } from '../../shared/video'
+import { GATE_CRITERIA, studio, type StudioBot } from './team'
 
 /**
  * The model the studio's bots run on unless `LLM_MODEL` names another: the owner's ChatGPT
@@ -61,7 +63,8 @@ function botRunner(handle: StudioBot, extra: string | undefined, maxIterations: 
 }
 
 /**
- * Asks one bot of the cast, with its own instructions as the system prompt, and returns its text.
+ * Asks one bot of the cast, with its own instructions and the criteria of the gate it decides as
+ * the system prompt, and returns its text.
  * A gate judged on pictures sends them along: the contact sheets at the storyboard, the frames of
  * the delivered films at the film gate. A model that refuses images fails the question, loudly.
  */
@@ -72,7 +75,12 @@ export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) 
     process.env.LOOPREEL_GATE_PICTURES === 'off'
       ? []
       : await gateImages(context.scope, context.gate)
-  const { runner, apiKey } = botRunner(handle, undefined, 1)
+  const gate = approvalGateSchema.safeParse(context.gate)
+  const { runner, apiKey } = botRunner(
+    handle,
+    gate.success ? GATE_CRITERIA[gate.data] : undefined,
+    1,
+  )
   const run = await runner.run(message, {
     apiKey,
     budget: BUDGET_PER_ANSWER_USD,
@@ -84,7 +92,7 @@ export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) 
 /**
  * Gives one bot of the cast a task and returns what it submits, checked against `schema`. A
  * submission the schema refuses goes back to the bot to correct; a run that ends without a valid
- * one throws `NoResultSubmittedError`, for the stage to be tried again.
+ * one throws `BotDidNotSubmitError` with what the bot said instead, for the stage to be tried again.
  */
 export async function runStudioBot<T>(input: {
   handle: StudioBot
@@ -102,11 +110,31 @@ export async function runStudioBot<T>(input: {
   })
   const task = `${input.task}\n\nFinish by calling ${input.submitWith} with your work.`
   const { runner, apiKey } = botRunner(input.handle, task, 4)
-  await runner.run(input.message, {
+  const run = await runner.run(input.message, {
     apiKey,
     budget: BUDGET_PER_ANSWER_USD,
     sdkTools: [capture.tool],
     ...(input.signal ? { signal: input.signal } : {}),
   })
-  return capture.result()
+  try {
+    return capture.result()
+  } catch (error) {
+    if (!(error instanceof NoResultSubmittedError)) throw error
+    throw new BotDidNotSubmitError(input.handle, input.submitWith, run.response, error)
+  }
+}
+
+/** How much of a bot's last words a `BotDidNotSubmitError` carries. */
+const LAST_WORDS = 600
+
+/**
+ * A bot ended its run without a valid submission. The message carries the end of what it said
+ * instead, which is how a refusal or a question to the reviewer shows up in the video's failure.
+ */
+export class BotDidNotSubmitError extends Error {
+  override name = 'BotDidNotSubmitError'
+  constructor(handle: StudioBot, submitWith: string, lastWords: string, cause: unknown) {
+    const said = lastWords.trim() ? lastWords.trim().slice(-LAST_WORDS) : '(nothing)'
+    super(`${handle} ended without calling ${submitWith}; it said: ${said}`, { cause })
+  }
 }

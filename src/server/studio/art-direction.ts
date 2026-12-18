@@ -27,10 +27,12 @@ export type RenderObject = (brief: ObjectBrief, signal?: AbortSignal) => Promise
 const ART_TASK = [
   'Direct the art of the video from its locked script. You decide three things.',
   'The film is drawn from a fixed set of elements, so plan only what they can show: words set in type, text being typed, labels, a mouse cursor, a pencil stroke that underlines or circles, a check mark, panels holding screens of the product, and the still of a physical object. There are no people, faces, hands, photos, illustrations or 3D motion: show a person through what they type, read or click.',
-  '- "background": "dark" or "light", for the whole film. Dark unless the product and the story are about daylight, paper or calm.',
-  '- "shots": exactly one per beat of the script, in the same order.',
-  '  - "transition": how the shot comes in: "cut", "fade", "circle", "slide-left" or "slide-up". The first shot cuts in. Cut when the story moves on fast, fade when time passes, circle to open onto the one thing that matters, slide when the next shot continues the last one. Do not use the same one for every shot.',
-  '  - "focus": the one thing the viewer\'s eye must land on in the shot, concrete enough to frame.',
+  'Design the decisive picture first: the frame where the promise becomes visible. Find the smallest visible difference that proves it (three file names changing while their numbers stay put, an empty slot becoming a booked meeting), show that place before the action, and frame it the same way after, so the change reads without a caption. Every other shot leads to that picture or follows from it.',
+  "The look: a plain background, the product's screen as the subject, short lines of type, nothing in the frame that does not help the viewer follow the case. A frame is about the product doing the work or about one line of words, never both crowded together, and never a small line lost in an empty frame. Vary the framing the way an editor does: a wide view to know where we are, a working view of what the person does, a close view of the one control, phrase or value that matters, and the matched before and after.",
+  '- "background": "dark" or "light", for the whole film. Dark unless the product\'s own interface is light or the story is about daylight, paper or calm; the decisive detail must stand out on it.',
+  '- "shots": exactly one per entry of the script, in the same order.',
+  '  - "transition": how the shot comes in: "cut", "fade", "circle", "slide-left" or "slide-up". The first shot cuts in. Cut is the default, and a film of only cuts is fine: cut on a change of framing, keeping a shared landmark (the same panel, the same item) in place across the cut. Slide only for real navigation in that direction, fade when time passes, "circle" at most once, to open onto the decisive picture.',
+  '  - "focus": the framing, the dominant element, its state and the landmark it shares with the shot before, concrete enough to draw: "Close view of three file names; the new prefixes line up on the left; the numbers stay in the same column." Never an abstract idea ("ease of use"). It describes the picture only: never a note to a reviewer, a production step or a check to run.',
   '  - "object": the name of the object the shot shows, when it shows one.',
   '- "objects": the physical things the story is about, such as the device the product runs on, at most two and most videos have none. Software is shown as screens, never as an object. Each has a "name" (lowercase, such as "speaker") and a "subject": what it is and what it must show. Each object is rendered once as one still and every shot that names it shows that same still, so describe it in the one state the story needs, such as its light already on.',
 ].join('\n')
@@ -68,7 +70,7 @@ export async function directArt(
         ? [
             '## Your last art direction came back for revision',
             asData('previous-version', state.artDirection),
-            'The reviewer asked for this. Address every point:',
+            'The reviewer asked for this. Address every point the art direction controls. Points about other work, such as building product screens, confirming facts or rendering again, are not yours: leave them out of your answer and still submit.',
             asData('review-notes', notes),
           ]
         : []),
