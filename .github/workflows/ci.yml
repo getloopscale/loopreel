@@ -48,8 +48,10 @@ jobs:
       # with FFmpeg, which the runner image does not ship.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm ci --no-audit --no-fund
+      # The build writes the typed API client (.loopzero/client.d.ts) that the pages import, so it
+      # runs before the typecheck; `loopzero check` does not write it either.
+      - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      - run: npm run build
