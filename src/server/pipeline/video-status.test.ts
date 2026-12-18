@@ -4,7 +4,8 @@ import { Workflow, type WorkflowPersistenceOptions } from 'loopzero-sdk/workflow
 import { describe, expect, it } from 'vitest'
 
 import type { VideoRequest } from '../../shared/video.js'
-import { createMakeVideoWorkflow, pendingStages, type VideoStages } from './make-video.js'
+import { createMakeVideoWorkflow, type VideoStages } from './make-video.js'
+import { sampleStages } from './sample-stages.js'
 import { videoStatus } from './video-status.js'
 
 const persistence: WorkflowPersistenceOptions = {
@@ -21,7 +22,7 @@ const request = (): VideoRequest => ({
   autopilot: true,
 })
 
-async function startedVideo(stages: VideoStages = pendingStages) {
+async function startedVideo(stages: VideoStages = sampleStages) {
   const workflow = createMakeVideoWorkflow({ stages, persistence })
   const input = request()
   await workflow.run(input, { runId: input.videoId })
@@ -30,7 +31,7 @@ async function startedVideo(stages: VideoStages = pendingStages) {
 
 describe('videoStatus', () => {
   it('reports not_started for an id no run carries', async () => {
-    const workflow = createMakeVideoWorkflow({ stages: pendingStages, persistence })
+    const workflow = createMakeVideoWorkflow({ stages: sampleStages, persistence })
 
     expect(await videoStatus(workflow, randomUUID())).toEqual({ status: 'not_started' })
   })
@@ -64,7 +65,7 @@ describe('videoStatus', () => {
 
   it('reports failed, after the last step that finished, when a stage fails', async () => {
     const stages: VideoStages = {
-      ...pendingStages,
+      ...sampleStages,
       writeBrief: () => Promise.reject(new Error('strategist unavailable')),
     }
     const workflow = createMakeVideoWorkflow({ stages, persistence })

@@ -13,18 +13,21 @@ import {
   MAX_REVISIONS,
   VIDEO_LANGUAGES,
   approvalGateSchema,
+  briefSchema,
   gateDecisionSchema,
+  scriptSchema,
   videoLanguageSchema,
   videoRequestSchema,
   type ApprovalGate,
+  type Brief,
+  type Script,
   type VideoLanguage,
   type VideoRequest,
 } from '../../shared/video.js'
 
 /**
- * What one stage of the pipeline produced. Today every stage reports `built: false`: the specialist
- * bots are not wired yet, and this shape is what lets the pipeline, its gates and its durability be
- * proven first. Each stage gets its real output schema when its bot lands.
+ * What a stage whose bot is not wired yet produced: only that it was not built. The brief and the
+ * script have their real shapes; the others get theirs when their bots land.
  */
 export const stageResultSchema = z.object({
   stage: z.string(),
@@ -47,8 +50,8 @@ export type RecordedDecision = z.infer<typeof recordedDecisionSchema>
 /** Everything a video carries from one stage to the next. It is checkpointed after every stage. */
 export const videoStateSchema = z.object({
   request: videoRequestSchema,
-  brief: stageResultSchema.optional(),
-  script: stageResultSchema.optional(),
+  brief: briefSchema.optional(),
+  script: scriptSchema.optional(),
   artDirection: stageResultSchema.optional(),
   screens: stageResultSchema.optional(),
   narrations: z.array(narrationResultSchema).optional(),
@@ -70,9 +73,9 @@ export type VideoState = z.infer<typeof videoStateSchema>
  */
 export interface VideoStages {
   /** Strategist: turns the request into a closed brief (goal, audience, the one promise, proof). */
-  writeBrief(state: VideoState, ctx: StepContext): Promise<StageResult>
+  writeBrief(state: VideoState, ctx: StepContext): Promise<Brief>
   /** Scriptwriter: hook, beats and voice-over, locked before any visual work. */
-  planScript(state: VideoState, ctx: StepContext): Promise<StageResult>
+  planScript(state: VideoState, ctx: StepContext): Promise<Script>
   /** Art director and storyboard artist: style frames from the brand kit, and the shot list. */
   directArt(state: VideoState, ctx: StepContext): Promise<StageResult>
   /** UI builder: the product's mini clone (DESIGN.md and screens with made-up data). */
@@ -91,9 +94,7 @@ export interface VideoStages {
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
-export const pendingStages: VideoStages = {
-  writeBrief: () => Promise.resolve({ stage: 'brief', built: false }),
-  planScript: () => Promise.resolve({ stage: 'script', built: false }),
+export const pendingStages: Omit<VideoStages, 'writeBrief' | 'planScript'> = {
   directArt: () => Promise.resolve({ stage: 'art-direction', built: false }),
   buildScreens: () => Promise.resolve({ stage: 'screens', built: false }),
   narrate: (_state, language) => Promise.resolve({ stage: 'narration', built: false, language }),

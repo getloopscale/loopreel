@@ -5,7 +5,8 @@ import { createInMemoryTeamStore, type AskBot, type TeamStore } from 'loopzero-t
 import { describe, expect, it } from 'vitest'
 
 import { type GateDecision, type VideoRequest } from '../../shared/video.js'
-import { createMakeVideoWorkflow, pendingStages, videoStateSchema } from '../pipeline/make-video.js'
+import { createMakeVideoWorkflow, videoStateSchema } from '../pipeline/make-video.js'
+import { sampleStages } from '../pipeline/sample-stages.js'
 import {
   createStudioRuntime,
   decideVideoGate,
@@ -33,7 +34,7 @@ function director(outcome: GateDecision | string) {
 }
 
 async function studioWith(ask: AskBot<StudioBot>, options: { autopilot: boolean }) {
-  const workflow = createMakeVideoWorkflow({ stages: pendingStages, persistence })
+  const workflow = createMakeVideoWorkflow({ stages: sampleStages, persistence })
   const order: VideoRequest = {
     videoId: randomUUID(),
     kind: 'launch',

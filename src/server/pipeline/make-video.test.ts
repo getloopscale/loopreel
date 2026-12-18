@@ -14,6 +14,7 @@ import {
   type VideoStages,
   type VideoState,
 } from './make-video.js'
+import { sampleBrief, sampleScript } from './sample-stages.js'
 
 /** Stages that record what ran, and the notes each one was given, so a test can follow the work. */
 function recordingStages() {
@@ -25,9 +26,13 @@ function recordingStages() {
     if (last?.decision === 'revise') notesSeen.push(`${stage}:${last.notes}`)
     return Promise.resolve({ stage, built: false as const })
   }
+  const recorded =
+    <T>(stage: string, sample: T) =>
+    (state: VideoState) =>
+      done(stage)(state).then(() => sample)
   const stages: VideoStages = {
-    writeBrief: done('brief'),
-    planScript: done('script'),
+    writeBrief: recorded('brief', sampleBrief),
+    planScript: recorded('script', sampleScript),
     directArt: done('art-direction'),
     buildScreens: done('screens'),
     narrate: (_state, language) => {

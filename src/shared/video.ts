@@ -28,6 +28,63 @@ export const videoRequestSchema = z.object({
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 
 /**
+ * The brief the strategist closes before anyone writes: who the film is for, the one promise, and
+ * which claims the request backs. A claim the request does not back goes to `openQuestions`, never
+ * into the film.
+ */
+export const briefSchema = z.object({
+  audience: z.string().trim().min(1).max(500),
+  /** What bothers the viewer today, in words they would say themselves. */
+  pain: z.string().trim().min(1).max(500),
+  /** The one thing the viewer must leave knowing, plain enough for someone outside the field. */
+  promise: z.string().trim().min(1).max(300),
+  /** Facts the film may state, each one taken from the request. */
+  claims: z.array(z.string().trim().min(1).max(300)).max(10),
+  /** The one next step the film ends on, or "none" when it only teaches. */
+  callToAction: z.string().trim().min(1).max(200),
+  durationSeconds: z.number().int().min(10).max(300),
+  /** What the request leaves open, and claims it makes without anything to back them. */
+  openQuestions: z.array(z.string().trim().min(1).max(300)).max(10),
+})
+export type Brief = z.infer<typeof briefSchema>
+
+/** The beats of a story whose hero is the viewer, in the order a film tells them. */
+export const STORY_BEATS = [
+  'hook',
+  'pain',
+  'worse',
+  'turn',
+  'plan',
+  'obstacle',
+  'proof',
+  'offer',
+] as const
+export const storyBeatSchema = z.enum(STORY_BEATS)
+
+/** What the narrator says over one beat, in every language the video ships in. */
+export const voiceoverSchema = z.object({
+  'pt-BR': z.string().trim().min(1).max(400),
+  'en-US': z.string().trim().min(1).max(400),
+})
+
+/** The locked script: what each beat shows and what the narrator says over it. */
+export const scriptSchema = z.object({
+  beats: z
+    .array(
+      z.object({
+        beat: storyBeatSchema,
+        /** What is on screen while the beat plays: a real screen of the product, or the person. */
+        onScreen: z.string().trim().min(1).max(500),
+        voiceover: voiceoverSchema,
+      }),
+    )
+    .min(4)
+    .max(12)
+    .refine((beats) => beats[0]?.beat === 'hook', 'the script opens on the hook'),
+})
+export type Script = z.infer<typeof scriptSchema>
+
+/**
  * The points where the pipeline stops for a person's yes, in the order they come: the checkpoints a
  * video studio uses so that a change of direction costs little.
  */

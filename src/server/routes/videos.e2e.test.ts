@@ -5,31 +5,47 @@ import { join } from 'node:path'
 import { startTestServer, type TestServer } from 'loopzero/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { startFakeModel } from '../../../test/fake-model'
 import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
+import { sampleBrief, sampleScript } from '../pipeline/sample-stages'
 
 /**
  * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.
- * The stages are still the pending ones, so this proves the plumbing, not a film.
+ * The bots talk to a fake model over HTTP: the strategist and the scriptwriter submit the samples,
+ * and the creative director approves. The later stages are still pending, so this proves the
+ * plumbing, not a film.
  */
 let server: TestServer
 let workflowDir: string
+let model: Awaited<ReturnType<typeof startFakeModel>>
 
 beforeAll(async () => {
   workflowDir = await mkdtemp(join(tmpdir(), 'loopreel-e2e-'))
+  model = await startFakeModel((call) => {
+    if (call.tools.includes('submit_brief')) return { tool: 'submit_brief', arguments: sampleBrief }
+    if (call.tools.includes('submit_script')) {
+      return { tool: 'submit_script', arguments: sampleScript }
+    }
+    return { text: JSON.stringify({ outcome: { decision: 'approve' }, reason: 'On brief.' }) }
+  })
   server = await startTestServer({
     cwd: process.cwd(),
-    env: { LOOPREEL_WORKFLOW_DIR: workflowDir },
+    env: {
+      LOOPREEL_WORKFLOW_DIR: workflowDir,
+      LLM_MODEL: 'ollama/fake',
+      OLLAMA_HOST: model.url,
+    },
     timeoutMs: 120_000,
   })
 }, 150_000)
 
 afterAll(async () => {
   await server?.close()
+  await model?.close()
   await rm(workflowDir, { recursive: true, force: true })
 })
 
-// The autopilot is off so the reviews come from the test, as the owner; with it on, the creative
-// director would call a real model (`decide-gate.test.ts` covers the director with a fake one).
+// The autopilot is off so the reviews come from the test, as the owner.
 const order = {
   kind: 'launch',
   productName: 'Acme Queue',
@@ -100,6 +116,15 @@ describe('video API', () => {
     }
 
     expect(await until(videoId, { status: 'approved' })).toEqual({ status: 'approved' })
+  })
+
+  it('takes a video to approved with the creative director deciding every gate', async () => {
+    const response = await post('/api/videos', { ...order, autopilot: true })
+    const { videoId } = await response.json()
+
+    expect(await until(String(videoId), { status: 'approved' })).toEqual({ status: 'approved' })
+    const asked = model.calls.filter((call) => call.lastMessage.includes(String(videoId)))
+    expect(asked.length).toBeGreaterThanOrEqual(APPROVAL_GATES.length)
   })
 
   it('sends the brief back for a second round when the review asks for a revision', async () => {
