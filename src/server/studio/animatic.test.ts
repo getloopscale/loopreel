@@ -7,7 +7,12 @@ import { describe, expect, it } from 'vitest'
 
 import type { Scene } from '../../shared/scene'
 import type { VideoState } from '../pipeline/make-video'
-import { sampleArtDirection, sampleNarration, sampleScript } from '../pipeline/sample-stages'
+import {
+  sampleArtDirection,
+  sampleBrief,
+  sampleNarration,
+  sampleScript,
+} from '../pipeline/sample-stages'
 import { buildAnimatic, motionSchema, translationSchema, withTexts, type SheetOf } from './animatic'
 import type { RunBot } from './stages'
 
@@ -246,6 +251,34 @@ describe('buildAnimatic', () => {
       'utf8',
     )
     expect(page).toContain('pt hook')
+  })
+
+  it('holds the marked shots until each film is as long as the brief asks', async () => {
+    const run: RunBot = async (input) =>
+      input.submitWith === 'submit_scenes'
+        ? input.schema.parse({
+            scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+          })
+        : input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+    const sheetOf: SheetOf = async (dir, timeline) => ({
+      stills: timeline.chapters.map((chapter, i) => ({
+        chapter: i,
+        title: chapter.title,
+        at: chapter.mark,
+        file: join(dir, `still-${i + 1}.jpg`),
+        product: true,
+      })),
+      problems: [],
+    })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const natural = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+    const longest = Math.max(...natural.films.map((film) => film.timeline.duration))
+    const target = Math.ceil(longest) + 4
+    const video = { ...state(), brief: { ...sampleBrief, durationSeconds: target } }
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    for (const film of animatic.films) expect(film.timeline.duration).toBeCloseTo(target, 0)
   })
 
   it('gives the motion designer its scenes back with what the layout check measured, then uses the fix', async () => {

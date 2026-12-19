@@ -15,7 +15,7 @@ import {
 import type { Timeline } from '../../shared/timeline'
 import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../shared/video'
 import { composeFilm } from '../film/compose'
-import { chapterTimes, timelineOf, type PlannedChapter } from '../film/plan'
+import { chapterTimes, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
 import { keepsScreenWords, localizedAsset, screenQuoteOf } from '../../shared/screen'
 import { contactSheetOf, type SheetProblem } from '../film/sheet'
@@ -241,12 +241,17 @@ function plannedChapters(state: VideoState, language: VideoLanguage): PlannedCha
   if (!artDirection) throw new MissingStoryboardPartError(request.videoId, 'an art direction')
   const narration = narrations?.find((n) => n.language === language)
   if (!narration) throw new MissingStoryboardPartError(request.videoId, `the ${language} narration`)
-  return script.beats.map((beat, i) => ({
+  const chapters = script.beats.map((beat, i) => ({
     title: beat.beat[0].toUpperCase() + beat.beat.slice(1),
     transition: artDirection.shots[i]?.transition ?? 'cut',
     spokenSeconds: narration.lines[i]?.seconds ?? 0,
     text: narration.lines[i]?.text ?? beat.voiceover[language],
   }))
+  // The voice sets the shortest film; the brief sets its length, reached by holding pictures.
+  const target = state.brief?.durationSeconds
+  if (!target) return chapters
+  const weights = script.beats.map((_, i) => artDirection.shots[i]?.hold ?? 0)
+  return fillToLength(chapters, weights, target, FILM_FPS)
 }
 
 /**

@@ -118,6 +118,8 @@ export const shotSchema = z.object({
   focus: z.string().trim().min(1).max(300),
   /** The name of the object the shot shows, one of the art direction's `objects`. */
   object: objectNameSchema.optional(),
+  /** Where the film holds its picture after the line, in seconds, to reach the brief's length. */
+  hold: z.number().min(0).max(4).optional(),
 })
 
 /** The prompt the score is composed from: genre, tempo, instruments and arc, without names. */

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Scene } from '../../shared/scene'
 import {
   chapterTimes,
+  fillToLength,
+  HOLD_MAX_SECONDS,
   markOf,
   MIN_CHAPTER_SECONDS,
   SETTLE_SECONDS,
@@ -58,6 +60,36 @@ describe('chapterTimes', () => {
     for (const times of chapterTimes([0.71, 1.93, 2.37].map(chapter), 25))
       for (const t of [times.start, times.voice, times.end])
         expect(Math.abs(t * 25 - Math.round(t * 25))).toBeLessThan(1e-6)
+  })
+})
+
+describe('fillToLength', () => {
+  const fps = 30
+  const length = (chapters: PlannedChapter[]) => chapterTimes(chapters, fps).at(-1)?.end ?? 0
+
+  it('holds the shots the art director marks until the film reaches the brief length', () => {
+    const planned = [2, 3, 2].map(chapter)
+    const marked = [0, 2, 1]
+    const short = length(planned)
+
+    const filled = fillToLength(planned, marked, short + 6, fps)
+
+    expect(length(filled)).toBeCloseTo(short + 6, 1)
+    expect(filled.map((c) => c.holdSeconds)).toEqual([0, 4, 2])
+  })
+
+  it('shares the missing time evenly when no shot is marked, and never past the cap', () => {
+    const planned = [2, 2].map(chapter)
+
+    const filled = fillToLength(planned, [0, 0], length(planned) + 30, fps)
+
+    expect(filled.map((c) => c.holdSeconds)).toEqual([HOLD_MAX_SECONDS, HOLD_MAX_SECONDS])
+  })
+
+  it('leaves a film already at or past the brief length alone', () => {
+    const planned = [2, 3].map(chapter)
+
+    expect(fillToLength(planned, [1, 1], 3, fps)).toEqual(planned)
   })
 })
 

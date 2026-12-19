@@ -34,6 +34,7 @@ const ART_TASK = [
   '  - "transition": how the shot comes in: "cut", "fade", "circle", "slide-left" or "slide-up". The first shot cuts in. Cut is the default, and a film of only cuts is fine: cut on a change of framing, keeping a shared landmark (the same panel, the same item) in place across the cut. Slide only for real navigation in that direction, fade when time passes, "circle" at most once, to open onto the decisive picture.',
   '  - "focus": the framing, the dominant element, its state and the landmark it shares with the shot before, concrete enough to draw: "Close view of three file names; the new prefixes line up on the left; the numbers stay in the same column." Never an abstract idea ("ease of use"). It describes the picture only: never a note to a reviewer, a production step or a check to run.',
   '  - "object": the name of the object the shot shows, when it shows one.',
+  '  - "hold": optional, seconds (0 to 4) the picture stays after its line. The film is as long as its voice plus these holds, and the engine stretches the holds you mark until the film reaches the brief\'s length. Mark the shots where the product is working and the viewer needs time to read the result; leave words-alone shots and the end card at 0.',
   '- "music": the score under the whole film, as one prompt for a music model. Instrumental. Name the genre, the tempo in BPM, three or four instruments, and the arc in time: a sparse open, a lift as the decisive picture lands, a clean resolved end on the last shot, no fade into silence. It plays under a voice, so no lead melody in the speech range and nothing busy. Never name an artist, a song or a label. Write it for this product and audience, not a stock "corporate" bed.',
   '- "objects": the physical things the story is about, such as the device the product runs on, at most two and most videos have none. Software is shown as screens, never as an object. Each has a "name" (lowercase, such as "speaker") and a "subject": what it is and what it must show. Each object is rendered once as one still and every shot that names it shows that same still, so describe it in the one state the story needs, such as its light already on.',
 ].join('\n')
@@ -65,6 +66,7 @@ export async function directArt(
     message: [
       `Kind of video: ${request.kind}`,
       `Product: ${request.productName}`,
+      ...(state.brief ? [`Length of the film in the brief: ${state.brief.durationSeconds} s`] : []),
       '## The locked script',
       asData('script', script),
       ...(notes && state.artDirection
