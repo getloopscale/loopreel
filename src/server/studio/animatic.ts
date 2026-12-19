@@ -23,6 +23,7 @@ import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
 import { asData, revisionNotes, type RunBot } from './stages'
+import { type PlacedScreen, typingOffField } from './typing-fields'
 
 /** The film's frame: vertical for a short, wide for the others. */
 export const ratioOf = (kind: VideoKind): Ratio => (kind === 'short' ? '9:16' : '16:9')
@@ -68,7 +69,12 @@ function lastMoveOf(p: Primitive): number {
  * version of its chapter does, in any language, every image is a still the video has, and
  * everything starts inside the frame.
  */
-export function motionSchema(limits: readonly number[], assets: readonly string[], ratio: Ratio) {
+export function motionSchema(
+  limits: readonly number[],
+  assets: readonly string[],
+  ratio: Ratio,
+  screens: readonly PlacedScreen[] = [],
+) {
   const frame = DESIGN_FRAME[ratio]
   return z
     .object({
@@ -88,6 +94,15 @@ export function motionSchema(limits: readonly number[], assets: readonly string[
         })
         return
       }
+      scenes.forEach((scene, i) =>
+        typingOffField(scene.primitives, screens).forEach(({ primitive, problem }) =>
+          ctx.addIssue({
+            code: 'custom',
+            path: ['scenes', i, 'primitives', primitive],
+            message: `scene ${i} primitive ${primitive}: ${problem}`,
+          }),
+        ),
+      )
       scenes.forEach((scene, i) =>
         (scene.camera ?? []).forEach((move, j) => {
           if (move.at + move.duration > limits[i])
@@ -188,12 +203,13 @@ const MOTION_TASK = (ratio: Ratio) => {
   return [
     `Compose the picture of every shot of the film, as data. The frame is ${width} x ${height} (x to the right, y down, from the top left), and times are seconds from the start of the shot.`,
     'Each scene is a list of primitives, drawn in order (a later one sits on top). Each comes in at "at" and may leave at "leave".',
-    '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the baseline-left corner for align "start"), "size" in px, "font" ("sans", "mono" or "serif"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
+    '- "words": a line that comes in word by word. "label": a still line that rises in. "typing": a line typed out over "duration", with a caret. Text has "text", "x", "y" (the top of the line; the line is 1.15 times "size" tall, and "x" is its left edge for align "start"), "size" in px, "font" ("sans", "mono" or "serif"), "weight" (400, 500 or 600), "color", "align" and an optional "maxWidth".',
     '- "panel": a raised card ("x", "y", "width", "height", "radius") that holds what sits on it.',
     '- "cursor": a pointer from "from" to "to" over "duration", pressing at "clickAt". "pencil": a hand-drawn underline ("x", "y", "width"). "check": a tick in a circle ("x", "y", "size").',
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
     'The screens of the product were rebuilt and drawn as stills, listed under "screens" with their box and where each named element lands. Show the product through them:',
-    '- Place a screen as an "image" at exactly its box. Then the element coordinates hold: type into a field at its box (the baseline about two thirds down it, 24 px in from its left edge), point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action.',
+    '- Place a screen as an "image" at exactly its box. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
+    '- To type into a field, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
     '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
     '- To bring the viewer close, move the camera: a scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing or on the result after it lands (zoom 1.4 to 2, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
@@ -207,7 +223,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- Software has state: animate behavior, not entrances. The interface settles in as one group, then the viewer gets a moment to find the target before anything moves. Elements that do not change stay fixed and visible across the shot; a value that changes is replaced in place, the old one leaving at the same instant the new one comes in.',
     '- A cursor only for a pointer action: it arrives, rests, then presses ("clickAt"), and the response comes after the press. Typing only for real text entry, at about 30 characters a second ("duration" = characters / 30).',
     '- Hold the decisive result still for at least 2 seconds, and any words on screen for at least one second plus a second for every 2.5 words, before the shot ends.',
-    '- A pencil stroke underlines: its "y" sits 16 to 28 px below the baseline of the line it marks, never through the letters. Use it, the check and the accent only when they point at the result; never as decoration.',
+    '- A pencil stroke underlines: its "y" sits 4 to 16 px below the bottom of the line it marks (the "y" of that line plus 1.15 times its "size"), never through the letters. Use it, the check and the accent only when they point at the result; never as decoration.',
     '- At most one "accent" element at a time; it moves from the action to the outcome. Aim for about 8 primitives in a shot, and cut decoration before cutting interface detail the case needs.',
     'There are no people in the film: show a person through what they type, read or click on a screen.',
   ].join('\n')
@@ -324,7 +340,12 @@ export async function buildAnimatic(
             ]
           : []),
       ].join('\n\n'),
-      schema: motionSchema(limits, assets, ratio),
+      schema: motionSchema(
+        limits,
+        assets,
+        ratio,
+        screens.map(({ file, box, elements }) => ({ asset: file, box, elements })),
+      ),
       submitWith: 'submit_scenes',
       signal: ctx.signal,
     })

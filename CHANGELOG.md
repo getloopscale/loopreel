@@ -39,6 +39,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- Typed text sat on the bottom edge of its field, because the motion designer was told a line's `y` is its baseline while the film sets it as the top; the task now gives the top, and a line typed over a screen outside every named field, taller than its field, or still on screen when the next screen comes in over it is sent back (#10)
 - A film sent back at the film gate came back unchanged, because only the render ran again; the motion designer now gets the film notes and rebuilds the scenes before the film is made again (#10)
 - The motion designer revised its English scenes looking at the Portuguese ones as its last version (#10)
 - In the Portuguese film the cursor could click the wrong button, because elements were placed at their English position; a named element that moves or resizes between the two languages now goes back to the screen builder (#10)

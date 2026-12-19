@@ -171,6 +171,36 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     }
   })
 
+  it('sets a typed line with its top at y and its line 1.15 times its size tall', async () => {
+    const typed = await mkdtemp(join(tmpdir(), 'loopreel-typed-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Field', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const field = sceneSchema.parse({
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'Owners of small agencies',
+          x: 400,
+          y: 300,
+          size: 40,
+          at: 0,
+          duration: 1,
+        },
+      ],
+    })
+    await writeComposition(typed, composeFilm(one, [field], '16:9'))
+
+    const { stills } = await stillsAt(typed, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const line = stills[0]?.placed.find((b) => b.text === 'Owners of small agencies')
+    expect(line?.y).toBeCloseTo(300, -1)
+    expect(line?.height).toBeCloseTo(46, -1)
+  })
+
   it('measures what is on screen at each still, as laid out', async () => {
     const { stills } = await stillsAt(dir, [3.6], { ratio: '16:9', scale: 0.25 })
 
