@@ -38,6 +38,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The Portuguese film showed one sentence two ways, typed in one shot and quoted on a screen in another, because the motion designer and the screen builder translated it apart; a text on screen that repeats a screen's words must now use that screen's Portuguese, and a translation that does not is sent back (#10)
 - A video waiting at a gate for the creative director stayed waiting forever after a restart, because the decision job lived in an in-memory queue; with `DATABASE_URL` the job queue now lives in Postgres (table `loopreel_jobs`), and every five minutes the `resume-waiting-videos` cron queues again the decision of any video stopped at a gate (#10)
 - The still a gate judges was taken while a line was still being typed, because a chapter's mark ignored how long typing and a cursor take; the creative director sent the same storyboard back three times for it (#10)
 - A finished film no longer fails its check because its voice track ended up to 70 ms before the picture (#9)

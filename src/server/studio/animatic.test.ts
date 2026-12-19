@@ -118,6 +118,65 @@ describe('translation', () => {
   })
 })
 
+describe('translationSchema with screen texts', () => {
+  const paragraph = {
+    'en-US':
+      'Tally tracks time for small design agencies. Our new feature turns hours into an invoice.',
+    'pt-BR':
+      'O Tally mede o tempo de pequenas agências de design. A nova função transforma horas em fatura.',
+  }
+  const typed: Scene[] = [
+    {
+      background: 'dark',
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'Tally tracks time for small design agencies.',
+          x: 200,
+          y: 300,
+          size: 48,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0,
+          duration: 1.5,
+        },
+        {
+          kind: 'label',
+          text: 'Start',
+          x: 200,
+          y: 600,
+          size: 40,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0,
+        },
+      ],
+    },
+  ]
+
+  it("refuses a typed line that words the screen's paragraph another way", () => {
+    const result = translationSchema(typed, [paragraph]).safeParse({
+      texts: [['O Tally registra horas de pequenas agências de design.', 'Começar']],
+    })
+
+    expect(result.error?.issues[0]?.message).toBe(
+      `scene 0 text 0 repeats words a screen shows; use the screen's Portuguese for the same piece: "${paragraph['pt-BR']}"`,
+    )
+  })
+
+  it("accepts the screen's own words, and leaves short common words free", () => {
+    const result = translationSchema(typed, [paragraph]).safeParse({
+      texts: [['O Tally mede o tempo de pequenas agências de design.', 'Começar']],
+    })
+
+    expect(result.success).toBe(true)
+  })
+})
+
 describe('motionSchema camera', () => {
   it('refuses a camera move that is still moving when the shortest chapter ends', () => {
     const result = motionSchema([3], [], '16:9').safeParse({
@@ -267,6 +326,7 @@ describe('buildAnimatic', () => {
             file: 'screen-queue.png',
             box: { x: 120, y: 120, width: 1680, height: 840 },
             elements: {},
+            texts: {},
           },
         ],
       },

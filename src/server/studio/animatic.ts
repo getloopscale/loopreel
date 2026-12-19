@@ -17,7 +17,7 @@ import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../share
 import { composeFilm } from '../film/compose'
 import { chapterTimes, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
-import { localizedAsset } from '../../shared/screen'
+import { keepsScreenWords, localizedAsset, screenQuoteOf } from '../../shared/screen'
 import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
@@ -147,8 +147,12 @@ export function withTexts(
 }
 
 /** What the translation submits: the same number of texts in every scene, in order. */
-export function translationSchema(scenes: readonly Scene[]) {
-  const expected = textsOf(scenes).map((texts) => texts.length)
+export function translationSchema(
+  scenes: readonly Scene[],
+  screenTexts: readonly { 'en-US': string; 'pt-BR': string }[] = [],
+) {
+  const english = textsOf(scenes)
+  const expected = english.map((texts) => texts.length)
   return z
     .object({ texts: z.array(z.array(z.string().trim().min(1).max(160))) })
     .superRefine(({ texts }, ctx) => {
@@ -165,6 +169,15 @@ export function translationSchema(scenes: readonly Scene[]) {
             path: ['texts', i],
             message: `scene ${i} has ${expected[i]} texts, not ${scene.length}`,
           })
+        scene.forEach((portuguese, k) => {
+          const quote = screenQuoteOf(english[i]?.[k] ?? '', screenTexts)
+          if (quote && !keepsScreenWords(portuguese, quote))
+            ctx.addIssue({
+              code: 'custom',
+              path: ['texts', i, k],
+              message: `scene ${i} text ${k} repeats words a screen shows; use the screen's Portuguese ${quote.whole ? 'exactly' : 'for the same piece'}: "${quote.portuguese}"`,
+            })
+        })
       })
     })
 }
@@ -243,6 +256,7 @@ export async function buildAnimatic(
   // Moves must be in 0.3 s before the shorter version of each chapter ends.
   const limits = lengths[0].map((_, i) => Math.min(...lengths.map((l) => l[i] ?? 0)) - 0.3)
   const screens = state.screens && 'screens' in state.screens ? state.screens.screens : []
+  const screenTexts = screens.flatMap((screen) => Object.values(screen.texts))
   const assets = [
     ...(artDirection?.objects ?? []).map((object) => object.file),
     ...screens.map((screen) => screen.file),
@@ -340,8 +354,15 @@ export async function buildAnimatic(
         'voiceover',
         (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
       ),
+      ...(screenTexts.length > 0
+        ? [
+            '## The words on the screens of the product, in both languages',
+            "A text that repeats words a screen shows takes the screen's Portuguese for them, character for character, so the film never shows one sentence two ways.",
+            asData('screen-texts', screenTexts),
+          ]
+        : []),
     ].join('\n\n'),
-    schema: translationSchema(english),
+    schema: translationSchema(english, screenTexts),
     submitWith: 'submit_texts',
     signal: ctx.signal,
   })

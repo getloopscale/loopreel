@@ -59,6 +59,7 @@ describe('buildScreens', () => {
         file: 'screen-queue-before.png',
         box: { x: 120, y: 120, width: 1680, height: 840 },
         elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+        texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Drafts to review (pt)' } },
       },
     ])
   })

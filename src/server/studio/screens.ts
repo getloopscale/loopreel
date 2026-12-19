@@ -37,7 +37,8 @@ export const SCREEN_TASK = (ratio: Ratio) => {
       `${SCREEN_MIN_TEXT_PX} px. Hit targets and fields large enough to see a cursor on them.`,
     '- Colours only from the variables var(--surface), var(--raised), var(--outline), var(--ink), var(--muted), var(--accent), and type from var(--sans) and var(--mono). One accent at a time, on the thing that changes.',
     '- Markup and a <style> block only: no script, event handlers, images, links or url() to anything but data:. Draw icons as small inline <svg> or CSS shapes.',
-    '- Every visible word is a placeholder such as {{inbox-title}}, and "texts" gives it in English (en-US) and Brazilian Portuguese (pt-BR). Leave room for the Portuguese, which runs about a fifth longer.',
+    '- Every visible word is a placeholder such as {{inbox-title}}, and "texts" gives it in English (en-US) and Brazilian Portuguese (pt-BR). Leave room for the Portuguese, which runs about a fifth longer. Words that are in one language on purpose whatever the film (a card labelled en-US, a sample in English) get the same string in both.',
+    '- A text the film also types or quotes elsewhere (the paragraph a person writes, a name) is one text, kept whole in one placeholder, so every place shows the same words in each language.',
     '- Put data-name on every element a shot points at: the field that is typed into, the button that is pressed, the item that changes, the result. Use the same data-name for the same element across the states of a place.',
     '- Leave empty the field that a shot types into, when the typing is the action; the motion designer types the text over it.',
     'Submit the screens with submit_screens: each has "name" (lowercase words joined by hyphens), "shows" (the place and its state), "html" and "texts".',
@@ -167,6 +168,7 @@ export async function buildScreens(
     file: screenFileOf(spec.name, 'en-US'),
     box: screenBoxOf(ratio),
     elements: english.elements,
+    texts: spec.texts,
   }))
   return { stage: 'screens', built: true, screens }
 }

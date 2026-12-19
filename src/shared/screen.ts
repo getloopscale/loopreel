@@ -101,6 +101,8 @@ export const builtScreenSchema = z.object({
   /** The box the still fills when placed as built: the safe area of the film. */
   box: boxSchema,
   elements: z.record(z.string(), boxSchema),
+  /** The words on the screen in each language: the one source for any text that repeats them. */
+  texts: z.record(z.string(), screenText).default({}),
 })
 export type BuiltScreen = z.infer<typeof builtScreenSchema>
 
@@ -116,3 +118,38 @@ export function localizedAsset(asset: string, language: 'en-US' | 'pt-BR'): stri
   const screen = /^screen-([a-z][a-z0-9-]*?)\.png$/.exec(asset)
   return screen && !asset.endsWith('--pt-br.png') ? screenFileOf(screen[1] ?? '', language) : asset
 }
+
+/** Whitespace and case do not make two texts different words. */
+const normal = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** A text shorter than this is too common ("Total", "Approve") to tie to one place on a screen. */
+const QUOTE_MIN_CHARS = 12
+
+/**
+ * When an English text repeats words that a screen shows, the screen's Portuguese for those words,
+ * or `undefined` when it repeats none. A whole match gives the whole Portuguese text; a piece of a
+ * longer text gives that text, for the translation to take its piece from.
+ */
+export function screenQuoteOf(
+  english: string,
+  texts: readonly { 'en-US': string; 'pt-BR': string }[],
+): { whole: boolean; portuguese: string } | undefined {
+  const words = normal(english)
+  if (words.length < QUOTE_MIN_CHARS) return undefined
+  for (const text of texts) {
+    if (normal(text['en-US']) === words) return { whole: true, portuguese: text['pt-BR'] }
+  }
+  for (const text of texts) {
+    if (normal(text['en-US']).includes(words)) return { whole: false, portuguese: text['pt-BR'] }
+  }
+  return undefined
+}
+
+/** Whether `portuguese` keeps to the screen's words: the same text, or a piece of it. */
+export const keepsScreenWords = (
+  portuguese: string,
+  quote: { whole: boolean; portuguese: string },
+) =>
+  quote.whole
+    ? normal(portuguese) === normal(quote.portuguese)
+    : normal(quote.portuguese).includes(normal(portuguese))
