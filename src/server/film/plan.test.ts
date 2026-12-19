@@ -9,6 +9,9 @@ import {
   MIN_CHAPTER_SECONDS,
   SETTLE_SECONDS,
   timelineOf,
+  driftOf,
+  DRIFT_AFTER_SECONDS,
+  DRIFT_ZOOM,
   type PlannedChapter,
 } from './plan'
 
@@ -140,6 +143,40 @@ describe('markOf', () => {
     }
 
     expect(markOf(typed, 10, 20)).toBeCloseTo(10 + 4.2 + SETTLE_SECONDS, 9)
+  })
+})
+
+const WIDE = { width: 1920, height: 1080 }
+
+describe('driftOf', () => {
+  it('pushes toward the centre of a tall frame', () => {
+    expect(driftOf(scene(1), 9, { width: 1080, height: 1920 })[0]).toMatchObject({ x: 540, y: 960 })
+  })
+
+  it('pushes the camera in slowly from when the picture settles to the end of a long shot', () => {
+    const settled = 1 + SETTLE_SECONDS
+    const moves = driftOf(scene(1), 9, WIDE)
+    expect(moves).toEqual([
+      { at: settled, duration: 9 - settled, zoom: DRIFT_ZOOM, x: 960, y: 540 },
+    ])
+  })
+
+  it('keeps pushing toward where the camera last framed, from its zoom', () => {
+    const framed: Scene = {
+      ...scene(0),
+      camera: [{ at: 0.5, duration: 1, zoom: 1.4, x: 700, y: 400 }],
+    }
+    const [, drift] = driftOf(framed, 10, WIDE)
+    expect(drift).toMatchObject({
+      at: 1.5 + SETTLE_SECONDS,
+      zoom: 1.4 * DRIFT_ZOOM,
+      x: 700,
+      y: 400,
+    })
+  })
+
+  it('leaves a shot that is still for a short while as it is', () => {
+    expect(driftOf(scene(1), 1 + SETTLE_SECONDS + DRIFT_AFTER_SECONDS, WIDE)).toEqual([])
   })
 })
 

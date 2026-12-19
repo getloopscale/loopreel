@@ -1,4 +1,4 @@
-import type { Scene } from '../../shared/scene'
+import type { CameraMove, Scene } from '../../shared/scene'
 import {
   TRANSITION_HALF_SECONDS,
   timelineSchema,
@@ -101,6 +101,43 @@ export function markOf(scene: Scene, start: number, end: number): number {
     ...(scene.camera ?? []).map((move) => move.at + move.duration + SETTLE_SECONDS),
   )
   return Math.min(start + settled, end - 0.1)
+}
+
+/** A shot still for longer than this after it settles gets a slow push of the camera. */
+export const DRIFT_AFTER_SECONDS = 2
+/** How far the push goes, as a factor of the zoom the camera already has. */
+export const DRIFT_ZOOM = 1.04
+const ZOOM_MAX = 2.5
+
+/**
+ * The camera of a shot `length` seconds long, with a slow push in from the moment its picture
+ * settles to its end when that leaves it still for more than {@link DRIFT_AFTER_SECONDS}: a held
+ * picture keeps breathing instead of freezing. The push goes toward where the camera last framed.
+ */
+export function driftOf(
+  scene: Scene,
+  length: number,
+  frame: { width: number; height: number },
+): CameraMove[] {
+  const camera = scene.camera ?? []
+  const settled = Math.max(
+    0,
+    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
+    ...camera.map((move) => move.at + move.duration + SETTLE_SECONDS),
+  )
+  if (length - settled <= DRIFT_AFTER_SECONDS) return [...camera]
+  const last = camera.at(-1)
+  const zoom = last?.zoom ?? 1
+  return [
+    ...camera,
+    {
+      at: settled,
+      duration: length - settled,
+      zoom: Math.min(ZOOM_MAX, zoom * DRIFT_ZOOM),
+      x: last?.x ?? frame.width / 2,
+      y: last?.y ?? frame.height / 2,
+    },
+  ]
 }
 
 /** The timeline of a film whose chapters show `scenes`, checked by the timeline's own rules. */

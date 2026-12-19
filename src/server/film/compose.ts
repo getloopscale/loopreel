@@ -15,6 +15,7 @@ import {
 } from '../../shared/scene'
 import { TRANSITION_HALF_SECONDS, type Timeline, type Transition } from '../../shared/timeline'
 import { curve, progress, pulse, ramp, sampled, smooth } from './easing'
+import { driftOf } from './plan'
 
 type Keyframe = Record<string, string | number> & { offset: number }
 
@@ -512,7 +513,8 @@ export function composeFilm(
       tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
       return `<div class="leave" id="${pid}l">${built.html}</div>`
     })
-    const camera = scenes[i].camera ?? []
+    // A shot left still after it settles keeps breathing, so no picture freezes on screen.
+    const camera = driftOf(scenes[i], chapter.end - chapter.start, frame)
     if (camera.length > 0)
       tracks.push(cameraTrack(`${id}cam`, camera, chapter.start, clipEnd, frame))
     return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}"><div class="camera" id="${id}cam">${parts.join('')}</div></div>`
