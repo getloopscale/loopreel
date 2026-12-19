@@ -33,7 +33,7 @@ describe('drawScreen', { timeout: 120_000 }, () => {
     expect(drawn.elements.title?.y).toBeGreaterThanOrEqual(120 + 56)
     expect(Object.keys(drawn.elements)).toEqual(['title', 'first-draft', 'approve'])
     expect(drawn.problems).toEqual([
-      '"Updated just now" is set at 12 px; text on a screen is at least 18 px',
+      '"Updated just now" is set at 12 px; text on a screen is at least 22 px',
     ])
   })
 

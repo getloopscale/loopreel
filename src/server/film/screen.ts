@@ -15,7 +15,7 @@ import { safeMarginOf } from './layout'
 import { CHROME, FONT_FILES, FONTS_DIR, RenderError } from './render'
 
 /** Text on a screen smaller than this cannot be read once the film plays on a phone. */
-export const SCREEN_MIN_TEXT_PX = 18
+export const SCREEN_MIN_TEXT_PX = 22
 
 /** The box a screen fills: the safe area of the film. */
 export function screenBoxOf(ratio: Ratio): Box {

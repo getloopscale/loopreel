@@ -2,14 +2,17 @@ import { z } from 'zod'
 
 import { DESIGN_FRAME, type Ratio } from '../../shared/scene'
 
-/** One element on screen at a still, as the browser laid it out, in design px. */
+const boxShape = { x: z.number(), y: z.number(), width: z.number(), height: z.number() }
+
+/**
+ * One element on screen at a still, as the browser laid it out, in design px: its box in the
+ * scene, as if the camera were wide, and `view`, where the camera shows it in the frame.
+ */
 export const placedSchema = z.object({
   id: z.string(),
   kind: z.enum(['text', 'panel', 'image', 'cursor', 'mark']),
-  x: z.number(),
-  y: z.number(),
-  width: z.number(),
-  height: z.number(),
+  ...boxShape,
+  view: z.object(boxShape).optional(),
   text: z.string().optional(),
 })
 export type Placed = z.infer<typeof placedSchema>
@@ -71,6 +74,36 @@ export function layoutProblems(placed: readonly Placed[], ratio: Ratio): string[
         problems.push(`${quote(a)} and ${quote(b)} overlap; give each its own place`)
     }),
   )
+
+  // What the camera shows: a text the frame cuts, a screen cut on one side with room on the other.
+  const EDGE = 4
+  for (const t of texts) {
+    const v = t.view
+    if (!v) continue
+    const inside = v.x + v.width > 0 && v.x < width && v.y + v.height > 0 && v.y < height
+    const whole =
+      v.x >= -EDGE &&
+      v.y >= -EDGE &&
+      v.x + v.width <= width + EDGE &&
+      v.y + v.height <= height + EDGE
+    if (inside && !whole)
+      problems.push(`the camera cuts ${quote(t)} at the frame edge; frame it whole or keep it out`)
+  }
+  for (const b of screens) {
+    const v = b.view
+    if (!v) continue
+    const sides: string[] = []
+    const cutLeft = v.x < -EDGE
+    const cutRight = v.x + v.width > width + EDGE
+    const cutTop = v.y < -EDGE
+    const cutBottom = v.y + v.height > height + EDGE
+    if (cutLeft !== cutRight) sides.push(cutLeft ? 'left' : 'right')
+    if (cutTop !== cutBottom) sides.push(cutTop ? 'top' : 'bottom')
+    if (sides.length > 0)
+      problems.push(
+        `the camera cuts the screen at the ${sides.join(' and ')} edge and leaves room on the other side; centre the move on what matters or zoom less`,
+      )
+  }
 
   const biggest = screens.reduce<Placed | undefined>(
     (best, b) => (best === undefined || area(b) > area(best) ? b : best),

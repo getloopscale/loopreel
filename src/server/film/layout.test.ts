@@ -66,6 +66,35 @@ describe('layoutProblems', () => {
   })
 })
 
+describe('layoutProblems with the camera in', () => {
+  it('flags a text the frame cuts', () => {
+    const label = {
+      ...text('Creative director', 120, 300, 400, 60),
+      view: { x: -60, y: 600, width: 800, height: 120 },
+    }
+
+    expect(layoutProblems([panel(120, 160, 1680, 760), label], '16:9')).toEqual([
+      'the camera cuts "Creative director" at the frame edge; frame it whole or keep it out',
+    ])
+  })
+
+  it('flags a screen cut on one side with room on the other, and passes one that fills the frame', () => {
+    const lopsided = {
+      ...panel(120, 160, 1680, 760),
+      view: { x: -300, y: -200, width: 2000, height: 1000 },
+    }
+    const filling = {
+      ...panel(120, 160, 1680, 760),
+      view: { x: -300, y: -200, width: 2600, height: 1500 },
+    }
+
+    expect(layoutProblems([lopsided], '16:9')).toEqual([
+      'the camera cuts the screen at the left and top edge and leaves room on the other side; centre the move on what matters or zoom less',
+    ])
+    expect(layoutProblems([filling], '16:9')).toEqual([])
+  })
+})
+
 describe('showsProduct', () => {
   it('counts a screen at least half the safe width as the product, and words alone as not', () => {
     expect(showsProduct([panel(120, 160, 900, 600)], '16:9')).toBe(true)

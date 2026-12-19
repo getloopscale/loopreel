@@ -434,11 +434,13 @@ export const RUNTIME = `(() => {
           : el.classList.contains('panel') ? 'panel'
           : el.classList.contains('image') ? 'image'
           : el.classList.contains('cursor') ? 'cursor' : 'mark';
-        const box = unzoom((kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect());
+        const seen = (kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect();
+        const box = unzoom(seen);
+        const view = { x: seen.x, y: seen.y, width: seen.width, height: seen.height };
         if (box.width < 1 || box.height < 1) continue;
         const text = kind === 'text' ? el.textContent.trim() : '';
         if (kind === 'text' && text === '') continue;
-        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, ...(text ? { text } : {}) });
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}) });
       }
       return placed;
     },
