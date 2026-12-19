@@ -16,7 +16,9 @@ const sameOrder = (a: VideoOrder, b: VideoOrder) =>
   a.kind === b.kind &&
   a.productName === b.productName &&
   a.brief === b.brief &&
-  a.autopilot === b.autopilot
+  a.autopilot === b.autopilot &&
+  a.narration === b.narration &&
+  a.format === b.format
 
 /**
  * Orders a video and queues the work; the response does not wait for it. The video id is minted

@@ -21,7 +21,7 @@ export function materialOf(state: VideoState) {
       : null,
     narrations: (state.narrations ?? []).map((n) => ({
       language: n.language,
-      lines: n.lines.map((line) => ({ ...line, url: url(line.file) })),
+      lines: n.lines.map((line) => ({ ...line, url: line.file ? url(line.file) : undefined })),
     })),
     storyboard: state.animatic
       ? {

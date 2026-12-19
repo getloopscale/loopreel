@@ -144,7 +144,7 @@ export async function buildScreens(
 ): Promise<BuiltScreens> {
   const { request, script, artDirection } = state
   if (!script) throw new MissingScriptError(request.videoId, 'screen builder')
-  const ratio = ratioOf(request.kind)
+  const ratio = ratioOf(request)
   const background = artDirection?.background ?? 'dark'
   const brand = artDirection?.brand ?? DEFAULT_BRAND
   const draw = deps.drawScreen ?? drawScreen

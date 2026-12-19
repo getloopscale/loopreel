@@ -240,10 +240,12 @@ function Material({ video }: { video: VideoMaterial }) {
                 <h3 className="text-muted-foreground text-xs">
                   {LANGUAGE_LABEL[narration.language] ?? narration.language}
                 </h3>
-                {narration.lines.map((line) => (
-                  <li key={line.file} className="flex flex-col gap-1 text-sm">
+                {narration.lines.map((line, i) => (
+                  <li key={line.file ?? i} className="flex flex-col gap-1 text-sm">
                     <span>{line.text}</span>
-                    <audio controls preload="none" src={line.url} className="h-8 w-full" />
+                    {line.url && (
+                      <audio controls preload="none" src={line.url} className="h-8 w-full" />
+                    )}
                   </li>
                 ))}
               </ol>

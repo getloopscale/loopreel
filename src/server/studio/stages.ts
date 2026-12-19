@@ -4,6 +4,7 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 
 import {
   briefSchema,
+  narrationOf,
   scriptSchema,
   VIDEO_LANGUAGES,
   type ApprovalGate,
@@ -130,12 +131,26 @@ const SCRIPT_TASK = [
   '- The whole voice-over fits the brief\'s "durationSeconds" said calmly, with a third of the film left to the picture alone: about 1.9 words per second of film in Brazilian Portuguese and 1.6 in English. A film of 60 seconds carries about 115 Portuguese words and 95 English ones; never more. The recorded voice sets the final timing.',
 ].join('\n')
 
+/**
+ * What changes for a film told in words on screen over the score alone: the lines are read, not
+ * heard, so they are shorter and fewer, and each one is the words the film shows for its entry.
+ */
+export const UNVOICED_SCRIPT = [
+  'This film has no narrator. It is told in words on screen over the score, as most launch films of the big labs are.',
+  '- "voiceover" holds the words the film shows over the entry, in each language: a title of at most 7 words, every entry with its own line and no line repeated. The film sets each one large, on the stage or beside the screen, and holds it long enough to be read.',
+  '- Write to be read in a glance: a short statement or a fragment, plain words, sentence case, no full stop at the end of a fragment. The rules for the ear and the word budget above do not apply; across the film, at most one line for every 4 seconds.',
+].join('\n')
+
 /** Scriptwriter: the hook, the beats and the voice-over in both languages, from the brief. */
 async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Promise<Script> {
   if (!state.brief) throw new MissingBriefError(state.request.videoId)
   return run({
     handle: 'scriptwriter',
-    task: `${SCRIPT_TASK}\n\n${storyMethod(state.request.kind)}`,
+    task: [
+      SCRIPT_TASK,
+      ...(narrationOf(state.request) === 'none' ? [UNVOICED_SCRIPT] : []),
+      storyMethod(state.request.kind),
+    ].join('\n\n'),
     message: [
       ...orderLines(state),
       '## The approved brief',

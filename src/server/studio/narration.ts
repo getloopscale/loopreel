@@ -9,7 +9,7 @@ import {
   type SpokenBatch,
 } from 'loopzero-sdk-tools/voice'
 
-import type { VideoLanguage } from '../../shared/video'
+import { narrationOf, type VideoLanguage } from '../../shared/video'
 import type { NarrationResult, VideoState } from '../pipeline/make-video'
 import { capOf, spendLedger } from '../spend'
 import { videoDirOf, writeWhole } from '../video-files'
@@ -123,6 +123,15 @@ export const voiceFile = (language: VideoLanguage, line: number) => `voice-${lan
  * files, and records how long each one is spoken, measured on the voice itself, which times the
  * film.
  */
+/** The shortest a line of words holds on screen, however short it is. */
+export const MIN_READING_SECONDS = 2
+
+/** How long a line on screen holds so it can be read: a second, plus a second for every 2.5 words. */
+export function readingSeconds(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length
+  return Math.max(MIN_READING_SECONDS, 1 + words / 2.5)
+}
+
 export async function narrate(
   deps: { speak: Speak; videoDir?: string },
   state: VideoState,
@@ -132,6 +141,9 @@ export async function narrate(
   const { script, request } = state
   if (!script) throw new MissingScriptError(request.videoId, 'narration')
   const lines = script.beats.map((beat) => beat.voiceover[language])
+  // A film told in words on screen has no voice: each line holds as long as it takes to read.
+  if (narrationOf(request) === 'none')
+    return { language, lines: lines.map((text) => ({ text, seconds: readingSeconds(text) })) }
   const batch = await deps.speak(lines, ctx.signal)
   if (batch.status === 'over_cap')
     throw new NarrationOverCapError(request.videoId, language, batch.costUsd)

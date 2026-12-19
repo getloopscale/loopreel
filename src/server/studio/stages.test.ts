@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { RecordedDecision, VideoState } from '../pipeline/make-video.js'
 import { scriptSchema } from '../../shared/video.js'
 import { sampleBrief, sampleScript } from '../pipeline/sample-stages.js'
-import { createStudioStages, MissingBriefError, revisionNotes, type RunBot } from './stages.js'
+import {
+  createStudioStages,
+  MissingBriefError,
+  revisionNotes,
+  UNVOICED_SCRIPT,
+  type RunBot,
+} from './stages.js'
 
 /** A bot runner that returns `answer` and keeps every task it was given. */
 function fakeRun(answer: unknown) {
@@ -79,6 +85,20 @@ describe('studio stages', () => {
     expect(script).toEqual(sampleScript)
     expect(tasks[0]?.handle).toBe('scriptwriter')
     expect(tasks[0]?.message).toContain(sampleBrief.promise)
+  })
+
+  it('has the scriptwriter write words for the screen when the film has no narrator', async () => {
+    const { run, tasks } = fakeRun(sampleScript)
+    const base = stateWith({ brief: sampleBrief })
+
+    await createStudioStages({ run }).planScript(
+      { ...base, request: { ...base.request, narration: 'none' } },
+      ctx,
+    )
+    await createStudioStages({ run }).planScript(base, ctx)
+
+    expect(tasks[0]?.task).toContain(UNVOICED_SCRIPT)
+    expect(tasks[1]?.task).not.toContain(UNVOICED_SCRIPT)
   })
 
   it('refuses to write a script before there is a brief', async () => {

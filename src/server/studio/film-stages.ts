@@ -3,7 +3,7 @@ import { join, relative } from 'node:path'
 import { DEFAULT_BRAND } from '../../shared/brand'
 import { DESIGN_FRAME } from '../../shared/scene'
 import { subtitleCues } from '../../shared/timeline'
-import type { VideoLanguage } from '../../shared/video'
+import { narrationOf, type VideoLanguage } from '../../shared/video'
 import { assembleFilm } from '../film/assemble'
 import { composeFilm } from '../film/compose'
 import { floorProblems, measureFilm, productShare } from '../film/floor'
@@ -46,6 +46,10 @@ export const realFilmTools: FilmTools = {
 /** Every delivered film says what in it is not real. */
 export const FILM_COMMENT =
   'Made by LoopReel. Narrated by a synthetic voice (ElevenLabs); screens are rebuilt with made-up data.'
+
+/** The comment of a film with no narrator: its score is generated, its screens rebuilt. */
+export const UNVOICED_FILM_COMMENT =
+  'Made by LoopReel. Generated score (ElevenLabs); screens are rebuilt with made-up data.'
 
 /** A stage after the storyboard that runs without the part it builds on. */
 export class MissingFilmPartError extends Error {
@@ -116,6 +120,12 @@ export async function designSound(
   const root = videoDirOf(state.request.videoId, deps.videoDir)
   const films = filmsOf(state)
   const score = await scoreFor(state, deps, signal)
+  if (!score && narrationOf(state.request) === 'none')
+    throw new MissingFilmPartError(
+      state.request.videoId,
+      'the sound',
+      'a score: a film told in words on screen has no score to carry it',
+    )
   const tracks = []
   for (const film of films) {
     const narration = state.narrations?.find((n) => n.language === film.language)
@@ -126,11 +136,10 @@ export async function designSound(
         `the ${film.language} narration`,
       )
     const file = `voice-${film.language}.wav`
-    const lines = film.timeline.takes.map((take, i) => ({
-      file: join(root, narration.lines[i]?.file ?? ''),
-      start: take.start,
-      gainDb: take.gainDb,
-    }))
+    const lines = film.timeline.takes.flatMap((take, i) => {
+      const spoken = narration.lines[i]?.file
+      return spoken ? [{ file: join(root, spoken), start: take.start, gainDb: take.gainDb }] : []
+    })
     if (score) await tools.scoredTrack(lines, score, film.timeline.duration, join(root, file))
     else await tools.voiceTrack(lines, film.timeline.duration, join(root, file))
     tracks.push({ language: film.language, file })
@@ -181,7 +190,7 @@ export async function render(
         timeline,
         language: film.language,
         title: request.productName,
-        comment: FILM_COMMENT,
+        comment: narrationOf(request) === 'none' ? UNVOICED_FILM_COMMENT : FILM_COMMENT,
       },
       join(root, file),
       { ...frame, fps: timeline.fps, frames: Math.ceil(timeline.duration * timeline.fps) },

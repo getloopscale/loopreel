@@ -3,7 +3,16 @@ import { Badge, Button, Input, Textarea } from 'loopzero-ui'
 import { Link, Metadata } from 'loopzero/client'
 import { useNavigate } from 'react-router'
 
-import { VIDEO_KINDS, videoKindSchema, type VideoKind } from '../../shared/video'
+import {
+  formatOf,
+  narrationSchema,
+  VIDEO_KINDS,
+  videoFormatSchema,
+  videoKindSchema,
+  type Narration,
+  type VideoFormat,
+  type VideoKind,
+} from '../../shared/video'
 import { usePolled } from '../hooks/use-polled'
 import { KIND_LABEL, stateLabel } from '../lib/video-labels'
 import { videosApi } from '../lib/videos-api'
@@ -65,6 +74,8 @@ function OrderForm() {
   const navigate = useNavigate()
   const [productName, setProductName] = useState('')
   const [kind, setKind] = useState<VideoKind>('launch')
+  const [narration, setNarration] = useState<Narration>('voice')
+  const [format, setFormat] = useState<VideoFormat>('landscape')
   const [brief, setBrief] = useState('')
   const [autopilot, setAutopilot] = useState(true)
   const [sending, setSending] = useState(false)
@@ -75,7 +86,14 @@ function OrderForm() {
     setSending(true)
     setFailure(undefined)
     try {
-      const videoId = await videosApi.order({ productName, kind, brief, autopilot })
+      const videoId = await videosApi.order({
+        productName,
+        kind,
+        brief,
+        autopilot,
+        narration,
+        format,
+      })
       void navigate(`/videos/${videoId}`)
     } catch (caught) {
       setFailure(caught instanceof Error ? caught.message : String(caught))
@@ -107,7 +125,11 @@ function OrderForm() {
           Kind
           <select
             value={kind}
-            onChange={(event) => setKind(videoKindSchema.parse(event.target.value))}
+            onChange={(event) => {
+              const chosen = videoKindSchema.parse(event.target.value)
+              setKind(chosen)
+              setFormat(formatOf({ kind: chosen }))
+            }}
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             {VIDEO_KINDS.map((option) => (
@@ -115,6 +137,30 @@ function OrderForm() {
                 {KIND_LABEL[option]}
               </option>
             ))}
+          </select>
+        </label>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-sm">
+          Story told by
+          <select
+            value={narration}
+            onChange={(event) => setNarration(narrationSchema.parse(event.target.value))}
+            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+          >
+            <option value="voice">A narrator, over the score</option>
+            <option value="none">Words on screen, over the score</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm">
+          Format
+          <select
+            value={format}
+            onChange={(event) => setFormat(videoFormatSchema.parse(event.target.value))}
+            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+          >
+            <option value="landscape">Landscape 16:9 (YouTube, site, demo)</option>
+            <option value="vertical">Vertical 9:16 (Shorts, Reels, TikTok)</option>
           </select>
         </label>
       </div>

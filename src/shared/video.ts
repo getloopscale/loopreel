@@ -12,6 +12,22 @@ export const VIDEO_KINDS = ['demo', 'launch', 'tutorial', 'short'] as const
 export const videoKindSchema = z.enum(VIDEO_KINDS)
 export type VideoKind = z.infer<typeof videoKindSchema>
 
+/**
+ * Where the film plays: "landscape" (16:9) for YouTube, a site or a demo, "vertical" (9:16) for
+ * Shorts, Reels and TikTok. Unset, a short is vertical and every other kind landscape.
+ */
+export const VIDEO_FORMATS = ['landscape', 'vertical'] as const
+export const videoFormatSchema = z.enum(VIDEO_FORMATS)
+export type VideoFormat = z.infer<typeof videoFormatSchema>
+
+/**
+ * Whether a narrator speaks the story ("voice") or the film carries it in words on screen over
+ * the score alone ("none"), as most launch films of the big labs do.
+ */
+export const NARRATIONS = ['voice', 'none'] as const
+export const narrationSchema = z.enum(NARRATIONS)
+export type Narration = z.infer<typeof narrationSchema>
+
 /** Every video ships in both languages. */
 export const VIDEO_LANGUAGES = ['pt-BR', 'en-US'] as const
 export const videoLanguageSchema = z.enum(VIDEO_LANGUAGES)
@@ -35,8 +51,18 @@ export const videoRequestSchema = z.object({
     .regex(/^[^\r\n]*$/, 'productName must be one line'),
   brief: z.string().trim().min(1).max(4000),
   autopilot: z.boolean().default(true),
+  narration: narrationSchema.optional(),
+  format: videoFormatSchema.optional(),
 })
 export type VideoRequest = z.infer<typeof videoRequestSchema>
+
+/** Whether a requested film is narrated: unset, as in every video ordered before the choice, it is. */
+export const narrationOf = (request: Pick<VideoRequest, 'narration'>): Narration =>
+  request.narration ?? 'voice'
+
+/** Where a requested film plays: the format asked for, or the one its kind implies. */
+export const formatOf = (request: Pick<VideoRequest, 'kind' | 'format'>): VideoFormat =>
+  request.format ?? (request.kind === 'short' ? 'vertical' : 'landscape')
 
 /**
  * The brief the strategist closes before anyone writes: who the film is for, the one promise, and

@@ -14,7 +14,13 @@ import {
   type Scene,
 } from '../../shared/scene'
 import type { Timeline } from '../../shared/timeline'
-import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../shared/video'
+import {
+  formatOf,
+  narrationOf,
+  VIDEO_LANGUAGES,
+  type VideoLanguage,
+  type VideoRequest,
+} from '../../shared/video'
 import { cameraAt, composeFilm } from '../film/compose'
 import { chapterTimes, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
@@ -27,7 +33,9 @@ import { asData, revisionNotes, type RunBot } from './stages'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
 /** The film's frame: vertical for a short, wide for the others. */
-export const ratioOf = (kind: VideoKind): Ratio => (kind === 'short' ? '9:16' : '16:9')
+/** The frame of a requested film: 9:16 for a vertical one, 16:9 for a landscape one. */
+export const ratioOf = (request: Pick<VideoRequest, 'kind' | 'format'>): Ratio =>
+  formatOf(request) === 'vertical' ? '9:16' : '16:9'
 
 /** The frames per second every LoopReel film runs at. */
 export const FILM_FPS = 30
@@ -237,6 +245,17 @@ const MOTION_TASK = (ratio: Ratio) => {
   ].join('\n')
 }
 
+/**
+ * What the motion designer adds for a film with no narrator: the script's lines are its words on
+ * screen, the only place the story is told.
+ */
+export const UNVOICED_MOTION = [
+  'This film has no narrator: it is told in words on screen over the score. Each shot carries "words" in place of a voice-over line, and they must be on screen.',
+  '- Set the words of each shot as one "text", large (64 to 120 px in a 16:9 frame), in the serif face for a title card on the stage alone or in the sans face beside or above a window, never over the content the viewer has to read.',
+  '- Bring them in early (by 0.6 s) and keep them on screen until the shot ends, so they can be read: the shot already lasts as long as its words take to read.',
+  '- The words say it once: never repeat them as a label inside the screen or in another text of the same shot.',
+].join('\n')
+
 const TRANSLATE_TASK = [
   'Translate the words on screen of every scene of the film, scene by scene and in order, so the film can ship in the language asked for.',
   'Keep each text as short as the original, or shorter, so it fits the same place. Write it as a native speaker would, matching the voice-over of that shot. Product names stay as they are.',
@@ -274,7 +293,7 @@ export async function buildAnimatic(
   ctx: Pick<StepContext, 'signal'>,
 ): Promise<Animatic> {
   const { request, script, artDirection } = state
-  const ratio = ratioOf(request.kind)
+  const ratio = ratioOf(request)
   const planned: Record<VideoLanguage, PlannedChapter[]> = {
     'pt-BR': plannedChapters(state, 'pt-BR'),
     'en-US': plannedChapters(state, 'en-US'),
@@ -293,6 +312,7 @@ export async function buildAnimatic(
   const background = artDirection?.background ?? 'dark'
   const brand = artDirection?.brand ?? DEFAULT_BRAND
   const notes = revisionNotes(state, 'approve-storyboard') ?? revisionNotes(state, 'approve-film')
+  const unvoiced = narrationOf(request) === 'none'
 
   const shots = asData(
     'shots',
@@ -303,14 +323,14 @@ export async function buildAnimatic(
         ? artDirection?.objects.find((o) => o.name === shot.object)?.file
         : undefined,
       onScreen: script?.beats[i]?.onScreen,
-      voiceover: script?.beats[i]?.voiceover['en-US'],
+      [unvoiced ? 'words' : 'voiceover']: script?.beats[i]?.voiceover['en-US'],
       everythingInBySeconds: Number(limits[i].toFixed(2)),
     })),
   )
   const compose = (fix?: { scenes: Scene[]; problems: SheetProblem[] }) =>
     deps.run({
       handle: 'motion',
-      task: MOTION_TASK(ratio),
+      task: unvoiced ? `${MOTION_TASK(ratio)}\n\n${UNVOICED_MOTION}` : MOTION_TASK(ratio),
       message: [
         `Product: ${request.productName}`,
         `Background: ${background}`,

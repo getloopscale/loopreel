@@ -114,3 +114,39 @@ describe('scoredTrack', { timeout: 60_000 }, () => {
     expect(betweenLines - lastMoment).toBeGreaterThan(15)
   })
 })
+
+describe('scoredTrack with no voice', { timeout: 120_000 }, () => {
+  it('carries the score alone, the film long, at web loudness, faded at the end', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-score-only-'))
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=110:duration=9', '-ac', '2', join(dir, 'score.mp3')])
+
+    const only = await scoredTrack([], join(dir, 'score.mp3'), 7, join(dir, 'music.wav'))
+
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=duration',
+      '-of',
+      'json',
+      only,
+    ])
+    const { stderr } = await run('ffmpeg', [
+      '-nostdin',
+      '-i',
+      only,
+      '-af',
+      'ebur128',
+      '-f',
+      'null',
+      '-',
+    ])
+    const integrated = Number(
+      /I:\s+(-?[\d.]+) LUFS/.exec(stderr.slice(stderr.lastIndexOf('Summary')))?.[1],
+    )
+    expect(Number(JSON.parse(stdout).streams[0].duration)).toBeCloseTo(7, 1)
+    expect(Math.abs(integrated - LOUDNESS.integrated)).toBeLessThan(1.5)
+    expect((await scoreDb(only, 2.6, 3.4)) - (await scoreDb(only, 6.8, 7))).toBeGreaterThan(15)
+  })
+})

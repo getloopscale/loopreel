@@ -48,8 +48,8 @@ export const narrationResultSchema = z.object({
     z.object({
       /** As written in the script: the subtitles show this. */
       text: z.string(),
-      /** The line's audio, in the video's files. */
-      file: z.string(),
+      /** The line's audio, in the video's files; none in a film told in words on screen. */
+      file: z.string().optional(),
       /** How long the voice speaks, measured on the audio. */
       seconds: z.number().positive(),
     }),

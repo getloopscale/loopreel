@@ -86,7 +86,7 @@ async function ffmpeg(args: readonly string[], what: string) {
 }
 
 /**
- * Writes at `output` the narration over the score: the score brought to {@link SCORE_LUFS}, the
+ * Writes at `output` the narration over the score, or the score alone when there are no lines: the score brought to {@link SCORE_LUFS}, the
  * voice placed and ducked over it by LoopZero's narration mix, the end faded when the score runs
  * past the film, and the whole brought to {@link LOUDNESS}. A 48 kHz stereo WAV, `duration` long.
  */
@@ -96,7 +96,6 @@ export async function scoredTrack(
   duration: number,
   output: string,
 ): Promise<string> {
-  if (lines.length === 0) throw new RangeError('a scored track needs at least one line')
   await mkdir(dirname(output), { recursive: true })
   const leveled = `${output}.score.wav`
   const mixed = `${output}.mix.wav`
@@ -109,16 +108,25 @@ export async function scoredTrack(
       '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
     ], `level the score ${score}`)
     const tail = Math.max(0, duration - SCORE_TAIL_SECONDS)
-    await mixNarration({
-      music: leveled,
-      takes: lines.map((line) => ({ file: line.file, start: line.start, gainDb: line.gainDb })),
-      duration,
-      bed: [
-        [tail, 0],
-        [duration, -40],
-      ],
-      output: mixed,
-    })
+    if (lines.length === 0)
+      // A film told in words on screen: the score alone, faded where the film ends.
+      // prettier-ignore
+      await ffmpeg([
+        '-i', leveled,
+        '-af', `apad,atrim=0:${duration},afade=t=out:st=${tail}:d=${SCORE_TAIL_SECONDS}`,
+        '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', mixed,
+      ], `fade the score ${score}`)
+    else
+      await mixNarration({
+        music: leveled,
+        takes: lines.map((line) => ({ file: line.file, start: line.start, gainDb: line.gainDb })),
+        duration,
+        bed: [
+          [tail, 0],
+          [duration, -40],
+        ],
+        output: mixed,
+      })
     // prettier-ignore
     await ffmpeg([
       '-i', mixed,

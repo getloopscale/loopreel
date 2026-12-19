@@ -14,6 +14,8 @@ import {
   NarrationAlignmentError,
   NarrationOverCapError,
   narrationSettings,
+  readingSeconds,
+  MIN_READING_SECONDS,
   type Speak,
 } from './narration'
 
@@ -68,6 +70,18 @@ describe('narrate', () => {
     expect(first).toBe(`mp3 of ${lines[0]}`)
   })
 
+  it('speaks nothing for a film told in words on screen, and times each line to be read', async () => {
+    const speech = fakeSpeech()
+    const video = state()
+    const silent: VideoState = { ...video, request: { ...video.request, narration: 'none' } }
+
+    const narration = await narrate({ speak: speech.speak }, silent, 'en-US', ctx)
+
+    expect(speech.asked).toEqual([])
+    const first = sampleScript.beats[0]?.voiceover['en-US'] ?? ''
+    expect(narration.lines[0]).toEqual({ text: first, seconds: readingSeconds(first) })
+  })
+
   it('stops, naming the cost, when the narration does not fit under the cap', async () => {
     const speak: Speak = async () => ({ status: 'over_cap', costUsd: 0.21 })
     await expect(narrate({ speak }, state(), 'en-US', ctx)).rejects.toThrow(NarrationOverCapError)
@@ -106,5 +120,15 @@ describe('narrationSettings', () => {
     expect(() =>
       narrationSettings({ ELEVENLABS_API_KEY: 'k', ELEVENLABS_USD_PER_1K_CHARS: 'free' }),
     ).toThrow('ELEVENLABS_USD_PER_1K_CHARS is "free", not a price in USD')
+  })
+})
+
+describe('readingSeconds', () => {
+  it('gives a line on screen a second plus a second for every 2.5 words', () => {
+    expect(readingSeconds('Fast track your way')).toBeCloseTo(1 + 4 / 2.5, 9)
+  })
+
+  it('keeps even a single word on screen long enough to land', () => {
+    expect(readingSeconds('Claude')).toBe(MIN_READING_SECONDS)
   })
 })

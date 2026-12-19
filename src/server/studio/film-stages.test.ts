@@ -18,6 +18,7 @@ import { videoDirOf } from '../video-files'
 import {
   designSound,
   FILM_COMMENT,
+  UNVOICED_FILM_COMMENT,
   MissingFilmPartError,
   render,
   reviewFilm,
@@ -111,6 +112,41 @@ describe('designSound with a score', () => {
     ])
   })
 
+  it('lays the score alone under a film told in words on screen', async () => {
+    const scored: Parameters<FilmTools['scoredTrack']>[] = []
+    const base = state()
+    const unvoiced = (base.narrations ?? []).map((n) => ({
+      ...n,
+      lines: n.lines.map(({ text, seconds }) => ({ text, seconds })),
+    }))
+    const video: VideoState = {
+      ...base,
+      request: { ...base.request, narration: 'none' },
+      narrations: unvoiced,
+      artDirection: { ...directed, music },
+    }
+    const tools = {
+      voiceTrack: async () => '',
+      scoredTrack: async (...args: Parameters<FilmTools['scoredTrack']>) => (
+        scored.push(args),
+        args[3]
+      ),
+    }
+    const compose = async () => new Uint8Array([1])
+
+    await designSound(video, tools, { compose, videoDir: await mkdtemp(join(tmpdir(), 's-')) })
+
+    expect(scored.map((call) => call[0])).toEqual([[], []])
+  })
+
+  it('refuses a film told in words on screen that has no score to carry it', async () => {
+    const base = state()
+    const video: VideoState = { ...base, request: { ...base.request, narration: 'none' } }
+    const tools = { voiceTrack: async () => '', scoredTrack: async () => '' }
+
+    await expect(designSound(video, tools, { videoDir })).rejects.toThrow(/no score/)
+  })
+
   it('composes again when the art direction changes the prompt', async () => {
     const composed: string[] = []
     const base = state()
@@ -158,6 +194,23 @@ describe('render', () => {
     expect(delivery?.comment).toBe(FILM_COMMENT)
     expect(delivery?.cues).toHaveLength(sampleScript.beats.length)
     expect(expected).toMatchObject({ width: 1920, height: 1080, fps: 30 })
+  })
+
+  it('says no voice was synthesized in a film told in words on screen', async () => {
+    const delivered: Parameters<FilmTools['assembleFilm']>[] = []
+    const base = state({ sound: sampleSound })
+    const video: VideoState = { ...base, request: { ...base.request, narration: 'none' } }
+
+    await render(
+      video,
+      {
+        renderFilm: async (_dir, output) => output,
+        assembleFilm: async (...args) => (delivered.push(args), args[1]),
+      },
+      videoDir,
+    )
+
+    expect(delivered[0]?.[0].comment).toBe(UNVOICED_FILM_COMMENT)
   })
 
   it('refuses to render without the sound', async () => {

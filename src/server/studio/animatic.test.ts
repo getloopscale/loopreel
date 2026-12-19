@@ -13,7 +13,14 @@ import {
   sampleNarration,
   sampleScript,
 } from '../pipeline/sample-stages'
-import { buildAnimatic, motionSchema, translationSchema, withTexts, type SheetOf } from './animatic'
+import {
+  buildAnimatic,
+  motionSchema,
+  translationSchema,
+  UNVOICED_MOTION,
+  withTexts,
+  type SheetOf,
+} from './animatic'
 import type { RunBot } from './stages'
 
 const ctx = { signal: new AbortController().signal }
@@ -279,6 +286,31 @@ describe('buildAnimatic', () => {
       'utf8',
     )
     expect(page).toContain('pt hook')
+  })
+
+  it('has the motion designer set each line as words on screen when the film has no narrator', async () => {
+    const tasks: { task: string; message: string }[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith !== 'submit_scenes')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      tasks.push({ task: input.task, message: input.message })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const base = state()
+
+    await buildAnimatic(
+      { run, videoDir, sheetOf },
+      { ...base, request: { ...base.request, narration: 'none' } },
+      ctx,
+    )
+
+    expect(tasks[0]?.task).toContain(UNVOICED_MOTION)
+    expect(tasks[0]?.message).toContain(`"words": "${sampleScript.beats[0]?.voiceover['en-US']}"`)
+    expect(tasks[0]?.message).not.toContain('"voiceover"')
   })
 
   it('holds the marked shots until each film is as long as the brief asks', async () => {
