@@ -40,6 +40,56 @@ describe('composeFilm', () => {
     expect(html).not.toContain('gradient')
   })
 
+  it('frames a screen as a browser window, its bar above the box so the elements stay put', () => {
+    const shot = scene([
+      {
+        kind: 'image',
+        asset: 'screen-queue.png',
+        x: 200,
+        y: 200,
+        width: 1520,
+        height: 760,
+        chrome: 'browser',
+        title: 'app.acme.io/queue',
+        at: 0,
+      },
+    ])
+    const { html } = composeFilm(timeline, [shot, scene([])], '16:9')
+    expect(html).toContain(
+      'class="prim image window browser" id="c0p0" style="left:200px;top:160px;width:1520px;height:800px',
+    )
+    expect(html).toContain('>app.acme.io/queue<')
+    expect(html).toContain('class="screen" style="height:760px')
+  })
+
+  it('escapes the title a bot wrote on a window', () => {
+    const shot = scene([
+      {
+        kind: 'image',
+        asset: 'screen-queue.png',
+        x: 200,
+        y: 200,
+        width: 800,
+        height: 400,
+        chrome: 'app',
+        title: '<b>x</b>',
+        at: 0,
+      },
+    ])
+    const { html } = composeFilm(timeline, [shot, scene([])], '16:9')
+    expect(html).not.toContain('<b>x</b>')
+  })
+
+  it('leaves a screen with no chrome as a plain image', () => {
+    const shot = scene([
+      { kind: 'image', asset: 'screen-queue.png', x: 200, y: 200, width: 800, height: 400, at: 0 },
+    ])
+    const { html } = composeFilm(timeline, [shot, scene([])], '16:9')
+    expect(html).toContain(
+      'class="prim image" id="c0p0" style="left:200px;top:200px;width:800px;height:400px',
+    )
+  })
+
   it('keeps the outgoing chapter on screen until the incoming transition ends', () => {
     const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9')
     expect(html).toContain('id="c0" data-start="0" data-duration="3.24"')

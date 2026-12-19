@@ -116,6 +116,18 @@ const imageSchema = z.object({
   width: size,
   height: size,
   radius: z.number().min(0).max(120).default(24),
+  /**
+   * The window a screen sits in: a browser, a desktop app or a terminal, its bar drawn above the
+   * box so the screen and its named elements stay where they are. "none" shows the still alone.
+   */
+  chrome: z.enum(['none', 'browser', 'app', 'terminal']).default('none'),
+  /** What the window's bar shows: the address in a browser, the name of the app or the shell. */
+  title: z
+    .string()
+    .trim()
+    .max(80)
+    .regex(/^[^\r\n]*$/)
+    .optional(),
   from: framing.default({ zoom: 1, focusX: 0.5, focusY: 0.5 }),
   to: framing.optional(),
   ...timing,

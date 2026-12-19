@@ -20,6 +20,7 @@ const image = (over: Partial<Extract<Primitive, { kind: 'image' }>> = {}): Primi
   width: 1680,
   height: 840,
   radius: 24,
+  chrome: 'none',
   from: { zoom: 1, focusX: 0.5, focusY: 0.5 },
   at: 0,
   ...over,

@@ -57,7 +57,7 @@ describe('buildScreens', () => {
         name: 'queue-before',
         shows: 'the queue with one draft waiting',
         file: 'screen-queue-before.png',
-        box: { x: 120, y: 120, width: 1680, height: 840 },
+        box: { x: 220, y: 189, width: 1480, height: 740 },
         elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
         texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Drafts to review (pt)' } },
       },

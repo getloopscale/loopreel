@@ -35,8 +35,8 @@ export const SCREEN_FIXES = 1
 export const SCREEN_TASK = (ratio: Ratio) => {
   const { width, height } = screenLayoutOf(ratio)
   return [
-    "Rebuild the product's screens that the locked script and the shots show, as HTML and CSS. They are drawn to stills that fill the film's safe area, and the motion designer types, points and underlines on top of them, with a camera that moves in on the detail a shot is about.",
-    `- Each screen is laid out in a box of ${width} x ${height} css px exactly, the size of the app on a laptop. Nothing may spill out of it; there is no scrolling.`,
+    "Rebuild the product's screens that the locked script and the shots show, as HTML and CSS. They are drawn to stills that the film shows in a window on its stage, and the motion designer types, points and underlines on top of them, with a camera that moves in on the detail a shot is about.",
+    `- Each screen is laid out in a box of ${width} x ${height} css px exactly, the size of the app on ${ratio === '9:16' ? 'a phone, so build the phone version of the app' : 'a laptop'}. Nothing may spill out of it; there is no scrolling.`,
     '- One screen per state the film shows. A place seen before and after the change is two screens ("queue-before", "queue-after") with the same layout to the pixel, so the only thing that differs is the change. Reuse a screen when the film returns to the same state.',
     "- Faithful: only what the product does in the request. Never invent a feature, a menu or a setting it does not mention; when the real interface is unknown, build a plain, credible one in the product's own words.",
     '- Made-up data, the same throughout the film: the item, names and numbers the script uses, spelled the same on every screen.',

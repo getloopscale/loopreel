@@ -23,15 +23,15 @@ h1 { font-size: 24px; margin: 0 0 24px; }
 </main></div>`
 
 describe('drawScreen', { timeout: 120_000 }, () => {
-  it('lays the screen out at the size of a desktop app, draws it at twice the safe area and places its named elements in the film', async () => {
+  it('lays the screen out at the size of a desktop app, draws it at twice its box in the film and places its named elements there', async () => {
     const output = join(await mkdtemp(join(tmpdir(), 'loopreel-screen-')), 'screen-queue.png')
 
     const drawn = await drawScreen({ name: 'queue', html: queue }, '16:9', 'dark', output)
 
-    expect(pngSize(await readFile(output))).toEqual({ width: 3360, height: 1680 })
-    // 1440 css px across the 1680 px safe area: each css px is 7/6 of a film px.
-    expect(drawn.elements.title?.x).toBe(Math.round(120 + ((320 + 56) * 7) / 6))
-    expect(drawn.elements.title?.y).toBeGreaterThanOrEqual(Math.round(120 + (56 * 7) / 6))
+    expect(pngSize(await readFile(output))).toEqual({ width: 2960, height: 1480 })
+    // 1280 css px across a 1480 px box at x 220, y 189.
+    expect(drawn.elements.title?.x).toBe(Math.round(220 + ((320 + 56) * 1480) / 1280))
+    expect(drawn.elements.title?.y).toBeGreaterThanOrEqual(Math.round(189 + (56 * 1480) / 1280))
     expect(Object.keys(drawn.elements)).toEqual(['title', 'first-draft', 'approve'])
     expect(drawn.problems).toEqual([
       '"Updated just now" is set at 10 px; text on a screen is at least 12 px',
@@ -44,7 +44,7 @@ describe('drawScreen', { timeout: 120_000 }, () => {
 
     const drawn = await drawScreen({ name: 'tall', html }, '16:9', 'dark', output)
 
-    expect(drawn.problems[0]).toMatch(/^the content spills out of its 1440 x 720 box/)
+    expect(drawn.problems[0]).toMatch(/^the content spills out of its 1280 x 640 box/)
   })
 
   it('reaches no network, whatever the markup asks for', async () => {

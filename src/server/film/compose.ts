@@ -282,7 +282,7 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
       const to = p.to ?? p.from
       const reframe = Math.max(0.5, chapterEnd - start)
       return {
-        html: `<div class="prim image" id="${id}" style="left:${p.x}px;top:${p.y}px;width:${p.width}px;height:${p.height}px;border-radius:${p.radius}px"><img id="${id}i" src="assets/${p.asset}" alt="" /></div>`,
+        html: imageHtml(p, id),
         tracks: [
           riseTrack(id, start, 65, 0.05),
           {
@@ -303,6 +303,29 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
       }
     }
   }
+}
+
+/** The height of a window's bar for a window `width` px wide, in design px. */
+export const chromeBarOf = (width: number) => Math.round(Math.min(48, Math.max(24, width * 0.026)))
+
+const DOTS = '<span class="dots"><i></i><i></i><i></i></span>'
+
+/**
+ * An image in its box. A screen in a window gets its bar above the box, so the still and its named
+ * elements stay at the coordinates the screen builder measured.
+ */
+function imageHtml(p: Extract<Primitive, { kind: 'image' }>, id: string): string {
+  const img = `<img id="${id}i" src="assets/${p.asset}" alt="" />`
+  if (p.chrome === 'none')
+    return `<div class="prim image" id="${id}" style="left:${p.x}px;top:${p.y}px;width:${p.width}px;height:${p.height}px;border-radius:${p.radius}px">${img}</div>`
+  const bar = chromeBarOf(p.width)
+  const title = p.title ? escapeHtml(p.title) : ''
+  const label =
+    p.chrome === 'browser'
+      ? `<span class="address">${title}</span>`
+      : `<span class="name">${title}</span>`
+  const radius = Math.min(p.radius, 18)
+  return `<div class="prim image window ${p.chrome}" id="${id}" style="left:${p.x}px;top:${p.y - bar}px;width:${p.width}px;height:${p.height + bar}px;border-radius:${radius}px"><div class="bar" style="height:${bar}px;font-size:${Math.round(bar * 0.42)}px">${DOTS}${label}</div><div class="screen" style="height:${p.height}px">${img}</div></div>`
 }
 
 /** Where the camera is: its zoom and the offset that puts the scene's point in view. */
@@ -474,6 +497,13 @@ ${(['dark', 'light'] as const)
 .check svg { display: block; }
 .image { overflow: hidden; background: var(--raised); }
 .image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.window { box-shadow: 0 42px 90px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.14); border: 1px solid var(--outline); }
+.window .bar { position: relative; display: flex; align-items: center; justify-content: center; background: var(--raised); border-bottom: 1px solid var(--outline); color: var(--muted); font-family: 'Hanken Grotesk', sans-serif; }
+.window .dots { position: absolute; left: 0.9em; top: 50%; transform: translateY(-50%); display: flex; gap: 0.5em; }
+.window .dots i { display: block; width: 0.75em; height: 0.75em; border-radius: 50%; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.window .address { padding: 0.15em 2.4em; border-radius: 0.6em; background: var(--surface); }
+.window.terminal .bar { background: #1B1D1E; color: #9BA29F; border-bottom-color: #2A3032; font-family: 'JetBrains Mono', monospace; }
+.window .screen { overflow: hidden; }
 `
 }
 

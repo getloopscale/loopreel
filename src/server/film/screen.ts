@@ -11,32 +11,37 @@ import { z } from 'zod'
 import { DESIGN_FRAME, type Ratio } from '../../shared/scene'
 import { boxSchema, type Box } from '../../shared/screen'
 import { DEFAULT_BRAND, paletteOf, type Brand } from '../../shared/brand'
-import { safeMarginOf } from './layout'
+import { chromeBarOf } from './compose'
 import { CHROME, FONT_FILES, FONTS_DIR, RenderError } from './render'
 
-/**
- * How many film px one css px of a screen takes. A screen is laid out like a desktop app, 1440 css
- * px across the 16:9 safe area, so it can be as dense as the real product; the camera moves in
- * when the film needs a detail read.
- */
-export const SCREEN_SCALE = 7 / 6
 /** Text on a screen smaller than this, in css px, reads as noise even with the camera in close. */
 export const SCREEN_MIN_TEXT_PX = 12
 
-/** The box a screen is laid out in, in css px: the safe area at {@link SCREEN_SCALE}. */
-export function screenLayoutOf(ratio: Ratio): { width: number; height: number } {
-  const box = screenBoxOf(ratio)
-  return {
-    width: Math.round(box.width / SCREEN_SCALE),
-    height: Math.round(box.height / SCREEN_SCALE),
-  }
+/**
+ * How a screen is laid out, in css px, and how wide its window is in the film. A wide film shows a
+ * desktop app and a vertical one a phone app, each as dense as the real product; the camera moves in
+ * when the film needs a detail read.
+ */
+const SCREEN_FRAMES: Record<Ratio, { layout: { width: number; height: number }; width: number }> = {
+  '16:9': { layout: { width: 1280, height: 640 }, width: 1480 },
+  '9:16': { layout: { width: 390, height: 650 }, width: 900 },
+  '1:1': { layout: { width: 800, height: 600 }, width: 840 },
 }
 
-/** The box a screen fills: the safe area of the film. */
+/** The box a screen is laid out in, in css px. */
+export const screenLayoutOf = (ratio: Ratio) => SCREEN_FRAMES[ratio].layout
+
+/**
+ * The box a screen fills in the film: its window, with the bar above the box, centred in the frame,
+ * so the stage shows around it and the screen keeps the shape it was laid out in.
+ */
 export function screenBoxOf(ratio: Ratio): Box {
-  const { width, height } = DESIGN_FRAME[ratio]
-  const margin = safeMarginOf(ratio)
-  return { x: margin, y: margin, width: width - 2 * margin, height: height - 2 * margin }
+  const frame = DESIGN_FRAME[ratio]
+  const { layout, width } = SCREEN_FRAMES[ratio]
+  const height = Math.round((width * layout.height) / layout.width)
+  const bar = chromeBarOf(width)
+  const top = Math.round((frame.height - height - bar) / 2)
+  return { x: Math.round((frame.width - width) / 2), y: top + bar, width, height }
 }
 
 const FAMILIES = ['Hanken Grotesk', 'JetBrains Mono', 'Source Serif 4']
