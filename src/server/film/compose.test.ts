@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { brandSchema } from '../../shared/brand'
 import { sceneSchema, type Scene } from '../../shared/scene'
 import { timelineSchema } from '../../shared/timeline'
 import { cameraAt, composeFilm, escapeHtml, SceneCountError } from './compose'
@@ -19,6 +20,24 @@ const scene = (primitives: unknown[]): Scene => sceneSchema.parse({ primitives }
 describe('composeFilm', () => {
   it('refuses a scene count that differs from the chapters', () => {
     expect(() => composeFilm(timeline, [scene([])], '16:9')).toThrow(SceneCountError)
+  })
+
+  it("colours the film with the product's accent", () => {
+    const brand = brandSchema.parse({ accent: '#F59E0B' })
+    const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9', brand)
+    expect(html).toContain('--accent: #F59E0B;')
+    expect(html).not.toContain('#C4E34F')
+  })
+
+  it('draws the stage texture the brand asks for behind every shot', () => {
+    const brand = brandSchema.parse({ accent: '#F59E0B', texture: 'waves' })
+    const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9', brand)
+    expect(html).toMatch(/\.chapter \{[^}]*repeating-radial-gradient/)
+  })
+
+  it('keeps a plain stage plain', () => {
+    const { html } = composeFilm(timeline, [scene([]), scene([])], '16:9')
+    expect(html).not.toContain('gradient')
   })
 
   it('keeps the outgoing chapter on screen until the incoming transition ends', () => {

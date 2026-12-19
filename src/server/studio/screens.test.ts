@@ -64,6 +64,20 @@ describe('buildScreens', () => {
     ])
   })
 
+  it("draws the screens in the product's colours", async () => {
+    const brands: unknown[] = []
+    const run: RunBot = async (input) =>
+      input.schema.parse({ screens: [queue('Drafts to review')] })
+    const draw: DrawScreen = async (_screen, _ratio, _background, _output, brand) => {
+      brands.push(brand)
+      return { elements: { title: { x: 200, y: 180, width: 600, height: 60 } }, problems: [] }
+    }
+
+    await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
+
+    expect(brands).toEqual([sampleArtDirection.brand, sampleArtDirection.brand])
+  })
+
   it('gives the builder its screens back with what the drawing measured, once', async () => {
     const messages: string[] = []
     const run: RunBot = async (input) => {

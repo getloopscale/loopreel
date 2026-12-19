@@ -66,6 +66,7 @@ export const sampleScript: Script = {
 /** What the art director submits for the sample script. */
 export const sampleArtPlan: ArtDirection = {
   background: 'dark',
+  brand: { accent: '#3B82F6', texture: 'plain' },
   objects: [],
   music:
     'Instrumental minimal electronic at 96 BPM: soft felt piano, warm analog pad, light brushed percussion; sparse open, a lift at the shared queue, resolved end.',

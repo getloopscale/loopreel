@@ -1,4 +1,5 @@
 import { rm } from 'node:fs/promises'
+import { DEFAULT_BRAND } from '../../shared/brand'
 import { join, relative } from 'node:path'
 
 import type { StepContext } from 'loopzero-sdk/workflow'
@@ -290,6 +291,7 @@ export async function buildAnimatic(
     ...screens.map((screen) => screen.file),
   ]
   const background = artDirection?.background ?? 'dark'
+  const brand = artDirection?.brand ?? DEFAULT_BRAND
   const notes = revisionNotes(state, 'approve-storyboard') ?? revisionNotes(state, 'approve-film')
 
   const shots = asData(
@@ -370,7 +372,7 @@ export async function buildAnimatic(
     const dir = join(root, 'film-en-US')
     await rm(dir, { recursive: true, force: true })
     const timeline = timelineOf(planned['en-US'], english, FILM_FPS)
-    await writeComposition(dir, composeFilm(timeline, english, ratio), root)
+    await writeComposition(dir, composeFilm(timeline, english, ratio, brand), root)
     const { problems } = await sheetOf(dir, timeline, ratio)
     if (problems.length === 0) break
     english = (await compose({ scenes: english, problems })).scenes.map((scene) => ({
@@ -418,7 +420,7 @@ export async function buildAnimatic(
     const dir = join(root, `film-${language}`)
     // A revision may have fewer chapters: no still of the last round may be judged again.
     await rm(dir, { recursive: true, force: true })
-    await writeComposition(dir, composeFilm(timeline, scenes[language], ratio), root)
+    await writeComposition(dir, composeFilm(timeline, scenes[language], ratio, brand), root)
     const sheet = await sheetOf(dir, timeline, ratio)
     films.push({
       language,

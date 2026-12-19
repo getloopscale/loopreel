@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { brandSchema } from './brand'
 import { assetNameSchema } from './scene'
 import { TRANSITIONS } from './timeline'
 
@@ -129,6 +130,7 @@ export const scorePromptSchema = z.string().trim().min(40).max(600)
 export const artDirectionSchema = z
   .object({
     background: z.enum(['dark', 'light']),
+    brand: brandSchema,
     objects: z.array(directedObjectSchema).max(MAX_OBJECTS).default([]),
     shots: z.array(shotSchema).min(4).max(12),
     music: scorePromptSchema,
@@ -164,6 +166,8 @@ export type ArtDirection = z.infer<typeof artDirectionSchema>
 /** The art direction with the still of each of its objects. */
 export const directedArtSchema = z.object({
   background: z.enum(['dark', 'light']),
+  /** Absent in a storyboard directed before each product had its own look. */
+  brand: brandSchema.optional(),
   objects: z.array(directedObjectSchema.extend({ file: assetNameSchema })),
   shots: z.array(shotSchema),
   /** Absent in a storyboard directed before the film had a score. */

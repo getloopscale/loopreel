@@ -8,7 +8,6 @@
 import {
   DESIGN_FRAME,
   type CameraMove,
-  type ColorRole,
   type Primitive,
   type Ratio,
   type Scene,
@@ -16,6 +15,7 @@ import {
 import { TRANSITION_HALF_SECONDS, type Timeline, type Transition } from '../../shared/timeline'
 import { curve, progress, pulse, ramp, sampled, smooth } from './easing'
 import { driftOf } from './plan'
+import { DEFAULT_BRAND, paletteOf, type Brand, type StageTexture } from '../../shared/brand'
 
 type Keyframe = Record<string, string | number> & { offset: number }
 
@@ -29,25 +29,6 @@ export class SceneCountError extends Error {
     super(`the timeline has ${chapters} chapters but ${scenes} scenes were given`)
     this.name = 'SceneCountError'
   }
-}
-
-export const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
-  dark: {
-    ink: '#E7E6E0',
-    muted: '#9BA29F',
-    accent: '#C4E34F',
-    surface: '#111415',
-    raised: '#181C1D',
-    outline: '#2A3032',
-  },
-  light: {
-    ink: '#16191A',
-    muted: '#5A615F',
-    accent: '#688508',
-    surface: '#F4F3EF',
-    raised: '#FBFAF7',
-    outline: '#DCDAD3',
-  },
 }
 
 /** How long a word takes to rise, and the gap between words, from the LoopScale film. */
@@ -450,18 +431,32 @@ export const RUNTIME = `(() => {
   renderAt(0);
 })();`
 
-const STYLE = `
+/** The stage behind every shot, drawn in CSS so the camera moves over it, never with it. */
+const TEXTURE: Record<StageTexture, string> = {
+  plain: '',
+  grain:
+    'background-image: radial-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 0.6px, transparent 0.9px); background-size: 3px 3px;',
+  paper:
+    'background-image: radial-gradient(ellipse at 30% 20%, color-mix(in srgb, var(--raised) 70%, transparent), transparent 60%), radial-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 0.6px, transparent 0.9px); background-size: 100% 100%, 4px 4px;',
+  waves:
+    'background-image: repeating-radial-gradient(circle at 18% 130%, transparent 0 46px, color-mix(in srgb, var(--ink) 6%, transparent) 46px 48px);',
+  grid: 'background-image: linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px); background-size: 64px 64px;',
+}
+
+const styleOf = (brand: Brand) => {
+  const palette = paletteOf(brand)
+  return `
 @font-face { font-family: 'Hanken Grotesk'; src: url('fonts/HankenGrotesk-Variable.woff2') format('woff2'); font-weight: 100 900; }
 @font-face { font-family: 'JetBrains Mono'; src: url('fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-weight: 100 800; }
 @font-face { font-family: 'Source Serif 4'; src: url('fonts/SourceSerif4-Variable.woff2') format('woff2'); font-weight: 200 900; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { overflow: hidden; background: #111415; }
 #root { position: relative; overflow: hidden; }
-.chapter { position: absolute; inset: 0; background: var(--surface); }
+.chapter { position: absolute; inset: 0; background-color: var(--surface); ${TEXTURE[brand.texture]} }
 ${(['dark', 'light'] as const)
   .map(
     (mode) =>
-      `.${mode} { ${Object.entries(PALETTE[mode])
+      `.${mode} { ${Object.entries(palette[mode])
         .map(([role, hex]) => `--${role}: ${hex};`)
         .join(' ')} }`,
   )
@@ -480,6 +475,7 @@ ${(['dark', 'light'] as const)
 .image { overflow: hidden; background: var(--raised); }
 .image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 `
+}
 
 export type Composition = { html: string; tracks: Track[]; texts: TextTrack[] }
 
@@ -488,6 +484,7 @@ export function composeFilm(
   timeline: Timeline,
   scenes: readonly Scene[],
   ratio: Ratio,
+  brand: Brand = DEFAULT_BRAND,
 ): Composition {
   if (scenes.length !== timeline.chapters.length)
     throw new SceneCountError(timeline.chapters.length, scenes.length)
@@ -524,7 +521,7 @@ export function composeFilm(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=${frame.width}, height=${frame.height}" />
-<style>${STYLE}
+<style>${styleOf(brand)}
 html, body, #root { width: ${frame.width}px; height: ${frame.height}px; }</style>
 </head>
 <body>

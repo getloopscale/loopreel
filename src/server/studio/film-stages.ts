@@ -1,5 +1,6 @@
 import { join, relative } from 'node:path'
 
+import { DEFAULT_BRAND } from '../../shared/brand'
 import { DESIGN_FRAME } from '../../shared/scene'
 import { subtitleCues } from '../../shared/timeline'
 import type { VideoLanguage } from '../../shared/video'
@@ -69,7 +70,11 @@ export async function compose(state: VideoState, videoDir?: string): Promise<Com
   const films = []
   for (const film of filmsOf(state)) {
     const dir = filmDir(root, film.language)
-    await writeComposition(dir, composeFilm(film.timeline, film.scenes, ratio), root)
+    await writeComposition(
+      dir,
+      composeFilm(film.timeline, film.scenes, ratio, state.artDirection?.brand ?? DEFAULT_BRAND),
+      root,
+    )
     films.push({ language: film.language, dir: relative(root, dir) })
   }
   return { films }

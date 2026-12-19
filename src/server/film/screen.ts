@@ -10,7 +10,7 @@ import { z } from 'zod'
 
 import { DESIGN_FRAME, type Ratio } from '../../shared/scene'
 import { boxSchema, type Box } from '../../shared/screen'
-import { PALETTE } from './compose'
+import { DEFAULT_BRAND, paletteOf, type Brand } from '../../shared/brand'
 import { safeMarginOf } from './layout'
 import { CHROME, FONT_FILES, FONTS_DIR, RenderError } from './render'
 
@@ -46,12 +46,13 @@ export function screenPage(
   html: string,
   box: { width: number; height: number },
   background: 'dark' | 'light',
+  brand: Brand = DEFAULT_BRAND,
 ): string {
   const fonts = FONT_FILES.map(
     (file, i) =>
       `@font-face { font-family: '${FAMILIES[i]}'; src: url('${pathToFileURL(join(FONTS_DIR, file)).href}') format('woff2'); font-weight: 100 900; }`,
   ).join('\n')
-  const colors = Object.entries(PALETTE[background])
+  const colors = Object.entries(paletteOf(brand)[background])
     .map(([role, hex]) => `--${role}: ${hex};`)
     .join(' ')
   return `<!DOCTYPE html>
@@ -86,6 +87,7 @@ export async function drawScreen(
   ratio: Ratio,
   background: 'dark' | 'light',
   output: string,
+  brand: Brand = DEFAULT_BRAND,
 ): Promise<DrawnScreen> {
   const box = screenBoxOf(ratio)
   const layout = screenLayoutOf(ratio)
@@ -109,7 +111,7 @@ export async function drawScreen(
       height: layout.height,
       deviceScaleFactor: (2 * box.width) / layout.width,
     })
-    await page.setContent(screenPage(screen.html, layout, background), {
+    await page.setContent(screenPage(screen.html, layout, background, brand), {
       waitUntil: 'load',
       timeout: 30_000,
     })

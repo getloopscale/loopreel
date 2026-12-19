@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -122,6 +122,19 @@ const briefAttempts = (productName: string) =>
     (call) => call.tools.includes('submit_brief') && call.lastMessage.includes(productName),
   ).length
 
+/** The errors the workflow recorded on its failed runs, which the server log does not carry. */
+async function runErrors(): Promise<string> {
+  const files = await readdir(workflowDir, { recursive: true })
+  const found: string[] = []
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue
+    const text = await readFile(join(workflowDir, file), 'utf8')
+    for (const match of text.matchAll(/"error":\{"name":"[^"]*","message":"[^"]*"/g))
+      found.push(`${file}: ${match[0]}`)
+  }
+  return found.slice(-5).join('\n')
+}
+
 /** Polls until the video reaches `expected`; the worker runs the stages in the background. */
 async function until(videoId: string, expected: Partial<VideoStatus>, waitMs = 40_000) {
   const deadline = Date.now() + waitMs
@@ -141,7 +154,7 @@ async function until(videoId: string, expected: Partial<VideoStatus>, waitMs = 4
     .slice(-5)
     .join('\n')
   throw new Error(
-    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}\n${failures}`,
+    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}\n${failures}\n${await runErrors()}`,
   )
 }
 

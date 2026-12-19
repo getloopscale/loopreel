@@ -12,6 +12,7 @@ import {
   type BuiltScreens,
   type ScreenSpec,
 } from '../../shared/screen'
+import { DEFAULT_BRAND, type Brand } from '../../shared/brand'
 import type { VideoLanguage } from '../../shared/video'
 import {
   drawScreen,
@@ -108,6 +109,7 @@ async function drawAll(
   background: 'dark' | 'light',
   root: string,
   draw: DrawScreen,
+  brand: Brand,
 ): Promise<Drawn[]> {
   const drawn: Drawn[] = []
   for (const spec of specs) {
@@ -117,6 +119,7 @@ async function drawAll(
         ratio,
         background,
         join(root, screenFileOf(spec.name, language)),
+        brand,
       )
     const [english, portuguese] = await Promise.all([drawIn('en-US'), drawIn('pt-BR')])
     const problems = [
@@ -143,6 +146,7 @@ export async function buildScreens(
   if (!script) throw new MissingScriptError(request.videoId, 'screen builder')
   const ratio = ratioOf(request.kind)
   const background = artDirection?.background ?? 'dark'
+  const brand = artDirection?.brand ?? DEFAULT_BRAND
   const draw = deps.drawScreen ?? drawScreen
   const root = videoDirOf(request.videoId, deps.videoDir)
   const notes = revisionNotes(state, 'approve-storyboard')
@@ -201,9 +205,9 @@ export async function buildScreens(
       signal: ctx.signal,
     })
 
-  let drawn = await drawAll((await ask()).screens, ratio, background, root, draw)
+  let drawn = await drawAll((await ask()).screens, ratio, background, root, draw, brand)
   for (let fix = 1; fix <= SCREEN_FIXES && drawn.some((d) => d.problems.length > 0); fix++)
-    drawn = await drawAll((await ask(drawn)).screens, ratio, background, root, draw)
+    drawn = await drawAll((await ask(drawn)).screens, ratio, background, root, draw, brand)
 
   const screens: BuiltScreen[] = drawn.map(({ spec, english }) => ({
     name: spec.name,
