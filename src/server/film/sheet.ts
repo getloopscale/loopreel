@@ -6,6 +6,7 @@
  */
 import type { Ratio } from '../../shared/scene'
 import { contactSheet, type Timeline } from '../../shared/timeline'
+import { productShareProblem } from './floor'
 import { layoutProblems, showsProduct } from './layout'
 import { stillsAt } from './render'
 
@@ -45,12 +46,14 @@ export async function contactSheetOf(
   const laidOut = marks.flatMap((mark, i) =>
     layoutProblems(stills[i].placed, ratio).map((problem) => ({ chapter: mark.chapter, problem })),
   )
-  return {
-    stills: marks.map((mark, i) => ({
-      ...mark,
-      file: stills[i].file,
-      product: showsProduct(stills[i].placed, ratio),
-    })),
-    problems: [...squeezed, ...laidOut],
-  }
+  const sheetStills = marks.map((mark, i) => ({
+    ...mark,
+    file: stills[i].file,
+    product: showsProduct(stills[i].placed, ratio),
+  }))
+  const share = productShareProblem(
+    timeline,
+    (chapter) => sheetStills.find((still) => still.chapter === chapter)?.product ?? false,
+  )
+  return { stills: sheetStills, problems: [...squeezed, ...laidOut, ...(share ? [share] : [])] }
 }

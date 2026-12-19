@@ -39,6 +39,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A film sent back at the film gate came back unchanged, because only the render ran again; the motion designer now gets the film notes and rebuilds the scenes before the film is made again (#10)
+- The motion designer revised its English scenes looking at the Portuguese ones as its last version (#10)
+- In the Portuguese film the cursor could click the wrong button, because elements were placed at their English position; a named element that moves or resizes between the two languages now goes back to the screen builder (#10)
+- The product's share of the film is measured on the storyboard, before the render: below 70%, the longest scene of words alone goes back to the motion designer (#10)
 - The Portuguese film showed one sentence two ways, typed in one shot and quoted on a screen in another, because the motion designer and the screen builder translated it apart; a text on screen that repeats a screen's words must now use that screen's Portuguese, and a translation that does not is sent back (#10)
 - A video waiting at a gate for the creative director stayed waiting forever after a restart, because the decision job lived in an in-memory queue; with `DATABASE_URL` the job queue now lives in Postgres (table `loopreel_jobs`), and every five minutes the `resume-waiting-videos` cron queues again the decision of any video stopped at a gate (#10)
 - The still a gate judges was taken while a line was still being typed, because a chapter's mark ignored how long typing and a cursor take; the creative director sent the same storyboard back three times for it (#10)

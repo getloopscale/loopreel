@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { floorProblems, parseMeasure, productShare, type FilmMeasure } from './floor'
+import {
+  floorProblems,
+  parseMeasure,
+  productShare,
+  productShareProblem,
+  type FilmMeasure,
+} from './floor'
 
 const clean: FilmMeasure = {
   black: [],
@@ -72,5 +78,31 @@ describe('floorProblems', () => {
     expect(floorProblems(clean, 0.55)).toEqual([
       'the product is on screen 55% of the film, below 70%; show the screen where the words stand alone',
     ])
+  })
+})
+
+describe('productShareProblem', () => {
+  // Four chapters: 10 s of screen, 6 s of words, 4 s of screen, 8 s of words. 14 s of 28 s is 50%.
+  const timeline = {
+    duration: 28,
+    chapters: [
+      { start: 0, end: 10 },
+      { start: 10, end: 16 },
+      { start: 16, end: 20 },
+      { start: 20, end: 28 },
+    ],
+  }
+  const shows = (chapter: number) => chapter === 0 || chapter === 2
+
+  it('names the longest chapter without the product when the film shows it too little', () => {
+    expect(productShareProblem(timeline, shows)).toEqual({
+      chapter: 3,
+      problem:
+        'the product is on screen 50% of the film, below 70%; this scene holds words alone for 8.0 s, the longest such stretch: show a screen of the product in it and set the line on or beside it',
+    })
+  })
+
+  it('has nothing to say when the product holds the screen long enough', () => {
+    expect(productShareProblem(timeline, (chapter) => chapter !== 1)).toBeUndefined()
   })
 })

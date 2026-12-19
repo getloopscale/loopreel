@@ -223,8 +223,10 @@ describe('contactSheetOf', { timeout: 120_000 }, () => {
       [1, 3.6],
     ])
     expect(stills.map((still) => still.product)).toEqual([true, false])
-    expect(problems).toHaveLength(1)
+    expect(problems).toHaveLength(2)
     expect(problems[0].chapter).toBe(0)
     expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)
+    // Half the film is words alone, under the share the floor asks for.
+    expect(problems[1].problem).toMatch(/^the product is on screen 50% of the film, below 70%/)
   })
 })

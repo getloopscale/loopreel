@@ -86,10 +86,7 @@ export async function measureFilm(
  * The share of the film's time that shows the product: each chapter counts whole when its still
  * shows a screen of the product.
  */
-export function productShare(
-  timeline: Pick<Timeline, 'chapters' | 'duration'>,
-  shows: (chapter: number) => boolean,
-): number {
+export function productShare(timeline: ChapterSpans, shows: (chapter: number) => boolean): number {
   const shown = timeline.chapters.reduce(
     (sum, chapter, i) => (shows(i) ? sum + (chapter.end - chapter.start) : sum),
     0,
@@ -97,7 +94,34 @@ export function productShare(
   return timeline.duration > 0 ? shown / timeline.duration : 0
 }
 
+/** The chapters of a film as spans of time; all the share checks read. */
+type ChapterSpans = Pick<Timeline, 'duration'> & {
+  chapters: readonly { start: number; end: number }[]
+}
+
 const seconds = (s: number) => `${s.toFixed(1)} s`
+
+/**
+ * The share check made before the render, on the storyboard: when the product holds the screen
+ * less than {@link PRODUCT_SHARE_MIN} of the film, the problem lands on the longest chapter that
+ * shows words alone, the one whose change moves the share most.
+ */
+export function productShareProblem(
+  timeline: ChapterSpans,
+  shows: (chapter: number) => boolean,
+): { chapter: number; problem: string } | undefined {
+  const share = productShare(timeline, shows)
+  if (share >= PRODUCT_SHARE_MIN) return undefined
+  const longest = timeline.chapters
+    .map((chapter, i) => ({ i, length: chapter.end - chapter.start }))
+    .filter(({ i }) => !shows(i))
+    .sort((a, b) => b.length - a.length)[0]
+  if (!longest) return undefined
+  return {
+    chapter: longest.i,
+    problem: `the product is on screen ${Math.round(share * 100)}% of the film, below ${Math.round(PRODUCT_SHARE_MIN * 100)}%; this scene holds words alone for ${seconds(longest.length)}, the longest such stretch: show a screen of the product in it and set the line on or beside it`,
+  }
+}
 
 /** Every way a measured film is below the floor, each said so the stage that owns it can fix it. */
 export function floorProblems(measure: FilmMeasure, share: number): string[] {
