@@ -18,6 +18,7 @@ import { directArt, type RenderObject } from './art-direction'
 import {
   compose,
   designSound,
+  scoreFor,
   realFilmTools,
   render,
   reviewFilm,
@@ -191,6 +192,16 @@ export function createStudioStages(overrides: Partial<StudioServices> = {}): Vid
     buildScreens: (state, ctx) => buildScreens(services, state, ctx),
     narrate: (state, language, ctx) => narrate(services, state, language, ctx),
     buildAnimatic: (state, ctx) => buildAnimatic(services, state, ctx),
+    composeScore: async (state, ctx) => {
+      await scoreFor(
+        state,
+        {
+          ...(services.compose ? { compose: services.compose } : {}),
+          ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+        },
+        ctx?.signal,
+      )
+    },
     compose: (state) => compose(state, services.videoDir),
     designSound: (state, ctx) =>
       designSound(

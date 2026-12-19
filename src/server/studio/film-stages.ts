@@ -76,6 +76,28 @@ export async function compose(state: VideoState, videoDir?: string): Promise<Com
 }
 
 /**
+ * The score of a video, composed once at the longest film's length, when the art direction has a
+ * prompt for it and a composer is given; `undefined` otherwise.
+ */
+export async function scoreFor(
+  state: VideoState,
+  deps: { compose?: ComposeScore; videoDir?: string },
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const prompt = state.artDirection?.music
+  if (!prompt || !deps.compose) return undefined
+  return scoreOf(
+    { compose: deps.compose, ...(deps.videoDir ? { videoDir: deps.videoDir } : {}) },
+    {
+      videoId: state.request.videoId,
+      prompt,
+      seconds: Math.max(...filmsOf(state).map((film) => film.timeline.duration)),
+    },
+    signal,
+  )
+}
+
+/**
  * Sound: each language's narration placed where its takes start, as one track. Over the score when
  * the art direction has one and a composer is given: one track composed at the longest film's
  * length, under both languages.
@@ -88,19 +110,7 @@ export async function designSound(
 ): Promise<SoundResult> {
   const root = videoDirOf(state.request.videoId, deps.videoDir)
   const films = filmsOf(state)
-  const prompt = state.artDirection?.music
-  const score =
-    prompt && deps.compose
-      ? await scoreOf(
-          { compose: deps.compose, ...(deps.videoDir ? { videoDir: deps.videoDir } : {}) },
-          {
-            videoId: state.request.videoId,
-            prompt,
-            seconds: Math.max(...films.map((film) => film.timeline.duration)),
-          },
-          signal,
-        )
-      : undefined
+  const score = await scoreFor(state, deps, signal)
   const tracks = []
   for (const film of films) {
     const narration = state.narrations?.find((n) => n.language === film.language)

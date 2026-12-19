@@ -163,6 +163,11 @@ export interface VideoStages {
   narrate(state: VideoState, language: VideoLanguage, ctx: StepContext): Promise<NarrationResult>
   /** Still frames timed to the narration, so the film can be judged before it is animated. */
   buildAnimatic(state: VideoState, ctx: StepContext): Promise<Animatic>
+  /**
+   * Composer: the score at the length of the films, made with the storyboard so a failure stops
+   * the video before the storyboard is judged; the film reuses it.
+   */
+  composeScore?(state: VideoState, ctx: StepContext): Promise<void>
   /** Motion designer and editor: the composition. */
   compose(state: VideoState, ctx: StepContext): Promise<CompositionResult>
   /** Sound designer: music and effects under the voice, and the final mix. */
@@ -314,6 +319,7 @@ export function createMakeVideoWorkflow(options: {
           { ...state, artDirection, screens, narrations },
           ctx,
         )
+        await stages.composeScore?.({ ...state, artDirection, screens, narrations, animatic }, ctx)
         return { artDirection, screens, narrations, animatic }
       },
     },

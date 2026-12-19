@@ -50,6 +50,7 @@ function recordingStages() {
       return Promise.resolve(sampleNarration(language))
     },
     buildAnimatic: recorded('animatic', sampleAnimatic()),
+    composeScore: async (state) => void (await done('score')(state)),
     compose: recorded('composition', sampleComposition),
     designSound: recorded('sound', sampleSound),
     render: recorded('render', sampleRender),
@@ -136,6 +137,7 @@ describe('make-video workflow', () => {
       'narration:pt-BR',
       'narration:en-US',
       'animatic',
+      'score',
     ])
   })
 
@@ -180,6 +182,7 @@ describe('make-video workflow', () => {
       'narration:pt-BR',
       'narration:en-US',
       'animatic',
+      'score',
     ])
   })
 
