@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { sceneSchema, type Scene } from '../../shared/scene'
 import { timelineSchema } from '../../shared/timeline'
-import { composeFilm, escapeHtml, SceneCountError } from './compose'
+import { cameraAt, composeFilm, escapeHtml, SceneCountError } from './compose'
 
 const timeline = timelineSchema.parse({
   fps: 30,
@@ -74,6 +74,22 @@ describe('composeFilm', () => {
     expect(html).not.toContain('<img src=x')
   })
 
+  it('sets a title card in the serif the page loads', () => {
+    const { html } = composeFilm(
+      timeline,
+      [
+        scene([
+          { kind: 'words', text: 'You decide.', x: 0, y: 0, size: 120, font: 'serif', at: 0 },
+        ]),
+        scene([]),
+      ],
+      '16:9',
+    )
+
+    expect(html).toContain("font-family:'Source Serif 4', serif")
+    expect(html).toContain("url('fonts/SourceSerif4-Variable.woff2')")
+  })
+
   it('escapes a line a bot wrote before it reaches the page', () => {
     const { html } = composeFilm(
       timeline,
@@ -127,5 +143,32 @@ describe('escapeHtml', () => {
     expect(escapeHtml(`<a href="x" title='y'>&`)).toBe(
       '&#60;a href=&#34;x&#34; title=&#39;y&#39;&#62;&#38;',
     )
+  })
+})
+
+describe('cameraAt', () => {
+  const frame = { width: 1920, height: 1080 }
+  const into = [{ at: 1, duration: 1, zoom: 2, x: 960, y: 540 }]
+
+  it('stays wide until the first move', () => {
+    expect(cameraAt(into, 0.5, frame)).toEqual({ zoom: 1, tx: 0, ty: 0 })
+  })
+
+  it('ends a move centred on its point, at its zoom', () => {
+    expect(cameraAt(into, 3, frame)).toEqual({ zoom: 2, tx: -960, ty: -540 })
+  })
+
+  it('never shows past the edge of the scene', () => {
+    expect(cameraAt([{ at: 0, duration: 1, zoom: 2, x: 0, y: 1080 }], 2, frame)).toEqual({
+      zoom: 2,
+      tx: 0,
+      ty: -1080,
+    })
+  })
+
+  it('goes from one framing to the next, not back through wide', () => {
+    const moves = [...into, { at: 3, duration: 1, zoom: 1.5, x: 1400, y: 540 }]
+
+    expect(cameraAt(moves, 3.001, frame).zoom).toBeCloseTo(2, 3)
   })
 })

@@ -54,6 +54,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-storyboard': [
     '## Criteria of the storyboard',
     'You see one still per shot of each language, taken when the shot has settled. Judge them as frames of a finished film, as a viewer on a laptop would see them.',
+    "The engine sets two things nobody on the team controls: the moment each still is taken (when the shot's last element has settled) and the film's length (the voice plus the holds the art director marks, stretched to the brief's length). Never ask to move a still or to retime the film; say what the frame must show, or which shots should hold longer.",
     'P0. The product is shown doing the work: most stills are a working screen of the product, not lines of words. A film of statements on a plain background fails, however clean.',
     'P0. Readable: the typed input, the changed value and the result read at the size they are set; nothing is cut, squeezed to fit, overlapping or crossing the edge.',
     'P0. The case reads without sound: from the stills alone, a viewer can tell what was put in, what was done and what came out.',
@@ -64,9 +65,10 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   ].join('\n'),
   'approve-film': [
     '## Criteria of the film',
-    'You see frames of the delivered films in each language. Judge them as a viewer would on the day it ships.',
+    'You see each shot of the delivered films, in each language, as one picture of four frames in reading order: just after it starts, a third in, two thirds in, and where it settles. Judge the motion from them as a viewer would on the day it ships: what changes between the frames, whether the change is the one the shot is about, and whether anything is stuck, jumps or never arrives.',
     'P0. Every P0 criterion of the storyboard holds in the finished film: the product doing the work, readable, the case clear without sound, faithful.',
-    'P0. Nothing broken: no empty or black frame, no element stuck half in, no text over text.',
+    'P0. Nothing broken: no empty or black frame, no element stuck half in, no text over text, and none of the measured problems listed with the film.',
+    'P1. The motion carries the case: the state of the product changes between the frames of a shot (typed, pressed, replaced, brought close), and a shot whose four frames are the same says nothing the shot before did not.',
     'P1. The two languages are the same film: same shots, same data, words on screen in the right language.',
     'P1. Full frames with one focus each, as in the storyboard.',
     'P2. The ending: the closing line, then the logo with the call to action when there is one; marks never cross a word.',

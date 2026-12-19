@@ -5,9 +5,10 @@ import { subtitleCues } from '../../shared/timeline'
 import type { VideoLanguage } from '../../shared/video'
 import { assembleFilm } from '../film/assemble'
 import { composeFilm } from '../film/compose'
-import { frameAt } from '../film/frames'
+import { floorProblems, measureFilm, productShare } from '../film/floor'
+import { frameAt, stripAt, stripTimes } from '../film/frames'
 import { renderFilm, writeComposition } from '../film/render'
-import { voiceTrack } from '../film/voice-track'
+import { scoredTrack, voiceTrack } from '../film/voice-track'
 import type {
   CompositionResult,
   FilmPlan,
@@ -18,16 +19,28 @@ import type {
 } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingStoryboardPartError } from './animatic'
+import { type ComposeScore, scoreOf } from './score'
 
 /** The tools the last stages call, real unless a test swaps one. */
 export type FilmTools = {
   renderFilm: typeof renderFilm
   assembleFilm: typeof assembleFilm
   voiceTrack: typeof voiceTrack
+  scoredTrack: typeof scoredTrack
   frameAt: typeof frameAt
+  stripAt: typeof stripAt
+  measureFilm: typeof measureFilm
 }
 
-export const realFilmTools: FilmTools = { renderFilm, assembleFilm, voiceTrack, frameAt }
+export const realFilmTools: FilmTools = {
+  renderFilm,
+  assembleFilm,
+  voiceTrack,
+  scoredTrack,
+  frameAt,
+  stripAt,
+  measureFilm,
+}
 
 /** Every delivered film says what in it is not real. */
 export const FILM_COMMENT =
@@ -62,15 +75,44 @@ export async function compose(state: VideoState, videoDir?: string): Promise<Com
   return { films }
 }
 
-/** Sound: each language's narration placed where its takes start, as one track. */
+/**
+ * The score of a video, composed once at the longest film's length, when the art direction has a
+ * prompt for it and a composer is given; `undefined` otherwise.
+ */
+export async function scoreFor(
+  state: VideoState,
+  deps: { compose?: ComposeScore; videoDir?: string },
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const prompt = state.artDirection?.music
+  if (!prompt || !deps.compose) return undefined
+  return scoreOf(
+    { compose: deps.compose, ...(deps.videoDir ? { videoDir: deps.videoDir } : {}) },
+    {
+      videoId: state.request.videoId,
+      prompt,
+      seconds: Math.max(...filmsOf(state).map((film) => film.timeline.duration)),
+    },
+    signal,
+  )
+}
+
+/**
+ * Sound: each language's narration placed where its takes start, as one track. Over the score when
+ * the art direction has one and a composer is given: one track composed at the longest film's
+ * length, under both languages.
+ */
 export async function designSound(
   state: VideoState,
-  tools: Pick<FilmTools, 'voiceTrack'>,
-  videoDir?: string,
+  tools: Pick<FilmTools, 'voiceTrack' | 'scoredTrack'>,
+  deps: { compose?: ComposeScore; videoDir?: string } = {},
+  signal?: AbortSignal,
 ): Promise<SoundResult> {
-  const root = videoDirOf(state.request.videoId, videoDir)
+  const root = videoDirOf(state.request.videoId, deps.videoDir)
+  const films = filmsOf(state)
+  const score = await scoreFor(state, deps, signal)
   const tracks = []
-  for (const film of filmsOf(state)) {
+  for (const film of films) {
     const narration = state.narrations?.find((n) => n.language === film.language)
     if (!narration)
       throw new MissingFilmPartError(
@@ -79,15 +121,13 @@ export async function designSound(
         `the ${film.language} narration`,
       )
     const file = `voice-${film.language}.wav`
-    await tools.voiceTrack(
-      film.timeline.takes.map((take, i) => ({
-        file: join(root, narration.lines[i]?.file ?? ''),
-        start: take.start,
-        gainDb: take.gainDb,
-      })),
-      film.timeline.duration,
-      join(root, file),
-    )
+    const lines = film.timeline.takes.map((take, i) => ({
+      file: join(root, narration.lines[i]?.file ?? ''),
+      start: take.start,
+      gainDb: take.gainDb,
+    }))
+    if (score) await tools.scoredTrack(lines, score, film.timeline.duration, join(root, file))
+    else await tools.voiceTrack(lines, film.timeline.duration, join(root, file))
     tracks.push({ language: film.language, file })
   }
   return { tracks }
@@ -147,16 +187,18 @@ export async function render(
 }
 
 /**
- * Review: a frame of each delivered film at every chapter's mark, the pictures the film gate is
- * judged on, and the problems the contact sheets found.
+ * Review: a strip of four frames of each delivered film per chapter (just in, a third, two thirds,
+ * its mark), the pictures the film gate is judged on so its motion is seen, the problems the contact sheets found and those of the mechanical floor: black or
+ * frozen picture, loudness, and how much of the film shows the product.
  */
 export async function reviewFilm(
   state: VideoState,
-  tools: Pick<FilmTools, 'frameAt'>,
+  tools: Pick<FilmTools, 'stripAt' | 'measureFilm'>,
   videoDir?: string,
 ): Promise<FilmReview> {
   const root = videoDirOf(state.request.videoId, videoDir)
   const films = []
+  const floor: string[] = []
   for (const film of filmsOf(state)) {
     const delivered = state.render?.films.find((f) => f.language === film.language)
     if (!delivered)
@@ -166,15 +208,22 @@ export async function reviewFilm(
         `the ${film.language} film`,
       )
     const frames = []
-    for (const [chapter, { mark }] of film.timeline.chapters.entries()) {
+    for (const [chapter, { start, end, mark }] of film.timeline.chapters.entries()) {
       const file = `review-${film.language}-${chapter + 1}.jpg`
-      await tools.frameAt(join(root, delivered.file), mark, join(root, file))
+      await tools.stripAt(
+        join(root, delivered.file),
+        stripTimes(start, end, mark),
+        join(root, file),
+      )
       frames.push({ chapter, at: mark, file })
     }
     films.push({ language: film.language, frames })
+    const share = productShare(film.timeline, (i) => film.sheet.stills[i]?.product === true)
+    const measured = await tools.measureFilm(join(root, delivered.file))
+    floor.push(...floorProblems(measured, share).map((p) => `${film.language}: ${p}`))
   }
   const problems = filmsOf(state).flatMap((film) =>
     film.sheet.problems.map((p) => `${film.language}, chapter ${p.chapter + 1}: ${p.problem}`),
   )
-  return { films, problems }
+  return { films, problems: [...problems, ...floor] }
 }

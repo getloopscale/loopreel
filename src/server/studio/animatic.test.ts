@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -7,7 +7,12 @@ import { describe, expect, it } from 'vitest'
 
 import type { Scene } from '../../shared/scene'
 import type { VideoState } from '../pipeline/make-video'
-import { sampleArtDirection, sampleNarration, sampleScript } from '../pipeline/sample-stages'
+import {
+  sampleArtDirection,
+  sampleBrief,
+  sampleNarration,
+  sampleScript,
+} from '../pipeline/sample-stages'
 import { buildAnimatic, motionSchema, translationSchema, withTexts, type SheetOf } from './animatic'
 import type { RunBot } from './stages'
 
@@ -118,6 +123,82 @@ describe('translation', () => {
   })
 })
 
+describe('translationSchema with screen texts', () => {
+  const paragraph = {
+    'en-US':
+      'Tally tracks time for small design agencies. Our new feature turns hours into an invoice.',
+    'pt-BR':
+      'O Tally mede o tempo de pequenas agências de design. A nova função transforma horas em fatura.',
+  }
+  const typed: Scene[] = [
+    {
+      background: 'dark',
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'Tally tracks time for small design agencies.',
+          x: 200,
+          y: 300,
+          size: 48,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0,
+          duration: 1.5,
+        },
+        {
+          kind: 'label',
+          text: 'Start',
+          x: 200,
+          y: 600,
+          size: 40,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0,
+        },
+      ],
+    },
+  ]
+
+  it("refuses a typed line that words the screen's paragraph another way", () => {
+    const result = translationSchema(typed, [paragraph]).safeParse({
+      texts: [['O Tally registra horas de pequenas agências de design.', 'Começar']],
+    })
+
+    expect(result.error?.issues[0]?.message).toBe(
+      `scene 0 text 0 repeats words a screen shows; use the screen's Portuguese for the same piece: "${paragraph['pt-BR']}"`,
+    )
+  })
+
+  it("accepts the screen's own words, and leaves short common words free", () => {
+    const result = translationSchema(typed, [paragraph]).safeParse({
+      texts: [['O Tally mede o tempo de pequenas agências de design.', 'Começar']],
+    })
+
+    expect(result.success).toBe(true)
+  })
+})
+
+describe('motionSchema camera', () => {
+  it('refuses a camera move that is still moving when the shortest chapter ends', () => {
+    const result = motionSchema([3], [], '16:9').safeParse({
+      scenes: [
+        {
+          camera: [{ at: 2, duration: 1.5, zoom: 2, x: 960, y: 540 }],
+          primitives: [{ kind: 'label', text: 'Approve', x: 200, y: 400, size: 48, at: 0 }],
+        },
+      ],
+    })
+
+    expect(result.error?.issues[0]?.message).toBe(
+      'scene 0 camera move 0 still moves at 3.50 s; it must settle by 3.00 s',
+    )
+  })
+})
+
 describe('buildAnimatic', () => {
   const state = (): VideoState => ({
     request: {
@@ -149,6 +230,7 @@ describe('buildAnimatic', () => {
         title: chapter.title,
         at: chapter.mark,
         file: join(dir, `still-${i + 1}.jpg`),
+        product: false,
       })),
       problems: [],
     })
@@ -169,5 +251,168 @@ describe('buildAnimatic', () => {
       'utf8',
     )
     expect(page).toContain('pt hook')
+  })
+
+  it('holds the marked shots until each film is as long as the brief asks', async () => {
+    const run: RunBot = async (input) =>
+      input.submitWith === 'submit_scenes'
+        ? input.schema.parse({
+            scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+          })
+        : input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+    const sheetOf: SheetOf = async (dir, timeline) => ({
+      stills: timeline.chapters.map((chapter, i) => ({
+        chapter: i,
+        title: chapter.title,
+        at: chapter.mark,
+        file: join(dir, `still-${i + 1}.jpg`),
+        product: true,
+      })),
+      problems: [],
+    })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const natural = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+    const longest = Math.max(...natural.films.map((film) => film.timeline.duration))
+    const target = Math.ceil(longest) + 4
+    const video = { ...state(), brief: { ...sampleBrief, durationSeconds: target } }
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    for (const film of animatic.films) expect(film.timeline.duration).toBeCloseTo(target, 0)
+  })
+
+  it('gives the motion designer its scenes back with what the layout check measured, then uses the fix', async () => {
+    const messages: string[] = []
+    let round = 0
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      round++
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({
+          primitives: [label(round === 1 ? 'small' : beat.beat, 0.2)],
+        })),
+      })
+    }
+    let measured = 0
+    const sheetOf: SheetOf = async (dir, timeline) => {
+      measured++
+      return {
+        stills: timeline.chapters.map((chapter, i) => ({
+          chapter: i,
+          title: chapter.title,
+          at: chapter.mark,
+          file: join(dir, `still-${i + 1}.jpg`),
+          product: false,
+        })),
+        problems:
+          measured === 1
+            ? [
+                {
+                  chapter: 0,
+                  problem: 'the words span 25% of the safe width in an otherwise empty frame',
+                },
+              ]
+            : [],
+      }
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+
+    expect(messages).toHaveLength(2)
+    expect(messages[1]).toContain('scene 0: the words span 25% of the safe width')
+    expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
+  })
+
+  it('gives the motion designer the film notes with its English scenes when the film is sent back', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+      })
+    }
+    const sheetOf: SheetOf = async (dir, timeline) => ({
+      stills: timeline.chapters.map((chapter, i) => ({
+        chapter: i,
+        title: chapter.title,
+        at: chapter.mark,
+        file: join(dir, `still-${i + 1}.jpg`),
+        product: true,
+      })),
+      problems: [],
+    })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const first = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+    const sentBack: VideoState = {
+      ...state(),
+      animatic: first,
+      decisions: [
+        { gate: 'approve-film', round: 1, decision: 'revise', notes: 'The cursor clicks Aprovar.' },
+      ],
+    }
+    messages.length = 0
+
+    await buildAnimatic({ run, videoDir, sheetOf }, sentBack, ctx)
+
+    expect(messages[0]).toContain('The cursor clicks Aprovar.')
+    expect(messages[0]).toContain('"text": "hook"')
+    expect(messages[0]).not.toContain('pt hook')
+  })
+
+  it('shows the Portuguese still of a screen in the Portuguese film', async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: {},
+            texts: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    expect(animatic.films[0]?.scenes[0]?.primitives[0]).toMatchObject({
+      asset: 'screen-queue--pt-br.png',
+    })
+    expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ asset: 'screen-queue.png' })
   })
 })

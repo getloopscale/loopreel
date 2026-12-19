@@ -23,7 +23,12 @@ export type PlannedChapter = {
   transition: Transition
   spokenSeconds: number
   text: string
+  /** How long the picture holds after the line, so the film reaches its length. */
+  holdSeconds?: number
 }
+
+/** The longest a picture holds after its line: past it, a shot reads as stuck. */
+export const HOLD_MAX_SECONDS = 4
 
 const onFrame = (seconds: number, fps: number) => Math.ceil(seconds * fps - 1e-9) / fps
 
@@ -39,7 +44,11 @@ export function chapterTimes(chapters: readonly PlannedChapter[], fps: number) {
     const last = i === chapters.length - 1
     const end = onFrame(
       Math.max(
-        voice + chapter.spokenSeconds + TAIL_SECONDS + (last ? END_HOLD_SECONDS : 0),
+        voice +
+          chapter.spokenSeconds +
+          TAIL_SECONDS +
+          (chapter.holdSeconds ?? 0) +
+          (last ? END_HOLD_SECONDS : 0),
         start + MIN_CHAPTER_SECONDS,
       ),
       fps,
@@ -51,11 +60,46 @@ export function chapterTimes(chapters: readonly PlannedChapter[], fps: number) {
 }
 
 /**
+ * The chapters held long enough to bring the film to `targetSeconds`, the length the brief asks
+ * for. The missing time goes to the shots by `weights` (the art director's `hold` of each shot),
+ * evenly when none is marked, and never more than {@link HOLD_MAX_SECONDS} to one shot. A film
+ * already that long is left as it is.
+ */
+export function fillToLength(
+  chapters: readonly PlannedChapter[],
+  weights: readonly number[],
+  targetSeconds: number,
+  fps: number,
+): PlannedChapter[] {
+  const length = chapterTimes(chapters, fps).at(-1)?.end ?? 0
+  const missing = targetSeconds - length
+  if (missing <= 0) return [...chapters]
+  const marked = weights.reduce((sum, w) => sum + Math.max(0, w), 0)
+  const share = (i: number) =>
+    marked > 0 ? Math.max(0, weights[i] ?? 0) / marked : 1 / chapters.length
+  return chapters.map((chapter, i) => ({
+    ...chapter,
+    holdSeconds: Math.min(HOLD_MAX_SECONDS, Math.round(missing * share(i) * fps) / fps),
+  }))
+}
+
+/** When a primitive stops moving: a typed line when its last letter is in, a cursor after its press. */
+function doneAt(p: Scene['primitives'][number]): number {
+  if (p.kind === 'typing') return p.at + p.duration
+  if (p.kind === 'cursor') return Math.max(p.at + p.duration, p.clickAt ?? 0)
+  return p.at
+}
+
+/**
  * The instant a chapter's picture is complete, for the still a gate judges: when its last
- * primitive has settled, and never later than just before the chapter ends.
+ * primitive has finished and settled, and never later than just before the chapter ends.
  */
 export function markOf(scene: Scene, start: number, end: number): number {
-  const settled = Math.max(0, ...scene.primitives.map((p) => p.at + SETTLE_SECONDS))
+  const settled = Math.max(
+    0,
+    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
+    ...(scene.camera ?? []).map((move) => move.at + move.duration + SETTLE_SECONDS),
+  )
   return Math.min(start + settled, end - 0.1)
 }
 

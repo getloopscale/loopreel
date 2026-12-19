@@ -1,13 +1,15 @@
 import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
+import puppeteer from 'puppeteer-core'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { sceneSchema } from '../../shared/scene'
 import { contactSheet, timelineSchema } from '../../shared/timeline'
 import { composeFilm } from './compose'
-import { probeFilm, renderFilm, stillsAt, writeComposition } from './render'
+import { CHROME, probeFilm, renderFilm, stillsAt, writeComposition } from './render'
 import { contactSheetOf } from './sheet'
 
 /** Two chapters in the shape of the LoopScale film's studio scene: ask, type, click, done. */
@@ -109,6 +111,105 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     expect(fit[0].scale).toBeLessThan(0.9)
   })
 
+  it('loads every brand face the page declares', async () => {
+    const browser = await puppeteer.launch({
+      executablePath: CHROME,
+      args: ['--no-sandbox', '--allow-file-access-from-files'],
+    })
+    try {
+      const page = await browser.newPage()
+      await page.goto(pathToFileURL(join(dir, 'index.html')).href, { waitUntil: 'load' })
+
+      const loaded = await page.evaluate(async () => {
+        await document.fonts.ready
+        const faces = ['Hanken Grotesk', 'JetBrains Mono', 'Source Serif 4']
+        return Promise.all(
+          faces.map((f) => document.fonts.load(`40px '${f}'`).then((l) => l.length)),
+        )
+      })
+
+      expect(loaded).toEqual([1, 1, 1])
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('measures a scene in its own coordinates while the camera is in close', async () => {
+    const zoomed = await mkdtemp(join(tmpdir(), 'loopreel-camera-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Close', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const close = sceneSchema.parse({
+      camera: [{ at: 0, duration: 1, zoom: 2, x: 960, y: 540 }],
+      primitives: [{ kind: 'label', text: 'Approve', x: 900, y: 500, size: 48, at: 0 }],
+    })
+    await writeComposition(zoomed, composeFilm(one, [close], '16:9'))
+
+    const { stills } = await stillsAt(zoomed, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const label = stills[0]?.placed.find((b) => b.text === 'Approve')
+    expect(label?.x).toBeCloseTo(900, -1)
+    expect(label?.height).toBeLessThan(80)
+    const browser = await puppeteer.launch({
+      executablePath: CHROME,
+      args: ['--no-sandbox', '--allow-file-access-from-files'],
+    })
+    try {
+      const page = await browser.newPage()
+      await page.goto(pathToFileURL(join(zoomed, 'index.html')).href, { waitUntil: 'load' })
+      const transform = await page.evaluate(() => {
+        Reflect.get(window, '__loopreel').renderAt(2.5)
+        const cam = document.getElementById('c0cam')
+        return cam ? getComputedStyle(cam).transform : ''
+      })
+      expect(transform).toBe('matrix(2, 0, 0, 2, -960, -540)')
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('sets a typed line with its top at y and its line 1.15 times its size tall', async () => {
+    const typed = await mkdtemp(join(tmpdir(), 'loopreel-typed-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Field', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const field = sceneSchema.parse({
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'Owners of small agencies',
+          x: 400,
+          y: 300,
+          size: 40,
+          at: 0,
+          duration: 1,
+        },
+      ],
+    })
+    await writeComposition(typed, composeFilm(one, [field], '16:9'))
+
+    const { stills } = await stillsAt(typed, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const line = stills[0]?.placed.find((b) => b.text === 'Owners of small agencies')
+    expect(line?.y).toBeCloseTo(300, -1)
+    expect(line?.height).toBeCloseTo(46, -1)
+  })
+
+  it('measures what is on screen at each still, as laid out', async () => {
+    const { stills } = await stillsAt(dir, [3.6], { ratio: '16:9', scale: 0.25 })
+
+    const line = stills[0]?.placed.find((b) => b.text === 'Lia está pronta.')
+    expect(line?.kind).toBe('text')
+    expect(line?.height).toBeGreaterThan(120)
+    expect(line?.x).toBeGreaterThan(0)
+  })
+
   it('shows nothing of a primitive before its time', async () => {
     const { stills } = await stillsAt(dir, [0, 0.05], { ratio: '16:9', scale: 0.25, quality: 100 })
     const [atZero, justAfter] = await Promise.all(stills.map((still) => readFile(still.file)))
@@ -151,8 +252,11 @@ describe('contactSheetOf', { timeout: 120_000 }, () => {
       [0, 1.9],
       [1, 3.6],
     ])
-    expect(problems).toHaveLength(1)
+    expect(stills.map((still) => still.product)).toEqual([true, false])
+    expect(problems).toHaveLength(2)
     expect(problems[0].chapter).toBe(0)
     expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)
+    // Half the film is words alone, under the share the floor asks for.
+    expect(problems[1].problem).toMatch(/^the product is on screen 50% of the film, below 70%/)
   })
 })

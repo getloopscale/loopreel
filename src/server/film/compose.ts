@@ -7,6 +7,7 @@
  */
 import {
   DESIGN_FRAME,
+  type CameraMove,
   type ColorRole,
   type Primitive,
   type Ratio,
@@ -29,7 +30,7 @@ export class SceneCountError extends Error {
   }
 }
 
-const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
+export const PALETTE: Record<'dark' | 'light', Record<ColorRole, string>> = {
   dark: {
     ink: '#E7E6E0',
     muted: '#9BA29F',
@@ -143,9 +144,17 @@ const ORIGIN = { start: 'left', center: 'center', end: 'right' } as const
 
 type Built = { html: string; tracks: Track[]; texts: TextTrack[] }
 
+/** The brand's three faces: the interface, code, and the serif of the title cards. */
+const FAMILY = {
+  sans: "'Hanken Grotesk', sans-serif",
+  mono: "'JetBrains Mono', monospace",
+  serif: "'Source Serif 4', serif",
+} as const
+const TRACKING = { sans: '-0.025em', mono: '0', serif: '-0.015em' } as const
+
 function textStyle(p: Extract<Primitive, { kind: 'words' | 'typing' | 'label' }>) {
-  const family = p.font === 'mono' ? "'JetBrains Mono', monospace" : "'Hanken Grotesk', sans-serif"
-  const tracking = p.font === 'mono' ? '0' : '-0.025em'
+  const family = FAMILY[p.font]
+  const tracking = TRACKING[p.font]
   return [
     `left:${p.x}px`,
     `top:${p.y}px`,
@@ -314,6 +323,55 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
   }
 }
 
+/** Where the camera is: its zoom and the offset that puts the scene's point in view. */
+export type CameraState = { zoom: number; tx: number; ty: number }
+
+/**
+ * The camera at `t` seconds into a chapter: wide until its first move, easing from one framing to
+ * the next during each move. The offset is held so the frame never shows past the scene's edges.
+ */
+export function cameraAt(
+  moves: readonly CameraMove[],
+  t: number,
+  frame: { width: number; height: number },
+): CameraState {
+  let from = { zoom: 1, x: frame.width / 2, y: frame.height / 2 }
+  let now = from
+  for (const move of moves) {
+    if (t <= move.at) break
+    const k = smooth(Math.min(1, (t - move.at) / move.duration))
+    const mix = (a: number, b: number) => a + (b - a) * k
+    now = { zoom: mix(from.zoom, move.zoom), x: mix(from.x, move.x), y: mix(from.y, move.y) }
+    from = { zoom: move.zoom, x: move.x, y: move.y }
+  }
+  const clamp = (offset: number, size: number) =>
+    Math.min(0, Math.max(size - now.zoom * size, offset))
+  return {
+    zoom: round(now.zoom),
+    tx: round(clamp(frame.width / 2 - now.zoom * now.x, frame.width)),
+    ty: round(clamp(frame.height / 2 - now.zoom * now.y, frame.height)),
+  }
+}
+
+function cameraTrack(
+  target: string,
+  moves: readonly CameraMove[],
+  start: number,
+  end: number,
+  frame: { width: number; height: number },
+): Track {
+  const span = Math.max(0.5, end - start)
+  return {
+    target,
+    start,
+    duration: span,
+    keyframes: frames(stepsFor(span), (x) => {
+      const { zoom, tx, ty } = cameraAt(moves, x * span, frame)
+      return { transform: `translate(${tx}px, ${ty}px) scale(${zoom})` }
+    }),
+  }
+}
+
 /** The script every composition carries; the only script in it. */
 export const RUNTIME = `(() => {
   const spec = JSON.parse(document.getElementById('film-spec').textContent);
@@ -355,6 +413,37 @@ export const RUNTIME = `(() => {
     renderAt,
     ready: () => document.fonts.ready.then(fitLines),
     fitReport: () => fitted.map((el) => ({ id: el.id, scale: Number(el.dataset.fitScale || 1) })),
+    layoutAt: () => {
+      const clip = clips.find((c) => c.style.visibility === 'visible');
+      if (!clip) return [];
+      // Boxes are given in the scene's own coordinates, as if the camera were wide.
+      const cam = clip.querySelector('.camera');
+      const matrix = cam ? new DOMMatrix(getComputedStyle(cam).transform) : new DOMMatrix();
+      const inverse = matrix.inverse();
+      const unzoom = (r) => {
+        const a = inverse.transformPoint(new DOMPoint(r.x, r.y));
+        const b = inverse.transformPoint(new DOMPoint(r.x + r.width, r.y + r.height));
+        return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+      };
+      const placed = [];
+      for (const el of clip.querySelectorAll('.prim')) {
+        let opacity = 1;
+        for (let n = el; n && n !== clip; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+        if (opacity < 0.5) continue;
+        const kind = el.classList.contains('line') ? 'text'
+          : el.classList.contains('panel') ? 'panel'
+          : el.classList.contains('image') ? 'image'
+          : el.classList.contains('cursor') ? 'cursor' : 'mark';
+        const seen = (kind === 'text' ? el.querySelector('.fit') || el : el).getBoundingClientRect();
+        const box = unzoom(seen);
+        const view = { x: seen.x, y: seen.y, width: seen.width, height: seen.height };
+        if (box.width < 1 || box.height < 1) continue;
+        const text = kind === 'text' ? el.textContent.trim() : '';
+        if (kind === 'text' && text === '') continue;
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}) });
+      }
+      return placed;
+    },
   };
   window.addEventListener('hf-seek', (event) => renderAt(event.detail.time));
   renderAt(0);
@@ -363,6 +452,7 @@ export const RUNTIME = `(() => {
 const STYLE = `
 @font-face { font-family: 'Hanken Grotesk'; src: url('fonts/HankenGrotesk-Variable.woff2') format('woff2'); font-weight: 100 900; }
 @font-face { font-family: 'JetBrains Mono'; src: url('fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-weight: 100 800; }
+@font-face { font-family: 'Source Serif 4'; src: url('fonts/SourceSerif4-Variable.woff2') format('woff2'); font-weight: 200 900; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { overflow: hidden; background: #111415; }
 #root { position: relative; overflow: hidden; }
@@ -375,6 +465,7 @@ ${(['dark', 'light'] as const)
         .join(' ')} }`,
   )
   .join('\n')}
+.camera { position: absolute; inset: 0; transform-origin: 0 0; }
 .prim { position: absolute; }
 .line { white-space: nowrap; line-height: 1.15; }
 .fit { display: inline-block; }
@@ -421,7 +512,10 @@ export function composeFilm(
       tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
       return `<div class="leave" id="${pid}l">${built.html}</div>`
     })
-    return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}">${parts.join('')}</div>`
+    const camera = scenes[i].camera ?? []
+    if (camera.length > 0)
+      tracks.push(cameraTrack(`${id}cam`, camera, chapter.start, clipEnd, frame))
+    return `<div class="clip chapter ${scenes[i].background}" id="${id}" data-start="${round(clipStart)}" data-duration="${round(clipEnd - clipStart)}" data-track-index="${i}"><div class="camera" id="${id}cam">${parts.join('')}</div></div>`
   })
   const html = `<!doctype html>
 <html lang="en">

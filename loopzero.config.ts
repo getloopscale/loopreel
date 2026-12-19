@@ -1,5 +1,20 @@
 import { config } from 'loopzero'
-import { InMemoryJobBackend } from 'loopzero/server/jobs'
+import { InMemoryJobBackend, PostgresJobBackend } from 'loopzero/server/jobs'
+import pg from 'pg'
+
+/**
+ * The job queue. With `DATABASE_URL` it lives in Postgres, beside the spend ledger, so a restart
+ * keeps queued jobs and hands a job that was running to the next worker when its lease runs out.
+ * Without it the queue is in memory and a restart drops it; the `resume-waiting-videos` cron then
+ * queues again the decision of a video left at a gate.
+ */
+const databaseUrl = process.env.DATABASE_URL?.trim()
+const jobBackend = databaseUrl
+  ? new PostgresJobBackend({
+      pool: new pg.Pool({ connectionString: databaseUrl, max: 4 }),
+      tableName: 'loopreel_jobs',
+    })
+  : new InMemoryJobBackend()
 
 /**
  * The project has two surfaces, and one of them is the whole backend.
@@ -21,9 +36,8 @@ export default config()
   .set({
     // The devtools button only exists in development. The chat screen keeps this corner empty for it.
     devtools: { position: 'top-right' },
-    // Videos are made by jobs. The queue lives in memory, so a restart drops queued jobs; a video
-    // waiting at a gate survives, since its run is on disk (`src/server/pipeline/videos.ts`).
-    // Production needs `PostgresJobBackend` and a Postgres workflow store.
-    jobs: { backend: new InMemoryJobBackend(), worker: { enabled: true, pollIntervalMs: 250 } },
+    // Videos are made by jobs; a video waiting at a gate survives a restart, since its run is on
+    // disk (`src/server/pipeline/videos.ts`).
+    jobs: { backend: jobBackend, worker: { enabled: true, pollIntervalMs: 250 } },
   })
   .build()

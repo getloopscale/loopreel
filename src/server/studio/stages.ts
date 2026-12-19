@@ -10,7 +10,7 @@ import {
   type Brief,
   type Script,
 } from '../../shared/video'
-import { pendingStages, type VideoStages, type VideoState } from '../pipeline/make-video'
+import type { VideoStages, VideoState } from '../pipeline/make-video'
 import { modalClient } from '../modal'
 import { spendLedger } from '../spend'
 import { buildAnimatic } from './animatic'
@@ -18,15 +18,18 @@ import { directArt, type RenderObject } from './art-direction'
 import {
   compose,
   designSound,
+  scoreFor,
   realFilmTools,
   render,
   reviewFilm,
   type FilmTools,
 } from './film-stages'
 import { runStudioBot } from './ask'
+import { type ComposeScore, elevenLabsScore } from './score'
 import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
+import { buildScreens, type DrawScreen } from './screens'
 
 /** The script was asked for before the brief existed: the workflow ran its steps out of order. */
 export class MissingBriefError extends Error {
@@ -159,8 +162,11 @@ const renderObjectOnModal: RenderObject = async (brief, signal) => {
 /** What the studio's stages call outside the process; the real services unless a test says otherwise. */
 export type StudioServices = {
   run: RunBot
+  drawScreen?: DrawScreen
   renderObject: RenderObject
   speak: Speak
+  /** Composes the score; without it the film has the voice alone. */
+  compose?: ComposeScore
   film: FilmTools
   /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
   videoDir?: string
@@ -171,22 +177,42 @@ const realServices: StudioServices = {
   run: runStudioBot,
   renderObject: renderObjectOnModal,
   speak: (lines, signal) => elevenLabsSpeech()(lines, signal),
+  compose: (prompt, seconds, signal) => elevenLabsScore()(prompt, seconds, signal),
   film: realFilmTools,
 }
 
-/** The studio's stages, by their bots, with the ones still to be built passing through. */
+/** The studio's stages, by their bots. */
 export function createStudioStages(overrides: Partial<StudioServices> = {}): VideoStages {
   const services = { ...realServices, ...overrides }
   const { run } = services
   return {
-    ...pendingStages,
     writeBrief: (state, ctx) => writeBrief(run, state, ctx),
     planScript: (state, ctx) => planScript(run, state, ctx),
     directArt: (state, ctx) => directArt(services, state, ctx),
+    buildScreens: (state, ctx) => buildScreens(services, state, ctx),
     narrate: (state, language, ctx) => narrate(services, state, language, ctx),
     buildAnimatic: (state, ctx) => buildAnimatic(services, state, ctx),
+    composeScore: async (state, ctx) => {
+      await scoreFor(
+        state,
+        {
+          ...(services.compose ? { compose: services.compose } : {}),
+          ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+        },
+        ctx?.signal,
+      )
+    },
     compose: (state) => compose(state, services.videoDir),
-    designSound: (state) => designSound(state, services.film, services.videoDir),
+    designSound: (state, ctx) =>
+      designSound(
+        state,
+        services.film,
+        {
+          ...(services.compose ? { compose: services.compose } : {}),
+          ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+        },
+        ctx?.signal,
+      ),
     render: (state) => render(state, services.film, services.videoDir),
     review: (state) => reviewFilm(state, services.film, services.videoDir),
   }

@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 
 import { ratioSchema, sceneSchema } from '../../shared/scene.js'
+import { builtScreensSchema, type BuiltScreens } from '../../shared/screen.js'
 import { timelineSchema } from '../../shared/timeline.js'
 
 import {
@@ -62,9 +63,18 @@ export const filmPlanSchema = z.object({
   timeline: timelineSchema,
   scenes: z.array(sceneSchema),
   sheet: z.object({
-    /** One still per chapter, at its mark; `file` is relative to the video's files. */
+    /**
+     * One still per chapter, at its mark; `file` is relative to the video's files, and `product`
+     * says whether it shows a screen of the product (false for a video planned before it was measured).
+     */
     stills: z.array(
-      z.object({ chapter: z.number().int(), title: z.string(), at: z.number(), file: z.string() }),
+      z.object({
+        chapter: z.number().int(),
+        title: z.string(),
+        at: z.number(),
+        file: z.string(),
+        product: z.boolean().default(false),
+      }),
     ),
     /** What the sheet found wrong, such as a line squeezed to fit. */
     problems: z.array(z.object({ chapter: z.number(), problem: z.string() })),
@@ -121,7 +131,8 @@ export const videoStateSchema = z.object({
   brief: briefSchema.optional(),
   script: scriptSchema.optional(),
   artDirection: directedArtSchema.optional(),
-  screens: stageResultSchema.optional(),
+  /** The rebuilt screens; a video made before the screen builder carries `built: false`. */
+  screens: z.union([builtScreensSchema, stageResultSchema]).optional(),
   narrations: z.array(narrationResultSchema).optional(),
   animatic: animaticSchema.optional(),
   composition: compositionSchema.optional(),
@@ -146,12 +157,17 @@ export interface VideoStages {
   planScript(state: VideoState, ctx: StepContext): Promise<Script>
   /** Art director: the look, one shot per beat, and the stills of the objects the shots show. */
   directArt(state: VideoState, ctx: StepContext): Promise<DirectedArt>
-  /** UI builder: the product's mini clone (DESIGN.md and screens with made-up data). */
-  buildScreens(state: VideoState, ctx: StepContext): Promise<StageResult>
+  /** Screen builder: the product's screens rebuilt with made-up data, drawn in both languages. */
+  buildScreens(state: VideoState, ctx: StepContext): Promise<BuiltScreens | StageResult>
   /** Voice: the narration in one language, with the timing of every word. */
   narrate(state: VideoState, language: VideoLanguage, ctx: StepContext): Promise<NarrationResult>
   /** Still frames timed to the narration, so the film can be judged before it is animated. */
   buildAnimatic(state: VideoState, ctx: StepContext): Promise<Animatic>
+  /**
+   * Composer: the score at the length of the films, made with the storyboard so a failure stops
+   * the video before the storyboard is judged; the film reuses it.
+   */
+  composeScore?(state: VideoState, ctx: StepContext): Promise<void>
   /** Motion designer and editor: the composition. */
   compose(state: VideoState, ctx: StepContext): Promise<CompositionResult>
   /** Sound designer: music and effects under the voice, and the final mix. */
@@ -303,17 +319,24 @@ export function createMakeVideoWorkflow(options: {
           { ...state, artDirection, screens, narrations },
           ctx,
         )
+        await stages.composeScore?.({ ...state, artDirection, screens, narrations, animatic }, ctx)
         return { artDirection, screens, narrations, animatic }
       },
     },
     'approve-film': {
       id: 'make-film',
       work: async (state, ctx) => {
-        const composition = await stages.compose(state, ctx)
-        const sound = await stages.designSound({ ...state, composition }, ctx)
-        const render = await stages.render({ ...state, composition, sound }, ctx)
-        const review = await stages.review({ ...state, composition, sound, render }, ctx)
-        return { composition, sound, render, review }
+        // A film sent back is fixed in its scenes: rendering the same animatic again changes
+        // nothing, so the motion designer gets the notes first.
+        const last = state.decisions.at(-1)
+        const sentBack = last?.gate === 'approve-film' && last.decision === 'revise'
+        const animatic = sentBack ? await stages.buildAnimatic(state, ctx) : state.animatic
+        const filmed = { ...state, ...(animatic ? { animatic } : {}) }
+        const composition = await stages.compose(filmed, ctx)
+        const sound = await stages.designSound({ ...filmed, composition }, ctx)
+        const render = await stages.render({ ...filmed, composition, sound }, ctx)
+        const review = await stages.review({ ...filmed, composition, sound, render }, ctx)
+        return { ...(animatic ? { animatic } : {}), composition, sound, render, review }
       },
     },
   }

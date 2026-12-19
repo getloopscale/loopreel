@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Scene } from '../../shared/scene'
-import { chapterTimes, markOf, MIN_CHAPTER_SECONDS, timelineOf, type PlannedChapter } from './plan'
+import {
+  chapterTimes,
+  fillToLength,
+  HOLD_MAX_SECONDS,
+  markOf,
+  MIN_CHAPTER_SECONDS,
+  SETTLE_SECONDS,
+  timelineOf,
+  type PlannedChapter,
+} from './plan'
 
 const chapter = (spokenSeconds: number, i: number): PlannedChapter => ({
   title: `Beat ${i}`,
@@ -54,6 +63,36 @@ describe('chapterTimes', () => {
   })
 })
 
+describe('fillToLength', () => {
+  const fps = 30
+  const length = (chapters: PlannedChapter[]) => chapterTimes(chapters, fps).at(-1)?.end ?? 0
+
+  it('holds the shots the art director marks until the film reaches the brief length', () => {
+    const planned = [2, 3, 2].map(chapter)
+    const marked = [0, 2, 1]
+    const short = length(planned)
+
+    const filled = fillToLength(planned, marked, short + 6, fps)
+
+    expect(length(filled)).toBeCloseTo(short + 6, 1)
+    expect(filled.map((c) => c.holdSeconds)).toEqual([0, 4, 2])
+  })
+
+  it('shares the missing time evenly when no shot is marked, and never past the cap', () => {
+    const planned = [2, 2].map(chapter)
+
+    const filled = fillToLength(planned, [0, 0], length(planned) + 30, fps)
+
+    expect(filled.map((c) => c.holdSeconds)).toEqual([HOLD_MAX_SECONDS, HOLD_MAX_SECONDS])
+  })
+
+  it('leaves a film already at or past the brief length alone', () => {
+    const planned = [2, 3].map(chapter)
+
+    expect(fillToLength(planned, [1, 1], 3, fps)).toEqual(planned)
+  })
+})
+
 describe('markOf', () => {
   it('waits for the last primitive to settle', () => {
     expect(markOf(scene(0.2, 1.5), 10, 15)).toBeCloseTo(12.3, 9)
@@ -61,6 +100,46 @@ describe('markOf', () => {
 
   it('never marks past the end of the chapter', () => {
     expect(markOf(scene(4.9), 10, 13)).toBeCloseTo(12.9, 9)
+  })
+
+  it('waits for the camera to settle', () => {
+    const moved: Scene = {
+      ...scene(0.2),
+      camera: [{ at: 1, duration: 2, zoom: 2, x: 960, y: 540 }],
+    }
+
+    expect(markOf(moved, 10, 20)).toBeCloseTo(10 + 3 + SETTLE_SECONDS, 9)
+  })
+
+  it('waits for a line to finish typing and a cursor to press', () => {
+    const typed: Scene = {
+      background: 'dark',
+      primitives: [
+        {
+          kind: 'typing',
+          text: 'A long request',
+          x: 0,
+          y: 0,
+          size: 48,
+          font: 'sans',
+          weight: 400,
+          color: 'ink',
+          align: 'start',
+          at: 0.3,
+          duration: 3.5,
+        },
+        {
+          kind: 'cursor',
+          from: { x: 0, y: 0 },
+          to: { x: 9, y: 9 },
+          at: 1,
+          duration: 1,
+          clickAt: 4.2,
+        },
+      ],
+    }
+
+    expect(markOf(typed, 10, 20)).toBeCloseTo(10 + 4.2 + SETTLE_SECONDS, 9)
   })
 })
 

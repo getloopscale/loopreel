@@ -41,6 +41,15 @@ beforeAll(async () => {
     if (call.tools.includes('submit_art_direction')) {
       return { tool: 'submit_art_direction', arguments: sampleArtPlan }
     }
+    if (call.tools.includes('submit_screens')) {
+      const screen = {
+        name: 'queue',
+        shows: 'the approval queue',
+        html: '<h1 data-name="title" style="font-size: 48px; margin: 48px">{{title}}</h1>',
+        texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Rascunhos para revisar' } },
+      }
+      return { tool: 'submit_screens', arguments: { screens: [screen] } }
+    }
     if (call.tools.includes('submit_scenes')) {
       const scenes = sampleScript.beats.map((beat) => ({
         primitives: [{ kind: 'label', text: beat.beat, x: 120, y: 540, size: 96, at: 0.2 }],
@@ -124,8 +133,15 @@ async function until(videoId: string, expected: Partial<VideoStatus>, waitMs = 4
     await new Promise((resolve) => setTimeout(resolve, 200))
     last = await statusOf(videoId)
   }
+  // What the server logged about failures, so a stuck video says why.
+  const failures = server
+    .output()
+    .split('\n')
+    .filter((line) => /failed|error/i.test(line))
+    .slice(-5)
+    .join('\n')
   throw new Error(
-    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}`,
+    `video ${videoId} never reached ${JSON.stringify(expected)}: ${JSON.stringify(last)}\n${failures}`,
   )
 }
 
@@ -177,6 +193,7 @@ describe('video API', { timeout: 60_000 }, () => {
       expect(film.headers.get('content-type')).toBe('video/mp4')
       expect(films[0].frames).toHaveLength(sampleScript.beats.length)
       expect(voice.spoken).toContain(sampleScript.beats[0]?.voiceover['pt-BR'])
+      expect(voice.composed.map((track) => track.prompt)).toContain(sampleArtPlan.music)
     },
   )
 

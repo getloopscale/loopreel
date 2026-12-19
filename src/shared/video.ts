@@ -118,7 +118,12 @@ export const shotSchema = z.object({
   focus: z.string().trim().min(1).max(300),
   /** The name of the object the shot shows, one of the art direction's `objects`. */
   object: objectNameSchema.optional(),
+  /** Where the film holds its picture after the line, in seconds, to reach the brief's length. */
+  hold: z.number().min(0).max(4).optional(),
 })
+
+/** The prompt the score is composed from: genre, tempo, instruments and arc, without names. */
+export const scorePromptSchema = z.string().trim().min(40).max(600)
 
 /** What the art director decides: the look of the film, its objects and one shot per beat. */
 export const artDirectionSchema = z
@@ -126,6 +131,7 @@ export const artDirectionSchema = z
     background: z.enum(['dark', 'light']),
     objects: z.array(directedObjectSchema).max(MAX_OBJECTS).default([]),
     shots: z.array(shotSchema).min(4).max(12),
+    music: scorePromptSchema,
   })
   .superRefine(({ objects, shots }, ctx) => {
     if (shots[0]?.transition !== 'cut')
@@ -160,6 +166,8 @@ export const directedArtSchema = z.object({
   background: z.enum(['dark', 'light']),
   objects: z.array(directedObjectSchema.extend({ file: assetNameSchema })),
   shots: z.array(shotSchema),
+  /** Absent in a storyboard directed before the film had a score. */
+  music: scorePromptSchema.optional(),
 })
 export type DirectedArt = z.infer<typeof directedArtSchema>
 

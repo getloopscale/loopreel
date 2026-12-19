@@ -50,6 +50,7 @@ function recordingStages() {
       return Promise.resolve(sampleNarration(language))
     },
     buildAnimatic: recorded('animatic', sampleAnimatic()),
+    composeScore: async (state) => void (await done('score')(state)),
     compose: recorded('composition', sampleComposition),
     designSound: recorded('sound', sampleSound),
     render: recorded('render', sampleRender),
@@ -136,6 +137,7 @@ describe('make-video workflow', () => {
       'narration:pt-BR',
       'narration:en-US',
       'animatic',
+      'score',
     ])
   })
 
@@ -180,7 +182,21 @@ describe('make-video workflow', () => {
       'narration:pt-BR',
       'narration:en-US',
       'animatic',
+      'score',
     ])
+  })
+
+  it('gives the film notes to the motion designer before the film is made again', async () => {
+    const { stages, calls, notesSeen } = recordingStages()
+    const video = await started(stages)
+    for (let gate = 0; gate < 3; gate++) await video.answer(approve)
+    const before = calls.length
+
+    await video.answer(revise('The cursor clicks the wrong button.'))
+
+    expect(await video.at()).toBe('approve-film-r2')
+    expect(calls.slice(before)).toEqual(['animatic', 'composition', 'sound', 'render', 'review'])
+    expect(notesSeen).toContain('animatic:The cursor clicks the wrong button.')
   })
 
   it('hands the review after the last allowed revision to the owner', async () => {

@@ -8,9 +8,18 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A score under every film: the art director writes one prompt for the music (genre, tempo, instruments, arc), ElevenLabs' music model composes it once per video at the film's length under the ElevenLabs cap (`ELEVENLABS_USD_PER_MUSIC_MINUTE`, default 0.15), and the narration is laid over it with LoopZero's narration mix, the music ducked under each line and faded where a film ends first (#10)
 - A Videos page lists every video ordered, newest first, orders a new one, and shows each video's state with its brief, script, art direction, narration, storyboard and films, where the owner approves, revises or rejects the gate it waits at; `GET /api/videos` returns the list (#9)
 - The creative director judges each gate by its own criteria, in three tiers, and while the film does not work at all (no product on screen, unreadable, a claim without backing) its notes are about that only, not about finish (#9)
 - A bot that ends its turn without submitting its work fails with what it said instead, so a failed stage shows why (#9)
+- `LOOPREEL_PROVIDER_MODULES` loads model providers from ES modules kept outside the repository, given as absolute paths, so an owner can run the bots on a provider of their own without changing the app; a module that does not export a provider fails with `LocalProviderError` (#10)
+- The creative director judges the delivered film's motion: each shot reaches the film gate as four frames in one picture (just in, a third, two thirds, where it settles), with criteria for a shot whose state never changes (#10)
+- A scene can move a camera over everything in it: up to four eased moves to a zoom of 1 to 2.5 centred on a point, held inside the frame's edges, so what is typed or pointed at on a screen stays on its element while the viewer is brought close; the chapter's still waits for the camera to settle and the layout check measures the scene as if wide (#10)
+- Words that stand alone in the frame, such as a title card or the closing line, can be set in Source Serif 4 (SIL Open Font License, shipped with its licence beside it), and the motion designer is asked to use it for them (#10)
+- The screen builder rebuilds the product's screens as markup with made-up data, draws each in English and Portuguese in a page that runs no script and reaches no network, and tells the motion designer where every named element lands, so the film shows real-looking screens instead of panels with labels (#10)
+- The film review measures each delivered film against a mechanical floor: black frames, nothing moving for more than 6 s, the narrated track's loudness and true peak, and whether the product is on screen at least 70% of the time; what fails reaches the creative director as named problems (#10)
+- The layout check sees what the camera shows: a text the frame cuts, and a screen cut on one side while room is left on the other; text on a rebuilt screen must be at least 22 px (#10)
+- The storyboard is measured on screen before anyone reviews it: texts on top of each other or past the margin, a product screen too small to read and words lost in an empty frame come back to the motion designer with the exact problem, up to twice, and each still says whether it shows the product (#10)
 - The motion designer's scenes are refused when they set text too small to read: under 32 px in a wide film, under 44 px in a vertical one (#9)
 - A video is made to the end: the narrator voices each line in Brazilian Portuguese and English with ElevenLabs (`ELEVENLABS_API_KEY`, voice `LOOPREEL_VOICE_ID`), the motion designer animates one scene per chapter, and each language is rendered to `<product>-<language>.mp4` with the voice mixed to -16 LUFS (#8)
 - The storyboard gate shows a contact sheet per language, one still per chapter, and the film gate a frame of each chapter of the delivered films; under the autopilot the creative director judges both on the pictures (#8)
@@ -24,12 +33,24 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- loopzero 0.13.0 and loopzero-agents 0.9.1: build output and agent session transcripts now live outside the project, and a failed bot run reports its real error (#10)
+- loopzero-sdk 0.15.0, which signs the ChatGPT subscription in again by itself when its token is revoked early, with loopzero-memory-loopmem 0.2.12, loopzero-sandbox-modal 0.2.3 and loopzero-storage-postgres 0.8.1 (#10)
 - The bots write and draw to the bar of Anthropic's launch films: one case followed from the input to a visible result, a working screen of the product in most of a launch or demo, a word budget per second of film, framing built around the one picture that proves the promise, and interface motion that changes state in place (#9)
 - ElevenLabs narration counts against the 20 USD monthly cap, reserved before each line is spoken; `ELEVENLABS_BASE_URL` points it at another endpoint (#8)
 - The scriptwriter and the story method no longer put people on screen, since the film draws none: a person in the story is shown through what they type, read or click (#7)
 
 ### Fixed
 
+- A score the music API refused failed the video only at the film stage, after the storyboard was approved; the score is now composed with the storyboard, at the films' length, and the film reuses it (#10)
+- A film came out as long as its voice, 30 s for a 45 s brief, and no stage could lengthen it; the engine now holds the pictures the art director marks (`hold` on a shot) until each film reaches the brief's length, at most 4 s a shot, and the creative director is told that the length and the moment of each still are the engine's, so it stops asking for them (#10)
+- Typed text sat on the bottom edge of its field, because the motion designer was told a line's `y` is its baseline while the film sets it as the top; the task now gives the top, and a line typed over a screen outside every named field, taller than its field, or still on screen when the next screen comes in over it is sent back (#10)
+- A film sent back at the film gate came back unchanged, because only the render ran again; the motion designer now gets the film notes and rebuilds the scenes before the film is made again (#10)
+- The motion designer revised its English scenes looking at the Portuguese ones as its last version (#10)
+- In the Portuguese film the cursor could click the wrong button, because elements were placed at their English position; a named element that moves or resizes between the two languages now goes back to the screen builder (#10)
+- The product's share of the film is measured on the storyboard, before the render: below 70%, the longest scene of words alone goes back to the motion designer (#10)
+- The Portuguese film showed one sentence two ways, typed in one shot and quoted on a screen in another, because the motion designer and the screen builder translated it apart; a text on screen that repeats a screen's words must now use that screen's Portuguese, and a translation that does not is sent back (#10)
+- A video waiting at a gate for the creative director stayed waiting forever after a restart, because the decision job lived in an in-memory queue; with `DATABASE_URL` the job queue now lives in Postgres (table `loopreel_jobs`), and every five minutes the `resume-waiting-videos` cron queues again the decision of any video stopped at a gate (#10)
+- The still a gate judges was taken while a line was still being typed, because a chapter's mark ignored how long typing and a cursor take; the creative director sent the same storyboard back three times for it (#10)
 - A finished film no longer fails its check because its voice track ended up to 70 ms before the picture (#9)
 - The art director no longer writes notes to the reviewer where a shot's focus should describe the picture (#9)
 

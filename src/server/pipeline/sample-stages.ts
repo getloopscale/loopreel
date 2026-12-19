@@ -67,6 +67,8 @@ export const sampleScript: Script = {
 export const sampleArtPlan: ArtDirection = {
   background: 'dark',
   objects: [],
+  music:
+    'Instrumental minimal electronic at 96 BPM: soft felt piano, warm analog pad, light brushed percussion; sparse open, a lift at the shared queue, resolved end.',
   shots: [
     { transition: 'cut', focus: 'The shared inbox with approvals piling up' },
     { transition: 'fade', focus: 'One queue, each approval with its owner' },
@@ -127,6 +129,7 @@ export function sampleAnimatic(): Animatic {
           title: chapter.title,
           at: chapter.mark,
           file: `film-${language}/still-${i + 1}.jpg`,
+          product: true,
         })),
         problems: [],
       },
