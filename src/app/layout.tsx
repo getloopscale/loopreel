@@ -45,7 +45,7 @@ export default function RootLayout() {
     else setDrawerOpen(false)
   }
 
-  // The LoopScale brand (DESIGN.md at the root): dark by default, light as a full peer.
+  // The LoopScale brand: dark by default, light as a full peer.
   return (
     <ThemeProvider themes={[loopscale]} defaultTheme={loopscale.name} defaultMode="dark">
       <ConversationsProvider>

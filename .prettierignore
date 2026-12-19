@@ -11,7 +11,3 @@ coverage
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
-
-# The brand's design system, copied as it is from the LoopScale brand folder. Reformatting it here
-# would make the next copy look like a change.
-DESIGN.md

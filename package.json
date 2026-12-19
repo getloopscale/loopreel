@@ -23,9 +23,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "login:chatgpt": "tsx scripts/login-chatgpt.ts",
-    "render:object": "tsx scripts/render-scene-object.ts",
-    "design:object": "tsx scripts/design-scene-object.ts"
+    "login:chatgpt": "LOOPZERO_AUTH_HOME=${LOOPZERO_AUTH_HOME:-$HOME/.loopreel} loopzero auth login openai"
   },
   "dependencies": {
     "hast-util-sanitize": "^5.0.0",

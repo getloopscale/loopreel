@@ -28,13 +28,14 @@ All notable changes to this project are documented in this file. The format foll
 - `GET /api/videos/:id/material` returns what a reviewer judges, from the brief to the delivered films, with a URL for each picture, voice line and film (#8)
 - `GET /api/videos/:id/files/<file>` serves a video's stills, objects, voice lines and films (#8)
 - A video's art direction is real: the art director picks a dark or light background, plans one shot per beat of the script with its transition and focus, and names up to two physical objects, each designed and rendered once and kept with the video's files as `object-<name>.png` (in `LOOPREEL_VIDEO_DIR`, default `.data/videos`) (#7)
-- The art director designs a scene object from what the object must show, and `npm run design:object -- "<product>" "<object>" <out.png>` designs and renders one; a design that does not stand on the floor or fill the frame goes back to the bot with the reason (#6)
+- The art director designs a scene object from what the object must show; a design that does not stand on the floor or fill the frame goes back to the bot with the reason (#6)
 - The studio bots remember: with `LOOPMEM_URL` and `LOOPMEM_API_KEY` set, each bot reads its own instructions and notes before every run, and the notes of an owner's review are kept for the bots whose work the gate judged (#6)
 - Paid providers have a monthly cap each, 20 USD for Modal and 20 USD for ElevenLabs unless `LOOPREEL_MODAL_CAP_USD` or `LOOPREEL_ELEVENLABS_CAP_USD` say otherwise; a call reserves its worst case before it runs and records what it cost after, in the Postgres database at `DATABASE_URL`, without which LoopReel refuses to spend (#6)
-- `npm run render:object -- <object.json> <out.png>` renders a physical object for a scene in Blender 4.3.2, on a Modal sandbox with no network that ends with the render (#5)
+- A physical object for a scene is rendered in Blender 4.3.2, on a Modal sandbox with no network that ends with the render (#5)
 
 ### Changed
 
+- `npm run login:chatgpt` signs in with LoopZero's `loopzero auth login openai` and keeps the credential where it was, in `~/.loopreel` or `LOOPZERO_AUTH_HOME`; it refuses to replace a credential already stored unless given `-- --force`
 - Product screens are laid out at the size of a desktop app, 1440 css px across, and built as dense as the real product (its frame, tables of 6 to 12 rows, side panels); text on a screen may go down to 12 css px, and a line in the film is judged by the size it shows with the camera in close (#10)
 - loopzero 0.14.0 and loopzero-agents 0.10.0: build output and agent session transcripts now live outside the project, and a failed bot run reports its real error (#10)
 - loopzero-sdk 0.15.0, which signs the ChatGPT subscription in again by itself when its token is revoked early, with loopzero-memory-loopmem 0.2.12, loopzero-sandbox-modal 0.2.3 and loopzero-storage-postgres 0.8.1 (#10)

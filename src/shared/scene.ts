@@ -18,7 +18,7 @@ export const DESIGN_FRAME: Record<Ratio, { width: number; height: number }> = {
   '1:1': { width: 1080, height: 1080 },
 }
 
-/** Colours by role, from the brand's DESIGN.md; a scene never names a hex value. */
+/** Colours by role, from the brand; a scene never names a hex value. */
 export const COLOR_ROLES = ['ink', 'muted', 'accent', 'surface', 'raised', 'outline'] as const
 export const colorRoleSchema = z.enum(COLOR_ROLES)
 export type ColorRole = z.infer<typeof colorRoleSchema>
