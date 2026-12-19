@@ -32,6 +32,14 @@ ${HOW_THE_STUDIO_WORKS}`
  * an evaluator agent useful in Anthropic's "Harness design for long-running apps" (2026-03-24): a
  * separate, skeptical judge with explicit criteria, not a general "is it good".
  */
+/**
+ * Read with every gate after the brief: in a film with no narrator, the script's lines are its
+ * words on screen. Without it the director asked, round after round, to move the "voiceover" of a
+ * film with no voice onto the screen, which is where it already was.
+ */
+export const UNVOICED_REVIEW =
+  'When the request\'s "narration" is "none", the film has no narrator: it is told in words on screen over the score. Each entry\'s "voiceover" is then the words the film shows over that shot, not a voice; judge them as on-screen copy (read in a glance, at most 7 words), and read "spoken" in these criteria as "shown". Never ask to move them to the screen or to add a voice.'
+
 export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-brief': [
     '## Criteria of the brief',
@@ -42,6 +50,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   ].join('\n'),
   'approve-script': [
     '## Criteria of the script',
+    UNVOICED_REVIEW,
     'You judge the film this script plans. A script that plans lines of words where the product should be working fails here, before anyone draws it.',
     'P0. The product is the picture: in a launch or a demo, a working screen of the product by second 3 and in at least 70% of the running time, each entry naming the screen, the exact visible text, the action and the state it ends on.',
     'P0. One case: one item goes through the real workflow, seen before, during and after the operation, to a result the viewer can see. A tour of features fails.',
@@ -53,6 +62,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   ].join('\n'),
   'approve-storyboard': [
     '## Criteria of the storyboard',
+    UNVOICED_REVIEW,
     'You see one still per shot of each language, taken when the shot has settled. Judge them as frames of a finished film, as a viewer on a laptop would see them.',
     "The engine sets two things nobody on the team controls: the moment each still is taken (when the shot's last element has settled) and the film's length (the voice plus the holds the art director marks, stretched to the brief's length). Never ask to move a still or to retime the film; say what the frame must show, or which shots should hold longer.",
     'P0. The product is shown doing the work: most stills are a working screen of the product, not lines of words. A film of statements on a plain background fails, however clean.',
@@ -65,6 +75,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   ].join('\n'),
   'approve-film': [
     '## Criteria of the film',
+    UNVOICED_REVIEW,
     'You see each shot of the delivered films, in each language, as one picture of four frames in reading order: just after it starts, a third in, two thirds in, and where it settles. Judge the motion from them as a viewer would on the day it ships: what changes between the frames, whether the change is the one the shot is about, and whether anything is stuck, jumps or never arrives.',
     'P0. Every P0 criterion of the storyboard holds in the finished film: the product doing the work, readable, the case clear without sound, faithful.',
     'P0. Nothing broken: no empty or black frame, no element stuck half in, no text over text, and none of the measured problems listed with the film.',
