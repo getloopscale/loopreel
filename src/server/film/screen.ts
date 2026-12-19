@@ -14,8 +14,23 @@ import { PALETTE } from './compose'
 import { safeMarginOf } from './layout'
 import { CHROME, FONT_FILES, FONTS_DIR, RenderError } from './render'
 
-/** Text on a screen smaller than this cannot be read once the film plays on a phone. */
-export const SCREEN_MIN_TEXT_PX = 22
+/**
+ * How many film px one css px of a screen takes. A screen is laid out like a desktop app, 1440 css
+ * px across the 16:9 safe area, so it can be as dense as the real product; the camera moves in
+ * when the film needs a detail read.
+ */
+export const SCREEN_SCALE = 7 / 6
+/** Text on a screen smaller than this, in css px, reads as noise even with the camera in close. */
+export const SCREEN_MIN_TEXT_PX = 12
+
+/** The box a screen is laid out in, in css px: the safe area at {@link SCREEN_SCALE}. */
+export function screenLayoutOf(ratio: Ratio): { width: number; height: number } {
+  const box = screenBoxOf(ratio)
+  return {
+    width: Math.round(box.width / SCREEN_SCALE),
+    height: Math.round(box.height / SCREEN_SCALE),
+  }
+}
 
 /** The box a screen fills: the safe area of the film. */
 export function screenBoxOf(ratio: Ratio): Box {
@@ -27,7 +42,11 @@ export function screenBoxOf(ratio: Ratio): Box {
 const FAMILIES = ['Hanken Grotesk', 'JetBrains Mono', 'Source Serif 4']
 
 /** The page around a screen: no script, no network, the brand fonts and colours as variables. */
-export function screenPage(html: string, box: Box, background: 'dark' | 'light'): string {
+export function screenPage(
+  html: string,
+  box: { width: number; height: number },
+  background: 'dark' | 'light',
+): string {
   const fonts = FONT_FILES.map(
     (file, i) =>
       `@font-face { font-family: '${FAMILIES[i]}'; src: url('${pathToFileURL(join(FONTS_DIR, file)).href}') format('woff2'); font-weight: 100 900; }`,
@@ -58,9 +77,9 @@ const measuredSchema = z.object({
 export type DrawnScreen = { elements: Record<string, Box>; problems: string[] }
 
 /**
- * Draws the markup of a screen, its texts filled, to `output` at twice the film's scale so a
- * camera can move into it, and measures it: elements named with `data-name`, content that spills
- * out of the box, text too small to read.
+ * Draws the markup of a screen, its texts filled, laid out at {@link screenLayoutOf} and drawn to
+ * `output` at twice the film's scale so a camera can move into it, and measures it: elements named
+ * with `data-name` placed in the film, content that spills out of the box, text too small to read.
  */
 export async function drawScreen(
   screen: { name: string; html: string },
@@ -69,6 +88,7 @@ export async function drawScreen(
   output: string,
 ): Promise<DrawnScreen> {
   const box = screenBoxOf(ratio)
+  const layout = screenLayoutOf(ratio)
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
@@ -84,8 +104,12 @@ export async function drawScreen(
         void request.continue()
       else void request.abort()
     })
-    await page.setViewport({ width: box.width, height: box.height, deviceScaleFactor: 2 })
-    await page.setContent(screenPage(screen.html, box, background), {
+    await page.setViewport({
+      width: layout.width,
+      height: layout.height,
+      deviceScaleFactor: (2 * box.width) / layout.width,
+    })
+    await page.setContent(screenPage(screen.html, layout, background), {
       waitUntil: 'load',
       timeout: 30_000,
     })
@@ -125,14 +149,15 @@ export async function drawScreen(
     await page.screenshot({ path: output, type: 'png' })
 
     const problems: string[] = []
-    if (measured.overflow.width > box.width + 1 || measured.overflow.height > box.height + 1)
+    if (measured.overflow.width > layout.width + 1 || measured.overflow.height > layout.height + 1)
       problems.push(
-        `the content spills out of its ${box.width} x ${box.height} box (it needs ${measured.overflow.width} x ${measured.overflow.height}); show less or set it smaller`,
+        `the content spills out of its ${layout.width} x ${layout.height} box (it needs ${measured.overflow.width} x ${measured.overflow.height}); show less or set it smaller`,
       )
     for (const { text, size } of measured.small.slice(0, 5))
       problems.push(
         `"${text}" is set at ${size} px; text on a screen is at least ${SCREEN_MIN_TEXT_PX} px`,
       )
+    const scale = box.width / layout.width
     const elements: Record<string, Box> = {}
     for (const { name, box: b } of measured.elements) {
       if (b.width < 1 || b.height < 1) {
@@ -140,10 +165,10 @@ export async function drawScreen(
         continue
       }
       elements[name] = {
-        x: Math.round(box.x + b.x),
-        y: Math.round(box.y + b.y),
-        width: Math.round(b.width),
-        height: Math.round(b.height),
+        x: Math.round(box.x + b.x * scale),
+        y: Math.round(box.y + b.y * scale),
+        width: Math.round(b.width * scale),
+        height: Math.round(b.height * scale),
       }
     }
     return { elements, problems }

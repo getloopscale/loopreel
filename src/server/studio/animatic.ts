@@ -14,7 +14,7 @@ import {
 } from '../../shared/scene'
 import type { Timeline } from '../../shared/timeline'
 import { VIDEO_LANGUAGES, type VideoKind, type VideoLanguage } from '../../shared/video'
-import { composeFilm } from '../film/compose'
+import { cameraAt, composeFilm } from '../film/compose'
 import { chapterTimes, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
 import { keepsScreenWords, localizedAsset, screenQuoteOf } from '../../shared/screen'
@@ -122,10 +122,17 @@ export function motionSchema(
             issue(
               `scene ${i} primitive ${j} still moves at ${last.toFixed(2)} s, but the chapter can be as short as ${(limits[i] + 0.3).toFixed(2)} s; everything must be in by ${limits[i].toFixed(2)} s`,
             )
-          if (isText(p) && p.size < minTextPx(ratio))
-            issue(
-              `scene ${i} primitive ${j} sets "${p.text}" at ${p.size} px, too small to read; text in a ${ratio} film is at least ${minTextPx(ratio)} px`,
-            )
+          if (isText(p)) {
+            // A line is read at the size it shows: a camera in close on a screen enlarges it.
+            const zoom = cameraAt(scene.camera ?? [], last, frame).zoom
+            const seen = p.size * zoom
+            if (seen < minTextPx(ratio))
+              issue(
+                zoom > 1
+                  ? `scene ${i} primitive ${j} sets "${p.text}" at ${p.size} px, seen at ${Math.round(seen)} px with the camera at ${zoom}x, too small to read; text in a ${ratio} film is at least ${minTextPx(ratio)} px as seen`
+                  : `scene ${i} primitive ${j} sets "${p.text}" at ${p.size} px, too small to read; text in a ${ratio} film is at least ${minTextPx(ratio)} px`,
+              )
+          }
           if (p.kind === 'image' && !assets.includes(p.asset))
             issue(
               `scene ${i} primitive ${j} shows "${p.asset}", which is not a still of this video${assets.length ? `; use one of ${assets.join(', ')}` : '; it has none'}`,
@@ -211,7 +218,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- Place a screen as an "image" at exactly its box. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
     '- To type into a field, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
     '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
-    '- To bring the viewer close, move the camera: a scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing or on the result after it lands (zoom 1.4 to 2, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
+    '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (zoom 1.6 to 2.5, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
     '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
@@ -219,7 +226,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- A line of words that stands alone in the frame (a title card, the closing line) is set in "serif", weight 400, in sentence case, large and calm. Everything on or about a screen of the product stays "sans", and code or commands "mono".',
     "- One idea per shot, landing on the shot's focus. A standalone line of words has 2 to 7 words and is never the voice-over; text the person types on a screen can be longer.",
     `- The subject fills the frame. Keep ${margin} px clear at the frame edges; inside that safe area, the working screen of the product (or its close view) takes at least 90% of the width or 80% of the height. Make the content on it big before making the panel big: a large panel with three small labels is still an empty frame. A standalone line of words spans at least 60% of the safe width, or is set at 120 px or more.`,
-    `- Type: the text the viewer must read (the typed request, the changed value, the result) at 48 px or more; other labels at least ${minTextPx(ratio)} px. Text on a panel sits at least 40 px inside it. Line up left edges on a few shared columns. Nothing overlaps except what sits on a panel, and no text crosses another.`,
+    `- Type is judged as seen, its size times the camera zoom when it lands: the text the viewer must read (the typed request, the changed value, the result) at 48 px or more as seen; other labels at least ${minTextPx(ratio)} px as seen. A line typed into a small field of a dense screen is readable only with the camera in close. Text on a panel sits at least 40 px inside it. Line up left edges on a few shared columns. Nothing overlaps except what sits on a panel, and no text crosses another.`,
     '- Software has state: animate behavior, not entrances. The interface settles in as one group, then the viewer gets a moment to find the target before anything moves. Elements that do not change stay fixed and visible across the shot; a value that changes is replaced in place, the old one leaving at the same instant the new one comes in.',
     '- A cursor only for a pointer action: it arrives, rests, then presses ("clickAt"), and the response comes after the press. Typing only for real text entry, at about 30 characters a second ("duration" = characters / 30).',
     '- Hold the decisive result still for at least 2 seconds, and any words on screen for at least one second plus a second for every 2.5 words, before the shot ends.',

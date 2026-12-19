@@ -13,7 +13,13 @@ import {
   type ScreenSpec,
 } from '../../shared/screen'
 import type { VideoLanguage } from '../../shared/video'
-import { drawScreen, screenBoxOf, SCREEN_MIN_TEXT_PX, type DrawnScreen } from '../film/screen'
+import {
+  drawScreen,
+  screenBoxOf,
+  screenLayoutOf,
+  SCREEN_MIN_TEXT_PX,
+  type DrawnScreen,
+} from '../film/screen'
 import type { VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { ratioOf } from './animatic'
@@ -26,15 +32,16 @@ export const MAX_SCREENS = 8
 export const SCREEN_FIXES = 1
 
 export const SCREEN_TASK = (ratio: Ratio) => {
-  const { width, height } = screenBoxOf(ratio)
+  const { width, height } = screenLayoutOf(ratio)
   return [
-    "Rebuild the product's screens that the locked script and the shots show, as HTML and CSS. They are drawn to stills that fill the film's safe area, and the motion designer types, points and underlines on top of them.",
-    `- Each screen fills a box of ${width} x ${height} px exactly. Nothing may spill out of it; there is no scrolling.`,
+    "Rebuild the product's screens that the locked script and the shots show, as HTML and CSS. They are drawn to stills that fill the film's safe area, and the motion designer types, points and underlines on top of them, with a camera that moves in on the detail a shot is about.",
+    `- Each screen is laid out in a box of ${width} x ${height} css px exactly, the size of the app on a laptop. Nothing may spill out of it; there is no scrolling.`,
     '- One screen per state the film shows. A place seen before and after the change is two screens ("queue-before", "queue-after") with the same layout to the pixel, so the only thing that differs is the change. Reuse a screen when the film returns to the same state.',
     "- Faithful: only what the product does in the request. Never invent a feature, a menu or a setting it does not mention; when the real interface is unknown, build a plain, credible one in the product's own words.",
     '- Made-up data, the same throughout the film: the item, names and numbers the script uses, spelled the same on every screen.',
-    '- Built for a film, not for a desk: crop to the part of the app that matters instead of shrinking a whole app, at most one sidebar, few rows. Body text 24 px or more, the thing the shot is about 36 px or more, and nothing below ' +
-      `${SCREEN_MIN_TEXT_PX} px. Hit targets and fields large enough to see a cursor on them.`,
+    '- The whole app, as dense as the real one: its frame (a top bar with the product name, a sidebar or tabs for its places), a heading for the place, and a full working area: tables of 6 to 12 rows, lists with times, owners, statuses and counts, side panels with details, small charts drawn in CSS or inline SVG. A screen that shows three rows in an empty page reads as a mock-up; a launch film shows a product people already use.',
+    `- Real app type sizes: body 13 to 15 px, headings 18 to 28 px, the thing the shot is about 16 px or more, and nothing below ${SCREEN_MIN_TEXT_PX} px. The camera moves in on that thing, so it has to hold up when it fills a third of the frame.`,
+    '- Every region looks lived in: secondary text in var(--muted), hairline dividers in var(--outline), panels in var(--raised), status chips, avatars as initials in circles, timestamps. No placeholder boxes, no lorem ipsum, no empty columns.',
     '- Colours only from the variables var(--surface), var(--raised), var(--outline), var(--ink), var(--muted), var(--accent), and type from var(--sans) and var(--mono). One accent at a time, on the thing that changes.',
     '- Markup and a <style> block only: no script, event handlers, images, links or url() to anything but data:. Draw icons as small inline <svg> or CSS shapes.',
     '- Every visible word is a placeholder such as {{inbox-title}}, and "texts" gives it in English (en-US) and Brazilian Portuguese (pt-BR). Leave room for the Portuguese, which runs about a fifth longer. Words that are in one language on purpose whatever the film (a card labelled en-US, a sample in English) get the same string in both.',

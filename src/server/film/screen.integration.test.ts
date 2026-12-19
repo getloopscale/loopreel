@@ -10,11 +10,11 @@ import { pngSize } from './scene-object'
 
 const queue = `<style>
 .app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
-.side { background: var(--raised); padding: 40px; font-size: 26px; }
+.side { background: var(--raised); padding: 24px; font-size: 14px; }
 .main { padding: 56px; }
-h1 { font-size: 48px; margin: 0 0 32px; }
-.row { display: flex; justify-content: space-between; padding: 24px; border: 1px solid var(--outline); border-radius: 16px; font-size: 28px; }
-.note { font-size: 12px; }
+h1 { font-size: 24px; margin: 0 0 24px; }
+.row { display: flex; justify-content: space-between; padding: 12px; border: 1px solid var(--outline); border-radius: 8px; font-size: 14px; }
+.note { font-size: 10px; }
 </style>
 <div class="app"><nav class="side">Queue</nav><main class="main">
 <h1 data-name="title">Drafts to review</h1>
@@ -23,17 +23,18 @@ h1 { font-size: 48px; margin: 0 0 32px; }
 </main></div>`
 
 describe('drawScreen', { timeout: 120_000 }, () => {
-  it('draws the screen at twice the safe area and places its named elements in the film', async () => {
+  it('lays the screen out at the size of a desktop app, draws it at twice the safe area and places its named elements in the film', async () => {
     const output = join(await mkdtemp(join(tmpdir(), 'loopreel-screen-')), 'screen-queue.png')
 
     const drawn = await drawScreen({ name: 'queue', html: queue }, '16:9', 'dark', output)
 
     expect(pngSize(await readFile(output))).toEqual({ width: 3360, height: 1680 })
-    expect(drawn.elements.title?.x).toBe(120 + 320 + 56)
-    expect(drawn.elements.title?.y).toBeGreaterThanOrEqual(120 + 56)
+    // 1440 css px across the 1680 px safe area: each css px is 7/6 of a film px.
+    expect(drawn.elements.title?.x).toBe(Math.round(120 + ((320 + 56) * 7) / 6))
+    expect(drawn.elements.title?.y).toBeGreaterThanOrEqual(Math.round(120 + (56 * 7) / 6))
     expect(Object.keys(drawn.elements)).toEqual(['title', 'first-draft', 'approve'])
     expect(drawn.problems).toEqual([
-      '"Updated just now" is set at 12 px; text on a screen is at least 22 px',
+      '"Updated just now" is set at 10 px; text on a screen is at least 12 px',
     ])
   })
 
@@ -43,7 +44,7 @@ describe('drawScreen', { timeout: 120_000 }, () => {
 
     const drawn = await drawScreen({ name: 'tall', html }, '16:9', 'dark', output)
 
-    expect(drawn.problems[0]).toMatch(/^the content spills out of its 1680 x 840 box/)
+    expect(drawn.problems[0]).toMatch(/^the content spills out of its 1440 x 720 box/)
   })
 
   it('reaches no network, whatever the markup asks for', async () => {

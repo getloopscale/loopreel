@@ -80,6 +80,34 @@ describe('motionSchema', () => {
     ])
   })
 
+  it('reads a line by the size it shows once the camera has moved in on it', () => {
+    const scenes = [
+      {
+        camera: [{ at: 0, duration: 0.8, zoom: 2, x: 960, y: 540 }],
+        primitives: [
+          { ...label('Typed into a field', 1), kind: 'typing', size: 20, duration: 0.6 },
+        ],
+      },
+      { primitives: [label('Hi', 0)] },
+    ]
+    expect(issues(schema.safeParse({ scenes }))).toEqual([])
+  })
+
+  it('still sends back a line too small for the zoom it is seen at', () => {
+    const scenes = [
+      {
+        camera: [{ at: 0, duration: 0.8, zoom: 1.2, x: 960, y: 540 }],
+        primitives: [
+          { ...label('Typed into a field', 1), kind: 'typing', size: 20, duration: 0.6 },
+        ],
+      },
+      { primitives: [label('Hi', 0)] },
+    ]
+    expect(issues(schema.safeParse({ scenes }))).toEqual([
+      'scene 0 primitive 0 sets "Typed into a field" at 20 px, seen at 24 px with the camera at 1.2x, too small to read; text in a 16:9 film is at least 32 px as seen',
+    ])
+  })
+
   it('holds text in a vertical film to a larger floor, for the phone', () => {
     const vertical = motionSchema([2], [], '9:16')
     const scenes = [{ primitives: [{ ...label('Small', 0), size: 40 }] }]

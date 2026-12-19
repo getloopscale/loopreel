@@ -33,6 +33,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Product screens are laid out at the size of a desktop app, 1440 css px across, and built as dense as the real product (its frame, tables of 6 to 12 rows, side panels); text on a screen may go down to 12 css px, and a line in the film is judged by the size it shows with the camera in close (#10)
 - loopzero 0.14.0 and loopzero-agents 0.10.0: build output and agent session transcripts now live outside the project, and a failed bot run reports its real error (#10)
 - loopzero-sdk 0.15.0, which signs the ChatGPT subscription in again by itself when its token is revoked early, with loopzero-memory-loopmem 0.2.12, loopzero-sandbox-modal 0.2.3 and loopzero-storage-postgres 0.8.1 (#10)
 - The bots write and draw to the bar of Anthropic's launch films: one case followed from the input to a visible result, a working screen of the product in most of a launch or demo, a word budget per second of film, framing built around the one picture that proves the promise, and interface motion that changes state in place (#9)
