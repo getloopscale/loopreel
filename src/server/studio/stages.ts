@@ -24,6 +24,7 @@ import {
   type FilmTools,
 } from './film-stages'
 import { runStudioBot } from './ask'
+import { type ComposeScore, elevenLabsScore } from './score'
 import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
@@ -163,6 +164,8 @@ export type StudioServices = {
   drawScreen?: DrawScreen
   renderObject: RenderObject
   speak: Speak
+  /** Composes the score; without it the film has the voice alone. */
+  compose?: ComposeScore
   film: FilmTools
   /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
   videoDir?: string
@@ -173,6 +176,7 @@ const realServices: StudioServices = {
   run: runStudioBot,
   renderObject: renderObjectOnModal,
   speak: (lines, signal) => elevenLabsSpeech()(lines, signal),
+  compose: (prompt, seconds, signal) => elevenLabsScore()(prompt, seconds, signal),
   film: realFilmTools,
 }
 
@@ -188,7 +192,16 @@ export function createStudioStages(overrides: Partial<StudioServices> = {}): Vid
     narrate: (state, language, ctx) => narrate(services, state, language, ctx),
     buildAnimatic: (state, ctx) => buildAnimatic(services, state, ctx),
     compose: (state) => compose(state, services.videoDir),
-    designSound: (state) => designSound(state, services.film, services.videoDir),
+    designSound: (state, ctx) =>
+      designSound(
+        state,
+        services.film,
+        {
+          ...(services.compose ? { compose: services.compose } : {}),
+          ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+        },
+        ctx?.signal,
+      ),
     render: (state) => render(state, services.film, services.videoDir),
     review: (state) => reviewFilm(state, services.film, services.videoDir),
   }

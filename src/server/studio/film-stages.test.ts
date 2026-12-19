@@ -1,5 +1,7 @@
 import type { FilmMeasure } from '../film/floor'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
@@ -45,8 +47,13 @@ describe('designSound', () => {
     const video = state()
     const sound = await designSound(
       video,
-      { voiceTrack: async (...args) => (calls.push(args), args[2]) },
-      videoDir,
+      {
+        voiceTrack: async (...args) => (calls.push(args), args[2]),
+        scoredTrack: async () => {
+          throw new Error('a film without a score prompt is never scored')
+        },
+      },
+      { videoDir },
     )
     const root = videoDirOf(video.request.videoId, videoDir)
     const pt = sampleAnimatic().films[0]
@@ -63,6 +70,65 @@ describe('designSound', () => {
     )
     expect(calls[0]?.[1]).toBe(pt?.timeline.duration)
     expect(calls[0]?.[2]).toBe(join(root, 'voice-pt-BR.wav'))
+  })
+})
+
+describe('designSound with a score', () => {
+  const directed = { background: 'dark' as const, objects: [], shots: [] }
+  const music = 'Instrumental ambient at 90 BPM: felt piano, warm pad and soft pulse; resolved end.'
+
+  it('composes one score at the longest film and lays each narration over it', async () => {
+    const composed: [string, number][] = []
+    const scored: Parameters<FilmTools['scoredTrack']>[] = []
+    const base = state()
+    const video = { ...base, artDirection: { ...directed, music } }
+    const tools = {
+      voiceTrack: async () => {
+        throw new Error('a scored film never takes the voice alone')
+      },
+      scoredTrack: async (...args: Parameters<FilmTools['scoredTrack']>) => (
+        scored.push(args),
+        args[3]
+      ),
+    }
+    const compose = async (prompt: string, seconds: number) => (
+      composed.push([prompt, seconds]),
+      new Uint8Array([1, 2, 3])
+    )
+    const longest = Math.max(...sampleAnimatic().films.map((film) => film.timeline.duration))
+
+    const scratch = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    await designSound(video, tools, { compose, videoDir: scratch })
+    await designSound(video, tools, { compose, videoDir: scratch })
+
+    const root = videoDirOf(video.request.videoId, scratch)
+    expect(composed).toEqual([[music, Math.ceil(longest)]])
+    expect(scored.map((call) => [call[1], call[3]])).toEqual([
+      [join(root, 'score.mp3'), join(root, 'voice-pt-BR.wav')],
+      [join(root, 'score.mp3'), join(root, 'voice-en-US.wav')],
+      [join(root, 'score.mp3'), join(root, 'voice-pt-BR.wav')],
+      [join(root, 'score.mp3'), join(root, 'voice-en-US.wav')],
+    ])
+  })
+
+  it('composes again when the art direction changes the prompt', async () => {
+    const composed: string[] = []
+    const base = state()
+    const tools = { voiceTrack: async () => '', scoredTrack: async () => '' }
+    const compose = async (prompt: string) => (composed.push(prompt), new Uint8Array([1]))
+    const scratch = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+
+    await designSound({ ...base, artDirection: { ...directed, music } }, tools, {
+      compose,
+      videoDir: scratch,
+    })
+    await designSound(
+      { ...base, artDirection: { ...directed, music: `${music} Brighter.` } },
+      tools,
+      { compose, videoDir: scratch },
+    )
+
+    expect(composed).toEqual([music, `${music} Brighter.`])
   })
 })
 

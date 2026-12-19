@@ -10,7 +10,8 @@ const run = promisify(execFile)
 /**
  * A speech server that answers ElevenLabs' `POST /v1/text-to-speech/{voice}/with-timestamps` with
  * a real MP3 (one second of tone made with ffmpeg in `dir`) and an alignment that spreads the text
- * over that second. Point LoopReel at it with `ELEVENLABS_BASE_URL=<url>/v1`.
+ * over that second, and `POST /v1/music` with a low tone as long as asked. Point LoopReel at it
+ * with `ELEVENLABS_BASE_URL=<url>/v1`.
  */
 export async function startFakeElevenLabs(dir: string) {
   const mp3 = join(dir, 'tone.mp3')
@@ -28,10 +29,43 @@ export async function startFakeElevenLabs(dir: string) {
   ])
   const audio = (await readFile(mp3)).toString('base64')
   const spoken: string[] = []
+  const composed: { prompt: string; seconds: number }[] = []
   const server: Server = createServer((request, response) => {
     let body = ''
     request.on('data', (chunk: Buffer) => (body += chunk.toString()))
     request.on('end', () => {
+      if (request.method === 'POST' && /^\/v1\/music(\?|$)/.test(request.url ?? '')) {
+        const parsed: unknown = JSON.parse(body)
+        const prompt =
+          typeof parsed === 'object' && parsed !== null && 'prompt' in parsed
+            ? String(parsed.prompt)
+            : ''
+        const ms =
+          typeof parsed === 'object' && parsed !== null && 'music_length_ms' in parsed
+            ? Number(parsed.music_length_ms)
+            : 10_000
+        composed.push({ prompt, seconds: ms / 1000 })
+        const track = join(dir, `music-${ms}.mp3`)
+        run('ffmpeg', [
+          '-v',
+          'error',
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          `sine=frequency=110:duration=${ms / 1000}`,
+          '-ac',
+          '2',
+          track,
+        ])
+          .then(() => readFile(track))
+          .then((audio) => {
+            response.writeHead(200, { 'content-type': 'audio/mpeg' })
+            response.end(audio)
+          })
+          .catch((error: unknown) => response.writeHead(500).end(String(error)))
+        return
+      }
       if (
         request.method !== 'POST' ||
         !/^\/v1\/text-to-speech\/[^/]+\/with-timestamps/.test(request.url ?? '')
@@ -66,6 +100,7 @@ export async function startFakeElevenLabs(dir: string) {
   return {
     url: `http://127.0.0.1:${port}`,
     spoken,
+    composed,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   }
 }

@@ -193,6 +193,7 @@ describe('video API', { timeout: 60_000 }, () => {
       expect(film.headers.get('content-type')).toBe('video/mp4')
       expect(films[0].frames).toHaveLength(sampleScript.beats.length)
       expect(voice.spoken).toContain(sampleScript.beats[0]?.voiceover['pt-BR'])
+      expect(voice.composed.map((track) => track.prompt)).toContain(sampleArtPlan.music)
     },
   )
 

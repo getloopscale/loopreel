@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A score under every film: the art director writes one prompt for the music (genre, tempo, instruments, arc), ElevenLabs' music model composes it once per video at the film's length under the ElevenLabs cap (`ELEVENLABS_USD_PER_MUSIC_MINUTE`, default 0.15), and the narration is laid over it with LoopZero's narration mix, the music ducked under each line and faded where a film ends first (#10)
 - A Videos page lists every video ordered, newest first, orders a new one, and shows each video's state with its brief, script, art direction, narration, storyboard and films, where the owner approves, revises or rejects the gate it waits at; `GET /api/videos` returns the list (#9)
 - The creative director judges each gate by its own criteria, in three tiers, and while the film does not work at all (no product on screen, unreadable, a claim without backing) its notes are about that only, not about finish (#9)
 - A bot that ends its turn without submitting its work fails with what it said instead, so a failed stage shows why (#9)

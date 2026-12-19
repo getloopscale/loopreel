@@ -3,8 +3,10 @@
  * gain, over silence, then brought to the loudness web players expect.
  */
 import { execFile } from 'node:child_process'
-import { mkdir, rename } from 'node:fs/promises'
+import { mkdir, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
+
+import { mixNarration } from 'loopzero-sdk-tools/media'
 import { promisify } from 'node:util'
 
 import { RenderError } from './render'
@@ -58,5 +60,75 @@ export async function voiceTrack(
     )
   }
   await rename(made, output)
+  return output
+}
+
+/**
+ * The score's level before the mix, in LUFS: about where launch films with music alone sit
+ * (-20.7 LUFS measured on Anthropic's "Introducing Claude Managed Agents", 2026-12-18), so it is
+ * heard between lines and the ducking carries it under the voice.
+ */
+export const SCORE_LUFS = -20
+
+/** How long the score fades out at the end of a film it is longer than. */
+export const SCORE_TAIL_SECONDS = 1.2
+
+async function ffmpeg(args: readonly string[], what: string) {
+  try {
+    await run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], {
+      maxBuffer: 8 << 20,
+      timeout: 300_000,
+    })
+  } catch (error) {
+    const out = error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
+    throw new RenderError(`ffmpeg could not ${what}: ${out.trim().slice(-1500)}`, { cause: error })
+  }
+}
+
+/**
+ * Writes at `output` the narration over the score: the score brought to {@link SCORE_LUFS}, the
+ * voice placed and ducked over it by LoopZero's narration mix, the end faded when the score runs
+ * past the film, and the whole brought to {@link LOUDNESS}. A 48 kHz stereo WAV, `duration` long.
+ */
+export async function scoredTrack(
+  lines: readonly PlacedLine[],
+  score: string,
+  duration: number,
+  output: string,
+): Promise<string> {
+  if (lines.length === 0) throw new RangeError('a scored track needs at least one line')
+  await mkdir(dirname(output), { recursive: true })
+  const leveled = `${output}.score.wav`
+  const mixed = `${output}.mix.wav`
+  const made = `${output}.part.wav`
+  try {
+    // prettier-ignore
+    await ffmpeg([
+      '-i', score,
+      '-af', `loudnorm=I=${SCORE_LUFS}:TP=-2:LRA=${LOUDNESS.range},aresample=48000`,
+      '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
+    ], `level the score ${score}`)
+    const tail = Math.max(0, duration - SCORE_TAIL_SECONDS)
+    await mixNarration({
+      music: leveled,
+      takes: lines.map((line) => ({ file: line.file, start: line.start, gainDb: line.gainDb })),
+      duration,
+      bed: [
+        [tail, 0],
+        [duration, -40],
+      ],
+      output: mixed,
+    })
+    // prettier-ignore
+    await ffmpeg([
+      '-i', mixed,
+      '-af', `apad,atrim=0:${duration},loudnorm=I=${LOUDNESS.integrated}:TP=${LOUDNESS.truePeak}:LRA=${LOUDNESS.range},aresample=48000`,
+      '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', made,
+    ], `master the scored track ${output}`)
+    await rename(made, output)
+  } finally {
+    await rm(leveled, { force: true })
+    await rm(mixed, { force: true })
+  }
   return output
 }

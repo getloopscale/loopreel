@@ -8,7 +8,7 @@ import { composeFilm } from '../film/compose'
 import { floorProblems, measureFilm, productShare } from '../film/floor'
 import { frameAt, stripAt, stripTimes } from '../film/frames'
 import { renderFilm, writeComposition } from '../film/render'
-import { voiceTrack } from '../film/voice-track'
+import { scoredTrack, voiceTrack } from '../film/voice-track'
 import type {
   CompositionResult,
   FilmPlan,
@@ -19,12 +19,14 @@ import type {
 } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingStoryboardPartError } from './animatic'
+import { type ComposeScore, scoreOf } from './score'
 
 /** The tools the last stages call, real unless a test swaps one. */
 export type FilmTools = {
   renderFilm: typeof renderFilm
   assembleFilm: typeof assembleFilm
   voiceTrack: typeof voiceTrack
+  scoredTrack: typeof scoredTrack
   frameAt: typeof frameAt
   stripAt: typeof stripAt
   measureFilm: typeof measureFilm
@@ -34,6 +36,7 @@ export const realFilmTools: FilmTools = {
   renderFilm,
   assembleFilm,
   voiceTrack,
+  scoredTrack,
   frameAt,
   stripAt,
   measureFilm,
@@ -72,15 +75,34 @@ export async function compose(state: VideoState, videoDir?: string): Promise<Com
   return { films }
 }
 
-/** Sound: each language's narration placed where its takes start, as one track. */
+/**
+ * Sound: each language's narration placed where its takes start, as one track. Over the score when
+ * the art direction has one and a composer is given: one track composed at the longest film's
+ * length, under both languages.
+ */
 export async function designSound(
   state: VideoState,
-  tools: Pick<FilmTools, 'voiceTrack'>,
-  videoDir?: string,
+  tools: Pick<FilmTools, 'voiceTrack' | 'scoredTrack'>,
+  deps: { compose?: ComposeScore; videoDir?: string } = {},
+  signal?: AbortSignal,
 ): Promise<SoundResult> {
-  const root = videoDirOf(state.request.videoId, videoDir)
+  const root = videoDirOf(state.request.videoId, deps.videoDir)
+  const films = filmsOf(state)
+  const prompt = state.artDirection?.music
+  const score =
+    prompt && deps.compose
+      ? await scoreOf(
+          { compose: deps.compose, ...(deps.videoDir ? { videoDir: deps.videoDir } : {}) },
+          {
+            videoId: state.request.videoId,
+            prompt,
+            seconds: Math.max(...films.map((film) => film.timeline.duration)),
+          },
+          signal,
+        )
+      : undefined
   const tracks = []
-  for (const film of filmsOf(state)) {
+  for (const film of films) {
     const narration = state.narrations?.find((n) => n.language === film.language)
     if (!narration)
       throw new MissingFilmPartError(
@@ -89,15 +111,13 @@ export async function designSound(
         `the ${film.language} narration`,
       )
     const file = `voice-${film.language}.wav`
-    await tools.voiceTrack(
-      film.timeline.takes.map((take, i) => ({
-        file: join(root, narration.lines[i]?.file ?? ''),
-        start: take.start,
-        gainDb: take.gainDb,
-      })),
-      film.timeline.duration,
-      join(root, file),
-    )
+    const lines = film.timeline.takes.map((take, i) => ({
+      file: join(root, narration.lines[i]?.file ?? ''),
+      start: take.start,
+      gainDb: take.gainDb,
+    }))
+    if (score) await tools.scoredTrack(lines, score, film.timeline.duration, join(root, file))
+    else await tools.voiceTrack(lines, film.timeline.duration, join(root, file))
     tracks.push({ language: film.language, file })
   }
   return { tracks }
