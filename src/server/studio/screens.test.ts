@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../pipeline/make-video'
 import { sampleArtDirection, sampleScript } from '../pipeline/sample-stages'
-import { buildScreens, type DrawScreen } from './screens'
+import { buildScreens, elementsThatMove, type DrawScreen } from './screens'
 import type { RunBot } from './stages'
 
 const ctx = { signal: new AbortController().signal }
@@ -80,5 +80,24 @@ describe('buildScreens', () => {
     expect(messages).toHaveLength(2)
     expect(messages[1]).toContain('queue-before: the content spills out of its box')
     expect(messages[1]).toContain('queue-before: in Portuguese, the content spills out of its box')
+  })
+})
+
+describe('elementsThatMove', () => {
+  const box = (x: number, width: number) => ({ x, y: 600, width, height: 64 })
+
+  it('names an element the Portuguese text moves or resizes, so the camera and the cursor miss it', () => {
+    const english = { approve: box(300, 160), 'send-back': box(480, 180), title: box(200, 900) }
+    const portuguese = { approve: box(300, 160), 'send-back': box(480, 150), title: box(201, 900) }
+
+    expect(elementsThatMove(english, portuguese)).toEqual([
+      '"send-back" is at x 480, 180 px wide in English and x 480, 150 px wide in Portuguese; give it a fixed size and place, so both languages put it in the same spot',
+    ])
+  })
+
+  it('names an element that only one language draws', () => {
+    expect(elementsThatMove({ total: box(10, 100) }, {})).toEqual([
+      '"total" is drawn in English but not in Portuguese; name the same elements in both',
+    ])
   })
 })
