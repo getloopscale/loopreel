@@ -293,6 +293,44 @@ describe('buildAnimatic', () => {
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
   })
 
+  it('gives the motion designer the film notes with its English scenes when the film is sent back', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+      })
+    }
+    const sheetOf: SheetOf = async (dir, timeline) => ({
+      stills: timeline.chapters.map((chapter, i) => ({
+        chapter: i,
+        title: chapter.title,
+        at: chapter.mark,
+        file: join(dir, `still-${i + 1}.jpg`),
+        product: true,
+      })),
+      problems: [],
+    })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const first = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+    const sentBack: VideoState = {
+      ...state(),
+      animatic: first,
+      decisions: [
+        { gate: 'approve-film', round: 1, decision: 'revise', notes: 'The cursor clicks Aprovar.' },
+      ],
+    }
+    messages.length = 0
+
+    await buildAnimatic({ run, videoDir, sheetOf }, sentBack, ctx)
+
+    expect(messages[0]).toContain('The cursor clicks Aprovar.')
+    expect(messages[0]).toContain('"text": "hook"')
+    expect(messages[0]).not.toContain('pt hook')
+  })
+
   it('shows the Portuguese still of a screen in the Portuguese film', async () => {
     const run: RunBot = async (input) => {
       if (input.submitWith === 'submit_texts')

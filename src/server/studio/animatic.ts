@@ -262,7 +262,7 @@ export async function buildAnimatic(
     ...screens.map((screen) => screen.file),
   ]
   const background = artDirection?.background ?? 'dark'
-  const notes = revisionNotes(state, 'approve-storyboard')
+  const notes = revisionNotes(state, 'approve-storyboard') ?? revisionNotes(state, 'approve-film')
 
   const shots = asData(
     'shots',
@@ -304,7 +304,10 @@ export async function buildAnimatic(
         ...(notes && state.animatic
           ? [
               '## Your last scenes came back for revision',
-              asData('previous-version', state.animatic.films[0]?.scenes),
+              asData(
+                'previous-version',
+                state.animatic.films.find((film) => film.language === 'en-US')?.scenes,
+              ),
               'The reviewer asked for this. Address every point that concerns the picture:',
               asData('review-notes', notes),
             ]

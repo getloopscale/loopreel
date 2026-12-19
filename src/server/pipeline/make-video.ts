@@ -320,11 +320,17 @@ export function createMakeVideoWorkflow(options: {
     'approve-film': {
       id: 'make-film',
       work: async (state, ctx) => {
-        const composition = await stages.compose(state, ctx)
-        const sound = await stages.designSound({ ...state, composition }, ctx)
-        const render = await stages.render({ ...state, composition, sound }, ctx)
-        const review = await stages.review({ ...state, composition, sound, render }, ctx)
-        return { composition, sound, render, review }
+        // A film sent back is fixed in its scenes: rendering the same animatic again changes
+        // nothing, so the motion designer gets the notes first.
+        const last = state.decisions.at(-1)
+        const sentBack = last?.gate === 'approve-film' && last.decision === 'revise'
+        const animatic = sentBack ? await stages.buildAnimatic(state, ctx) : state.animatic
+        const filmed = { ...state, ...(animatic ? { animatic } : {}) }
+        const composition = await stages.compose(filmed, ctx)
+        const sound = await stages.designSound({ ...filmed, composition }, ctx)
+        const render = await stages.render({ ...filmed, composition, sound }, ctx)
+        const review = await stages.review({ ...filmed, composition, sound, render }, ctx)
+        return { ...(animatic ? { animatic } : {}), composition, sound, render, review }
       },
     },
   }
