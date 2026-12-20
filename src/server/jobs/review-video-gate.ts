@@ -2,6 +2,7 @@ import { defineWorkflowResumeJob } from 'loopzero/server/jobs'
 import { z } from 'zod'
 
 import { gateDecisionSchema, type GateDecision } from '../../shared/video'
+import { markAbandoned } from '../pipeline/abandoned'
 import { makeVideo, STAGES_RUN_SECONDS } from '../pipeline/videos'
 import { decideOnSuspend } from '../studio/runtime'
 
@@ -18,4 +19,6 @@ export default defineWorkflowResumeJob<GateDecision>('review-video-gate', {
   maxAttempts: 1,
   maxRunSeconds: STAGES_RUN_SECONDS,
   onSuspended: decideOnSuspend,
+  // A worker that dies mid stage leaves the run listed as running; recording it lets it be retried.
+  onFailed: (failure) => markAbandoned(failure),
 })

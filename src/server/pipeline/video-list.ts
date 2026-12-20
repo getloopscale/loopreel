@@ -26,6 +26,21 @@ export async function recordOrder(
   await writeWhole(join(videoDirOf(request.videoId, root), ORDER_FILE), JSON.stringify(record))
 }
 
+/** The order recorded for a video, or `undefined` when none was. */
+export async function recordedOrder(
+  videoId: string,
+  root: string = VIDEO_DIR,
+): Promise<VideoRequest | undefined> {
+  const text = await readFile(join(videoDirOf(videoId, root), ORDER_FILE), 'utf8').catch(
+    (error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+      throw error
+    },
+  )
+  if (text === undefined) return undefined
+  return videoRequestSchema.parse(JSON.parse(text))
+}
+
 /** Every recorded video with where it is now, the latest order first. */
 export async function listVideos(
   workflow: Pick<Workflow, 'listRuns' | 'history'>,
@@ -47,7 +62,7 @@ export async function listVideos(
     )
     if (text === undefined) continue
     const order = orderRecordSchema.parse(JSON.parse(text))
-    videos.push({ ...order, state: await videoStatus(workflow, order.videoId) })
+    videos.push({ ...order, state: await videoStatus(workflow, order.videoId, root) })
   }
   return videos.sort((a, b) => b.orderedAt.localeCompare(a.orderedAt))
 }

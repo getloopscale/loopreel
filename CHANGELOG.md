@@ -46,6 +46,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A video whose worker stopped mid stage, as when the server restarts, no longer shows as working for good: the job that gives up on it records it, the video shows as failed and can be tried again, even when its run had not started (#10)
 - The contact sheet flags words set large over a screen of the product, which hid the app's header in the first film told in words on screen; in such a film the window is set smaller and lower, with the words above it (#10)
 - A shot held to bring the film to the brief's length froze on screen for up to 9 s; once its picture settles, the camera now pushes in slowly to the cut (#10)
 - A score the music API refused failed the video only at the film stage, after the storyboard was approved; the score is now composed with the storyboard, at the films' length, and the film reuses it (#10)

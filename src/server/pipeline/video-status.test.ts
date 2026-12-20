@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { Workflow, type WorkflowPersistenceOptions } from 'loopzero-sdk/workflow'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { VideoRequest } from '../../shared/video.js'
 import { createMakeVideoWorkflow, type VideoStages } from './make-video.js'
 import { sampleStages } from './sample-stages.js'
+import { abandonedOf, markAbandoned, recordAbandoned } from './abandoned.js'
 import { videoStatus } from './video-status.js'
 
 const persistence: WorkflowPersistenceOptions = {
@@ -76,5 +80,58 @@ describe('videoStatus', () => {
       status: 'failed',
       afterStep: 'accept-request',
     })
+  })
+})
+
+describe('videoStatus of a video whose worker died', () => {
+  /** A workflow that lists one run as running, last touched at `updatedAt`. */
+  const runningAt = (videoId: string, updatedAt: number) => ({
+    listRuns: async () => [
+      { runId: videoId, status: 'running' as const, currentStepId: 'storyboard', updatedAt },
+    ],
+    history: async () => [],
+  })
+
+  it('reports failed when the job gave up on a run still listed as running', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'loopreel-abandoned-'))
+    const videoId = randomUUID()
+    await recordAbandoned(videoId, 'lease_expired: worker stopped', 2000, root)
+
+    expect(await videoStatus(runningAt(videoId, 1000), videoId, root)).toEqual({
+      status: 'failed',
+      afterStep: 'storyboard',
+    })
+  })
+
+  it('reports working again once a retry moved the run past the record', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'loopreel-abandoned-'))
+    const videoId = randomUUID()
+    await recordAbandoned(videoId, 'lease_expired: worker stopped', 2000, root)
+
+    expect(await videoStatus(runningAt(videoId, 3000), videoId, root)).toEqual({
+      status: 'working',
+      step: 'storyboard',
+    })
+  })
+
+  it('reports failed for a video whose first job died before its run started', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'loopreel-abandoned-'))
+    const workflow = createMakeVideoWorkflow({ stages: sampleStages, persistence })
+    const videoId = randomUUID()
+    await recordAbandoned(videoId, 'lease_expired: worker stopped', 2000, root)
+
+    expect(await videoStatus(workflow, videoId, root)).toEqual({ status: 'failed', afterStep: '' })
+  })
+})
+
+describe('markAbandoned', () => {
+  it('records the video a job gave up on, so its status turns failed', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'loopreel-abandoned-'))
+    const videoId = randomUUID()
+
+    await markAbandoned({ runId: videoId, reason: 'lease_expired', error: 'worker stopped' }, root)
+
+    const record = await abandonedOf(videoId, root)
+    expect(record?.reason).toBe('lease_expired: worker stopped')
   })
 })
