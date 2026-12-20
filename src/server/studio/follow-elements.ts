@@ -87,6 +87,33 @@ function follow(point: Point, pairs: readonly Pair[]): Point {
   return { x: Math.round(moved.x * 10) / 10, y: Math.round(moved.y * 10) / 10 }
 }
 
+const inside = (point: Point, box: Box) =>
+  point.x >= box.x &&
+  point.x <= box.x + box.width &&
+  point.y >= box.y &&
+  point.y <= box.y + box.height
+
+const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+
+/**
+ * The centre of a shot moved as far as the element it is centred in moves in Portuguese. A shot
+ * frames a region, not a spot of a text: taking it along a sentence that grows, as a cursor is,
+ * slid one Portuguese close-up 219 px right, off the start of the field it was meant to show.
+ * A centre outside every element stays where it is.
+ */
+function followCentre(point: Point, pairs: readonly Pair[]): Point {
+  const pair = pairs
+    .filter((p) => inside(point, p.english))
+    .sort((a, b) => area(a.english) - area(b.english))[0]
+  if (!pair) return point
+  const en = centreOf(pair.english)
+  const pt = centreOf(pair.portuguese)
+  return {
+    x: Math.round((point.x + pt.x - en.x) * 10) / 10,
+    y: Math.round((point.y + pt.y - en.y) * 10) / 10,
+  }
+}
+
 function followPrimitive(primitive: Primitive, pairs: readonly Pair[]): Primitive {
   switch (primitive.kind) {
     case 'cursor':
@@ -143,7 +170,7 @@ export function followElements(
       ...scene,
       primitives: scene.primitives.map((primitive) => followPrimitive(primitive, pairs)),
       ...(scene.camera
-        ? { camera: scene.camera.map((move) => ({ ...move, ...follow(move, pairs) })) }
+        ? { camera: scene.camera.map((move) => ({ ...move, ...followCentre(move, pairs) })) }
         : {}),
     }
   })

@@ -53,6 +53,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A camera move in the Portuguese film keeps the shot of the English one: its centre moves only as far as the element it sits in moves, instead of sliding along a translated sentence that grows, which cut the start of an edited field out of a close-up (#10)
 - The stills a gate judges are drawn at the film's own size; at half of it, the creative director misread small screen text and sent back storyboards for words it saw run together that were spaced on screen (#10)
 - The still of a scrolling list paints the rows below the bottom of the screen; every box around the list clipped them at the screen's height, so the film scrolled into a blank list (#10)
 - An edited field leaves the screen on the frame its screen swaps to the next state, so the typed line and the new still never show the same sentence twice (#10)

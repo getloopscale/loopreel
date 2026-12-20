@@ -92,6 +92,26 @@ describe('followElements', () => {
     expect(scene?.camera?.[0]).toMatchObject({ x: 610, y: 540 })
   })
 
+  it('keeps a camera aimed just past the end of a text that grows in Portuguese where it is', () => {
+    // The phrase ends at 600 in English and at 760 in Portuguese; the shot is centred past it.
+    const [scene] = followElements(
+      [sceneWith([], [{ at: 0, duration: 0.3, zoom: 1.4, x: 610, y: 520 }])],
+      [screen],
+    )
+
+    expect(scene?.camera?.[0]).toMatchObject({ x: 610, y: 520 })
+  })
+
+  it('moves a camera centred on an element by as much as the element moves, not along its text', () => {
+    // A centre at the start of the phrase moves with its middle, 110 px right and 20 px down.
+    const [scene] = followElements(
+      [sceneWith([], [{ at: 0, duration: 0.3, zoom: 2, x: 410, y: 520 }])],
+      [screen],
+    )
+
+    expect(scene?.camera?.[0]).toMatchObject({ x: 520, y: 540 })
+  })
+
   it('leaves a point that sits on no named element where it is', () => {
     const cursor = {
       kind: 'cursor' as const,
