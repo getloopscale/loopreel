@@ -193,7 +193,40 @@ function buildEdit(p: Extract<Primitive, { kind: 'edit' }>, id: string, start: n
   }
 }
 
-function build(p: Primitive, id: string, start: number, chapterEnd: number): Built {
+/** One frame of the film: a swap of screen states happens within it. */
+const FRAME_SECONDS = 1 / 30
+
+/**
+ * The images of a scene that swap one screen state for another: each pair shares a box, and one
+ * comes in at the instant the other leaves. Indexes of the outgoing and the incoming image.
+ */
+function swapsOf(primitives: readonly Primitive[]): { out: Set<number>; in: Set<number> } {
+  const out = new Set<number>()
+  const incoming = new Set<number>()
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.5
+  primitives.forEach((a, i) => {
+    if (a.kind !== 'image' || a.leave === undefined) return
+    const leave = a.leave
+    primitives.forEach((b, j) => {
+      if (b.kind !== 'image' || j === i) return
+      const shared =
+        same(a.x, b.x) && same(a.y, b.y) && same(a.width, b.width) && same(a.height, b.height)
+      if (shared && Math.abs(b.at - leave) < 0.05) {
+        out.add(i)
+        incoming.add(j)
+      }
+    })
+  })
+  return { out, in: incoming }
+}
+
+function build(
+  p: Primitive,
+  id: string,
+  start: number,
+  chapterEnd: number,
+  swappedIn = false,
+): Built {
   switch (p.kind) {
     case 'edit':
       return buildEdit(p, id, start)
@@ -325,7 +358,9 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
       return {
         html: imageHtml(p, id),
         tracks: [
-          riseTrack(id, start, 65, 0.05),
+          // A new state of the screen already on show replaces it in place, so only what changed
+          // moves; a screen that comes in on its own rises into place.
+          swappedIn ? fadeTrack(id, start, FRAME_SECONDS, 0, 1) : riseTrack(id, start, 65, 0.05),
           {
             target: `${id}i`,
             start,
@@ -576,14 +611,16 @@ export function composeFilm(
     const id = `c${i}`
     const intro = transitionTrack(id, chapter.transition, chapter.start, frame)
     if (intro) tracks.push(intro)
+    const swaps = swapsOf(scenes[i].primitives)
     const parts = scenes[i].primitives.map((primitive, j) => {
       const pid = `${id}p${j}`
       const start = chapter.start + primitive.at
-      const built = build(primitive, pid, start, clipEnd)
+      const built = build(primitive, pid, start, clipEnd, swaps.in.has(j))
       tracks.push(...built.tracks)
       texts.push(...built.texts)
       if (primitive.leave === undefined) return built.html
-      tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
+      const fade = swaps.out.has(j) ? FRAME_SECONDS : LEAVE_SECONDS
+      tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, fade, 1, 0))
       return `<div class="leave" id="${pid}l">${built.html}</div>`
     })
     // A shot left still after it settles keeps breathing, so no picture freezes on screen.

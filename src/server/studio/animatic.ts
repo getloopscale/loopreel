@@ -120,6 +120,35 @@ function scenesOf(
   return placeEdits(aimCamera(scenes, screens, ratio, 'en-US'), screens, 'en-US')
 }
 
+/**
+ * The panels that sit wholly inside a product screen while it shows: a mask that hides part of
+ * the screen or fakes a state the screens already draw. Each by its index, with the screen's asset.
+ */
+function panelsOverScreens(
+  primitives: readonly Primitive[],
+  screens: readonly { file: string }[],
+): { panel: number; asset: string }[] {
+  const shows = (p: { at: number; leave?: number }) => [p.at, p.leave ?? Infinity] as const
+  const found: { panel: number; asset: string }[] = []
+  primitives.forEach((panel, i) => {
+    if (panel.kind !== 'panel') return
+    const [from, to] = shows(panel)
+    const under = primitives.find((image) => {
+      if (image.kind !== 'image' || !screens.some((s) => s.file === image.asset)) return false
+      const [start, end] = shows(image)
+      const together = from < end && start < to
+      const inside =
+        panel.x >= image.x &&
+        panel.y >= image.y &&
+        panel.x + panel.width <= image.x + image.width &&
+        panel.y + panel.height <= image.y + image.height
+      return together && inside
+    })
+    if (under?.kind === 'image') found.push({ panel: i, asset: under.asset })
+  })
+  return found
+}
+
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
   const ends = [p.at, p.leave ?? 0]
@@ -166,6 +195,15 @@ export function motionSchema(
             code: 'custom',
             path: ['scenes', i, 'primitives', primitive],
             message: `scene ${i} primitive ${primitive}: ${problem}`,
+          }),
+        ),
+      )
+      scenes.forEach((scene, i) =>
+        panelsOverScreens(scene.primitives, localized).forEach(({ panel, asset }) =>
+          ctx.addIssue({
+            code: 'custom',
+            path: ['scenes', i, 'primitives', panel],
+            message: `scene ${i} primitive ${panel} lays a panel over the screen "${asset}"; a panel never hides or fakes part of a product screen. To show the screen change, place the still of the state that shows it in the same box at the instant of the change`,
           }),
         ),
       )
@@ -341,7 +379,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- Place a screen as an "image" at exactly its box, in its window: "chrome" "browser" for a web app, with "title" its address (such as app.acme.io/queue), "app" for a desktop app, with "title" its name, "terminal" for a command line, with "title" the shell; the bar is drawn above the box and the stage shows around the window. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
     '- To show a field of a screen being edited, use "edit" ({ "kind": "edit", "field", "text", "at", "selectFor", "duration" }): "field" names the element of a placed screen, its current text shows selected for "selectFor" seconds (0.4 to 1), then "text" is typed in its place over "duration" in the field\'s own type, size and colours, and the caret stays after the last character. The engine places it on the field in each language, so it never spills out, overlaps the old text or loses contrast. Hold the finished line at least 1.5 s before the shot moves on.',
     '- To type into a field with no text to replace, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
-    '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
+    '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves: the engine swaps them on one frame. Pick the screen whose state matches the moment of the shot, and never lay a panel over a screen to hide or reveal part of it.',
     '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "frame", "shot" }: "frame" names the elements of a placed screen the viewer must read whole (the field with its label, the title with its description, the button the pointer aims at), and "shot" says how close to come ("medium", "close" or "detail"). The engine works out the zoom and the centre that show those elements whole with a clear margin, in each language, so name every element the moment needs rather than one point of it. A move may give "zoom" (1 to 2.5), "x" and "y" instead, for a point no element names. Everything laid over a screen moves with the camera, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading. Vary the shots across the film: a wide look at the product, then medium, close and detail shots, never the same framing three shots in a row.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
     '- Draw a screen with panels and labels only when no built screen shows that place.',

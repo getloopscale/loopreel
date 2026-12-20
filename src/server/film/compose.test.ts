@@ -236,6 +236,47 @@ describe('composeFilm', () => {
   })
 })
 
+describe('composeFilm screen swaps', () => {
+  const still = (asset: string, at: number, leave?: number) => ({
+    kind: 'image',
+    asset,
+    x: 320,
+    y: 340,
+    width: 1280,
+    height: 640,
+    at,
+    ...(leave === undefined ? {} : { leave }),
+  })
+
+  it('swaps one screen state for the next at once, where they share a box', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-list.png', 0, 1.2), still('screen-open.png', 1.2)]), scene([])],
+      '16:9',
+    )
+
+    const leave = tracks.find((track) => track.target === 'c0p0l')
+    expect(leave?.duration).toBeLessThanOrEqual(1 / 30)
+    // The incoming state does not rise: it is there, in place, on the frame the old one goes.
+    const swap = tracks.find((track) => track.target === 'c0p1')
+    expect(swap).toMatchObject({ start: 1.2 })
+    expect(swap?.duration).toBeLessThanOrEqual(1 / 30)
+    expect(swap?.keyframes.some((k) => 'transform' in k)).toBe(false)
+  })
+
+  it('still lets a screen that comes in on its own rise into place', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-list.png', 0.5)]), scene([])],
+      '16:9',
+    )
+
+    expect(tracks.find((track) => track.target === 'c0p0')?.keyframes[0]).toMatchObject({
+      opacity: 0,
+    })
+  })
+})
+
 describe('sceneSchema', () => {
   it('refuses an asset that is a path', () => {
     const result = sceneSchema.safeParse({

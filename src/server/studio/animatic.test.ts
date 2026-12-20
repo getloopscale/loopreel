@@ -280,6 +280,17 @@ describe('motionSchema framed camera', () => {
     )
   })
 
+  it('sends back a panel laid over a product screen', () => {
+    const mask = { kind: 'panel' as const, x: 400, y: 600, width: 600, height: 80, at: 0, leave: 1 }
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ primitives: [image, mask] }],
+    })
+
+    expect(issues(result)).toContain(
+      'scene 0 primitive 1 lays a panel over the screen "screen-queue.png"; a panel never hides or fakes part of a product screen. To show the screen change, place the still of the state that shows it in the same box at the instant of the change',
+    )
+  })
+
   it('takes a framed move with no zoom or point of its own', () => {
     const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
       scenes: [{ camera: [{ at: 0.5, duration: 1, frame: ['approve'] }], primitives: [image] }],

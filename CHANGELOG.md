@@ -52,6 +52,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A film with music alone reaches the -16 LUFS it is mastered to. A score whose peaks sit far over its loudness lost part of the master gain to the limiter and came out near -18.5 LUFS; the master now measures and aims its gain until it lands within 0.3 LU (#10)
+- A screen that changes state swaps to the next still on one frame instead of rising in over the old one, and a panel laid over a product screen to hide or reveal part of it goes back to the motion designer, so the film never shows two states of the screen at once (#10)
 - The creative director reviews a film told in words on screen without its timed narration lines, which read like recorded takes; it kept asking to remove audio that never plays (#10)
 - The layout check measures the Portuguese film as well as the English one, and the motion designer fixes a line squeezed, cut or overlapping only in Portuguese before the storyboard is reviewed; a typed or labelled line on a screen element gets the width that element has in Portuguese (#10)
 - The Portuguese film aims its cursor, typing, underlines, checks and camera at where the Portuguese screen draws each named element, so a phrase that runs longer in Portuguese is still the one selected and edited; both films used the English positions, and the screens had to hold every element at one size in both languages (#10)
