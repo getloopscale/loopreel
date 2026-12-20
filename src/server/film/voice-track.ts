@@ -153,22 +153,44 @@ async function integratedLoudness(file: string): Promise<number> {
  * `loudnorm` pass guessed its gain as it went and left a score that starts loud and fades 3 LU
  * under the target.
  */
+/** How close to {@link LOUDNESS} a master lands, in LU. */
+const MASTER_TOLERANCE_LU = 0.3
+/** The most gains a master tries on its input before it gives up. */
+const MASTER_PASSES = 6
+
 async function master(input: string, output: string): Promise<void> {
   const ceiling = 10 ** (MASTER_CEILING_DB / 20)
-  let current = input
-  for (const pass of [1, 2]) {
-    const gain = LOUDNESS.integrated - (await integratedLoudness(current))
-    const made = `${output}.pass${pass}.wav`
+  const made = `${output}.master.wav`
+  const limited = async (gain: number) => {
     // prettier-ignore
     await ffmpeg([
-      '-i', current,
+      '-i', input,
       '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${ceiling.toFixed(4)}:attack=1:release=60:level=0,aresample=48000`,
       '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', made,
     ], `master ${input}`)
-    if (current !== input) await rm(current, { force: true })
-    current = made
+    return integratedLoudness(made)
   }
-  await rename(current, output)
+  // The input is limited once, at a gain found by measuring: a score whose peaks sit far over its
+  // loudness loses part of any gain to the limiter, so each try aims by how the last two answered.
+  let gain = LOUDNESS.integrated - (await integratedLoudness(input))
+  let loudness = await limited(gain)
+  let before: { gain: number; loudness: number } | undefined
+  for (let pass = 2; Math.abs(LOUDNESS.integrated - loudness) > MASTER_TOLERANCE_LU; pass++) {
+    if (pass > MASTER_PASSES) {
+      await rm(made, { force: true })
+      throw new RenderError(
+        `could not bring ${input} to ${LOUDNESS.integrated} LUFS in ${MASTER_PASSES} tries; it reached ${loudness.toFixed(1)} LUFS`,
+      )
+    }
+    const slope =
+      before && Math.abs(gain - before.gain) > 0.01
+        ? (loudness - before.loudness) / (gain - before.gain)
+        : 0.5
+    before = { gain, loudness }
+    gain += (LOUDNESS.integrated - loudness) / Math.max(0.1, slope)
+    loudness = await limited(gain)
+  }
+  await rename(made, output)
 }
 
 /**

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -148,6 +148,63 @@ describe('scoredTrack with no voice', { timeout: 120_000 }, () => {
     expect(Number(JSON.parse(stdout).streams[0].duration)).toBeCloseTo(7, 1)
     expect(Math.abs(integrated - LOUDNESS.integrated)).toBeLessThan(1.5)
     expect((await scoreDb(only, 2.6, 3.4)) - (await scoreDb(only, 6.8, 7))).toBeGreaterThan(15)
+  })
+})
+
+/**
+ * A score with the shape of a real one: a soft bed under a kick every quarter second, its peaks
+ * some 20 dB over its loudness, written as a 16-bit stereo WAV.
+ */
+async function punchyScore(file: string, seconds: number): Promise<string> {
+  const rate = 48000
+  const frames = rate * seconds
+  const data = Buffer.alloc(frames * 4)
+  for (let i = 0; i < frames; i++) {
+    const t = i / rate
+    const kick = Math.sin(2 * Math.PI * 150 * t) * Math.exp(-(t % 0.25) * 60)
+    const sample = 0.03 * Math.sin(2 * Math.PI * 220 * t) + 0.9 * kick
+    const value = Math.round(Math.max(-1, Math.min(1, sample)) * 32767)
+    data.writeInt16LE(value, i * 4)
+    data.writeInt16LE(value, i * 4 + 2)
+  }
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0)
+  header.writeUInt32LE(36 + data.length, 4)
+  header.write('WAVEfmt ', 8)
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(2, 22)
+  header.writeUInt32LE(rate, 24)
+  header.writeUInt32LE(rate * 4, 28)
+  header.writeUInt16LE(4, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36)
+  header.writeUInt32LE(data.length, 40)
+  await writeFile(file, Buffer.concat([header, data]))
+  return file
+}
+
+describe('scoredTrack with a quiet score of loud peaks', { timeout: 300_000 }, () => {
+  it('brings a film with music alone up to web loudness', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-dynamic-score-'))
+    const score = await punchyScore(join(dir, 'score.wav'), 20)
+
+    const only = await scoredTrack([], score, 18, join(dir, 'music.wav'))
+
+    const { stderr } = await run('ffmpeg', [
+      '-nostdin',
+      '-i',
+      only,
+      '-af',
+      'ebur128',
+      '-f',
+      'null',
+      '-',
+    ])
+    const integrated = Number(
+      /I:\s+(-?[\d.]+) LUFS/.exec(stderr.slice(stderr.lastIndexOf('Summary')))?.[1],
+    )
+    expect(Math.abs(integrated - LOUDNESS.integrated)).toBeLessThan(0.5)
   })
 })
 
