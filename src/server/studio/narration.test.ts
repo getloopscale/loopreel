@@ -15,6 +15,7 @@ import {
   NarrationOverCapError,
   narrationSettings,
   readingSeconds,
+  CLOSE_UP_SECONDS,
   MIN_READING_SECONDS,
   type Speak,
 } from './narration'
@@ -79,7 +80,10 @@ describe('narrate', () => {
 
     expect(speech.asked).toEqual([])
     const first = sampleScript.beats[0]?.voiceover['en-US'] ?? ''
-    expect(narration.lines[0]).toEqual({ text: first, seconds: readingSeconds(first) })
+    expect(narration.lines[0]).toEqual({
+      text: first,
+      seconds: readingSeconds(first) + CLOSE_UP_SECONDS,
+    })
   })
 
   it('stops, naming the cost, when the narration does not fit under the cap', async () => {

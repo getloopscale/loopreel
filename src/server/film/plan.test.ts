@@ -6,6 +6,7 @@ import {
   fillToLength,
   HOLD_MAX_SECONDS,
   markOf,
+  revealOf,
   MIN_CHAPTER_SECONDS,
   SETTLE_SECONDS,
   timelineOf,
@@ -93,6 +94,22 @@ describe('fillToLength', () => {
     const planned = [2, 3].map(chapter)
 
     expect(fillToLength(planned, [1, 1], 3, fps)).toEqual(planned)
+  })
+})
+
+describe('revealOf', () => {
+  it('marks the words of a shot just before they leave for the close-up', () => {
+    const leaving: Scene = {
+      ...scene(0.2),
+      primitives: scene(0.2).primitives.map((p) => ({ ...p, leave: 3 })),
+      camera: [{ at: 3.2, duration: 1, zoom: 2, x: 960, y: 540 }],
+    }
+
+    expect(revealOf(leaving, 10, 16)).toBeCloseTo(12.9, 9)
+  })
+
+  it('has nothing to mark in a shot whose words stay', () => {
+    expect(revealOf(scene(0.2), 10, 16)).toBeUndefined()
   })
 })
 

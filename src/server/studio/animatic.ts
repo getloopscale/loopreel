@@ -30,6 +30,7 @@ import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
 import { asData, notesInForce, type RunBot } from './stages'
+import { CLOSE_UP_SECONDS } from './narration'
 import { judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
@@ -284,7 +285,7 @@ export const UNVOICED_MOTION = [
   '- Set the words of each shot exactly as given, never reworded: the script that holds them is approved and locked.',
   '- Set the words of each shot as one "text", large (64 to 120 px in a 16:9 frame), in the serif face for a title card on the stage alone or in the sans face above or beside a window. Never over the window: the sheet flags words that large covering a screen.',
   '- In a shot with a window and words, make room: scale the window to 1280 px wide, its height in the same proportion as its box, centred across the frame with its screen at y 340, and set the words centred between y 130 and y 290. In a 9:16 frame, scale it to 720 px wide with its screen at y 560 and the words above it. Element coordinates scale with the window.',
-  '- Bring them in early (by 0.6 s) and keep them on screen until the shot ends, so they can be read: the shot already lasts as long as its words take to read.',
+  '- Bring them in early (by 0.6 s). The shot lasts as long as its words take to read, then a beat more for a close-up: in a shot with a window, the words "leave" at the shot\'s "wordsLeaveAt", and right after (at "wordsLeaveAt" plus 0.1 s, over 0.8 to 1 s) the camera moves in on the element the shot is about (zoom 1.6 to 2.2), so the viewer sees up close the value, the badge or the button the words named. A shot of words alone keeps its words to the end.',
   '- The words say it once: never repeat them as a label inside the screen or in another text of the same shot.',
 ].join('\n')
 
@@ -357,6 +358,9 @@ export async function buildAnimatic(
       onScreen: script?.beats[i]?.onScreen,
       [unvoiced ? 'words' : 'voiceover']: script?.beats[i]?.voiceover['en-US'],
       everythingInBySeconds: Number(limits[i].toFixed(2)),
+      ...(unvoiced
+        ? { wordsLeaveAt: Number((limits[i] + 0.3 - CLOSE_UP_SECONDS).toFixed(2)) }
+        : {}),
     })),
   )
   const compose = (fix?: { scenes: Scene[]; problems: SheetProblem[] }) =>

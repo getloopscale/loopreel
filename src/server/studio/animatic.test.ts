@@ -332,6 +332,29 @@ describe('buildAnimatic', () => {
     expect(tasks[0]?.message).not.toContain('"voiceover"')
   })
 
+  it('tells the motion designer when the words of a shot leave for its close-up', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith !== 'submit_scenes')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({ primitives: [label(beat.beat, 0.2)] })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const base = state()
+
+    await buildAnimatic(
+      { run, videoDir, sheetOf },
+      { ...base, request: { ...base.request, narration: 'none' } },
+      ctx,
+    )
+
+    expect(messages[0]).toMatch(/"wordsLeaveAt": \d/)
+  })
+
   it('holds the marked shots until each film is as long as the brief asks', async () => {
     const run: RunBot = async (input) =>
       input.submitWith === 'submit_scenes'

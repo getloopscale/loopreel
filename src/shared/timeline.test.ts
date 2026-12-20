@@ -119,6 +119,16 @@ describe('chapterFrames', () => {
 })
 
 describe('contactSheet', () => {
+  it('adds a still of the words before they leave, ahead of the settled close-up', () => {
+    const [first] = loopscale.chapters
+    const revealed = { ...loopscale, chapters: [{ ...first!, reveal: first!.mark - 0.5 }] }
+
+    expect(contactSheet(revealed).map((still) => still.at)).toEqual([
+      first!.mark - 0.5,
+      first!.mark,
+    ])
+  })
+
   it('lists one still per chapter at its mark', () => {
     const sheet = contactSheet(loopscale)
     expect(sheet).toHaveLength(19)

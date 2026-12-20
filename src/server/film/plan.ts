@@ -103,6 +103,22 @@ export function markOf(scene: Scene, start: number, end: number): number {
   return Math.min(start + settled, end - 0.1)
 }
 
+/** How long before the words leave their still is taken, so they are whole on it. */
+const REVEAL_LEAD_SECONDS = 0.1
+
+/**
+ * The instant before the first text of a shot leaves, when its words and the wide screen are on
+ * view, for a second still ahead of the close-up that follows. `undefined` when no text leaves.
+ */
+export function revealOf(scene: Scene, start: number, end: number): number | undefined {
+  const leaves = scene.primitives
+    .filter((p) => p.kind === 'words' || p.kind === 'label' || p.kind === 'typing')
+    .flatMap((p) => (p.leave === undefined ? [] : [p.leave]))
+  if (leaves.length === 0) return undefined
+  const at = start + Math.min(...leaves) - REVEAL_LEAD_SECONDS
+  return at > start && at < markOf(scene, start, end) ? at : undefined
+}
+
 /** A shot still for longer than this after it settles gets a slow push of the camera. */
 export const DRIFT_AFTER_SECONDS = 2
 /** How far the push goes, as a factor of the zoom the camera already has. */
@@ -159,6 +175,7 @@ export function timelineOf(
       end: times[i].end,
       transition: chapter.transition,
       mark: markOf(scenes[i], times[i].start, times[i].end),
+      reveal: revealOf(scenes[i], times[i].start, times[i].end),
     })),
     takes: chapters.map((chapter, i) => ({
       start: times[i].voice,

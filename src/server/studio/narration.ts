@@ -132,6 +132,12 @@ export function readingSeconds(text: string): number {
   return Math.max(MIN_READING_SECONDS, 1 + words / 2.5)
 }
 
+/**
+ * What a line of words on screen holds past its reading: the words leave and the camera moves in
+ * on the element the shot is about, so the dense screen is seen up close.
+ */
+export const CLOSE_UP_SECONDS = 1.5
+
 export async function narrate(
   deps: { speak: Speak; videoDir?: string },
   state: VideoState,
@@ -143,7 +149,10 @@ export async function narrate(
   const lines = script.beats.map((beat) => beat.voiceover[language])
   // A film told in words on screen has no voice: each line holds as long as it takes to read.
   if (narrationOf(request) === 'none')
-    return { language, lines: lines.map((text) => ({ text, seconds: readingSeconds(text) })) }
+    return {
+      language,
+      lines: lines.map((text) => ({ text, seconds: readingSeconds(text) + CLOSE_UP_SECONDS })),
+    }
   const batch = await deps.speak(lines, ctx.signal)
   if (batch.status === 'over_cap')
     throw new NarrationOverCapError(request.videoId, language, batch.costUsd)

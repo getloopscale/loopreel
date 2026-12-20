@@ -36,6 +36,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- A film with no narrator holds each line 1.5 s past its reading for a close-up: the words leave and the camera moves in on the element they named, and the gate gets a still of the words before they leave besides the close-up (#10)
 - The strategist, the scriptwriter and the motion designer now work from the criteria the creative director judges their gate by, so a script is written to the bar it is judged against rather than learning it one round at a time (#10)
 - `npm run login:chatgpt` signs in with LoopZero's `loopzero auth login openai` and keeps the credential where it was, in `~/.loopreel` or `LOOPZERO_AUTH_HOME`; it refuses to replace a credential already stored unless given `-- --force`
 - Product screens are laid out at the size of a desktop app, 1440 css px across, and built as dense as the real product (its frame, tables of 6 to 12 rows, side panels); text on a screen may go down to 12 css px, and a line in the film is judged by the size it shows with the camera in close (#10)

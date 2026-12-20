@@ -26,6 +26,11 @@ export const chapterSchema = z.object({
   transition: transitionSchema,
   /** The instant the chapter's picture is complete: the still a gate judges. */
   mark: seconds,
+  /**
+   * The instant before the chapter's words leave for a close-up, when the words and the whole
+   * screen are on view: a second still, so a gate sees what the settled close-up no longer shows.
+   */
+  reveal: seconds.optional(),
 })
 export type Chapter = z.infer<typeof chapterSchema>
 
@@ -76,6 +81,14 @@ export const timelineSchema = z
         issue(['chapters', i, 'end'], `chapter ${i} is shorter than its transition`)
       if (chapter.mark < chapter.start || chapter.mark >= chapter.end)
         issue(['chapters', i, 'mark'], `chapter ${i} marks ${chapter.mark}, outside it`)
+      if (
+        chapter.reveal !== undefined &&
+        (chapter.reveal < chapter.start || chapter.reveal >= chapter.mark)
+      )
+        issue(
+          ['chapters', i, 'reveal'],
+          `chapter ${i} reveals at ${chapter.reveal}, not before its mark`,
+        )
       if (i === 0 && chapter.transition !== 'cut')
         issue(['chapters', 0, 'transition'], 'the first chapter has nothing to transition from')
     })
@@ -106,11 +119,12 @@ export function chapterFrames(timeline: Timeline, index: number): { first: numbe
 
 /** The stills a gate judges: one per chapter, at the moment its picture is complete. */
 export function contactSheet(timeline: Timeline): { chapter: number; title: string; at: number }[] {
-  return timeline.chapters.map((chapter, i) => ({
-    chapter: i,
-    title: chapter.title,
-    at: chapter.mark,
-  }))
+  return timeline.chapters.flatMap((chapter, i) => [
+    ...(chapter.reveal === undefined
+      ? []
+      : [{ chapter: i, title: chapter.title, at: chapter.reveal }]),
+    { chapter: i, title: chapter.title, at: chapter.mark },
+  ])
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
