@@ -252,6 +252,43 @@ describe('motionSchema camera', () => {
   })
 })
 
+describe('motionSchema framed camera', () => {
+  const screens = [
+    {
+      asset: 'screen-queue.png',
+      box: { x: 120, y: 120, width: 1680, height: 840 },
+      elements: { approve: { x: 900, y: 500, width: 200, height: 40 } },
+    },
+  ]
+  const image = {
+    kind: 'image' as const,
+    asset: 'screen-queue.png',
+    x: 120,
+    y: 120,
+    width: 1680,
+    height: 840,
+    at: 0,
+  }
+
+  it('sends back a framed move naming an element no placed screen has', () => {
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ camera: [{ at: 0.5, duration: 1, frame: ['publish'] }], primitives: [image] }],
+    })
+
+    expect(issues(result)).toContain(
+      'scene 0 camera move 0 frames "publish", which no screen placed in the scene names; frame elements listed under that screen\'s "elements"',
+    )
+  })
+
+  it('takes a framed move with no zoom or point of its own', () => {
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ camera: [{ at: 0.5, duration: 1, frame: ['approve'] }], primitives: [image] }],
+    })
+
+    expect(issues(result)).toEqual([])
+  })
+})
+
 describe('buildAnimatic', () => {
   const state = (): VideoState => ({
     request: {
@@ -613,5 +650,59 @@ describe('buildAnimatic', () => {
       animatic.films.find((film) => film.language === language)?.scenes[0]?.primitives[1]
     expect(cursorIn('pt-BR')).toMatchObject({ to: { x: 610, y: 540 } })
     expect(cursorIn('en-US')).toMatchObject({ to: { x: 500, y: 520 } })
+  })
+
+  it('aims a framed camera move at its elements as each language draws them', async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          camera: [{ at: 0.2, duration: 0.8, frame: ['approve'], shot: 'medium' }],
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: { approve: { x: 900, y: 500, width: 200, height: 40 } },
+            portugueseElements: { approve: { x: 960, y: 520, width: 300, height: 40 } },
+            texts: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    const moveIn = (language: string) =>
+      animatic.films.find((film) => film.language === language)?.scenes[0]?.camera?.[0]
+    expect(moveIn('en-US')).toMatchObject({ zoom: 1.4, x: 1000, y: 520 })
+    expect(moveIn('pt-BR')).toMatchObject({ zoom: 1.4, x: 1110, y: 540 })
   })
 })

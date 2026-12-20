@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A camera move can name the screen elements a shot must show and how close it comes (medium, close or detail). The engine works out the zoom and the centre that keep those elements whole inside a clear margin, separately for the English and the Portuguese screens, and sends back a move that names an element the scene does not place (#10)
 - An order chooses how the film tells its story and where it plays. With no narrator, the script is written as words to read, the film sets them on screen and holds each line long enough to be read, and the sound is the score alone. The format is landscape 16:9 for YouTube, a site or a demo, or vertical 9:16 for Shorts, Reels and TikTok, where the screens are built as the phone app; a short is vertical unless the order says otherwise (#10)
 - A screen can sit in a window, a browser with its address, a desktop app or a terminal, with its bar above the screen and a soft shadow on the stage. The screen's box is centred with room for the bar, so the stage shows around it; a wide film lays a screen out as a 1280 px desktop app, a vertical one as a 390 px phone app (#10)
 - Each film takes its product's look: the art director picks the accent colour, an optional tint and the stage texture (plain, grain, paper, waves or grid) from the request, and the film derives every colour from them, keeping the accent readable on dark and light stages; screens are drawn in the same colours (#10)

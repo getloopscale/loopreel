@@ -157,6 +157,13 @@ export const cameraMoveSchema = z.object({
   zoom: z.number().min(1).max(2.5),
   x: coordinate,
   y: coordinate,
+  /**
+   * The named screen elements the shot must show whole. When given, the engine works out `zoom`,
+   * `x` and `y` from where those elements land in each language, so a close-up never cuts them.
+   */
+  frame: z.array(z.string().min(1)).min(1).max(6).optional(),
+  /** How close a framed shot comes: the engine zooms in this far, or less if the elements need it. */
+  shot: z.enum(['medium', 'close', 'detail']).optional(),
 })
 export type CameraMove = z.infer<typeof cameraMoveSchema>
 

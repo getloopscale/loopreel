@@ -20,7 +20,7 @@ const SLACK_PX = 8
  * Where an element of `screen` lands in the film when `image` shows it: the image is the screen's
  * still in its own box, scaled by its first framing around the framing's focus point.
  */
-function placed(element: Box, screen: PlacedScreen, image: Image): Box {
+export function placed(element: Box, screen: PlacedScreen, image: Image): Box {
   const { zoom, focusX, focusY } = image.from
   const along = (u: number, focus: number) => focus + (u - focus) * zoom
   const u = (element.x - screen.box.x) / screen.box.width

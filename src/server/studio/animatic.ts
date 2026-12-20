@@ -6,9 +6,9 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { z } from 'zod'
 
 import {
+  cameraMoveSchema,
   DESIGN_FRAME,
   primitiveSchema,
-  sceneSchema,
   type Primitive,
   type Ratio,
   type Scene,
@@ -32,6 +32,7 @@ import { MissingScriptError } from './art-direction'
 import { asData, notesInForce, type RunBot } from './stages'
 import { CLOSE_UP_SECONDS } from './narration'
 import { followElements } from './follow-elements'
+import { aimCamera, unknownFrameNames } from './frame-camera'
 import { CLOSE_UP_FRAMING, judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
@@ -68,6 +69,56 @@ const isText = (p: Primitive): p is TextPrimitive => TEXT_KINDS.has(p.kind)
  */
 export const minTextPx = (ratio: Ratio): number => (ratio === '9:16' ? 44 : 32)
 
+/**
+ * A camera move as the motion designer gives it: the elements the shot must show (`frame`), which
+ * the engine aims at, or a point and a zoom of its own.
+ */
+const aimedMoveSchema = cameraMoveSchema
+  .partial({ zoom: true, x: true, y: true })
+  .refine(
+    (m) =>
+      m.frame !== undefined || (m.zoom !== undefined && m.x !== undefined && m.y !== undefined),
+    {
+      message:
+        'a camera move gives "frame", the elements the shot must show, or "zoom", "x" and "y"',
+    },
+  )
+type AimedMove = z.infer<typeof aimedMoveSchema>
+
+/** The moves of a scene, in order, each after the one before has ended. */
+const aimedCameraSchema = z
+  .array(aimedMoveSchema)
+  .max(4)
+  .refine(
+    (moves) =>
+      moves.every(
+        (m, i) => i === 0 || m.at >= (moves[i - 1]?.at ?? 0) + (moves[i - 1]?.duration ?? 0),
+      ),
+    { message: 'camera moves run in order, each after the one before has ended' },
+  )
+  .optional()
+
+/**
+ * The scenes the motion designer submitted, as the film plays them: a framed move starts at the
+ * wide shot and is aimed at its elements as the English stills draw them.
+ */
+function scenesOf(
+  submitted: readonly { camera?: AimedMove[]; primitives: Primitive[] }[],
+  background: Scene['background'],
+  screens: Parameters<typeof aimCamera>[1],
+  ratio: Ratio,
+): Scene[] {
+  const { width, height } = DESIGN_FRAME[ratio]
+  const scenes: Scene[] = submitted.map((scene) => ({
+    background,
+    primitives: scene.primitives,
+    ...(scene.camera
+      ? { camera: scene.camera.map((move) => ({ zoom: 1, x: width / 2, y: height / 2, ...move })) }
+      : {}),
+  }))
+  return aimCamera(scenes, screens, ratio, 'en-US')
+}
+
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
   const ends = [p.at, p.leave ?? 0]
@@ -88,11 +139,12 @@ export function motionSchema(
   screens: readonly PlacedScreen[] = [],
 ) {
   const frame = DESIGN_FRAME[ratio]
+  const localized = screens.map(({ asset, box, elements }) => ({ file: asset, box, elements }))
   return z
     .object({
       scenes: z.array(
         z.object({
-          camera: sceneSchema.shape.camera,
+          camera: aimedCameraSchema,
           primitives: z.array(primitiveSchema).min(1).max(24),
         }),
       ),
@@ -117,6 +169,17 @@ export function motionSchema(
       )
       scenes.forEach((scene, i) =>
         (scene.camera ?? []).forEach((move, j) => {
+          const unknown = unknownFrameNames(
+            move,
+            { background: 'dark', primitives: scene.primitives },
+            localized,
+          )
+          if (unknown.length > 0)
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'camera', j, 'frame'],
+              message: `scene ${i} camera move ${j} frames ${unknown.map((n) => `"${n}"`).join(', ')}, which no screen placed in the scene names; frame elements listed under that screen's "elements"`,
+            })
           if (move.at + move.duration > limits[i])
             ctx.addIssue({
               code: 'custom',
@@ -136,7 +199,9 @@ export function motionSchema(
             )
           if (isText(p)) {
             // A line is read at the size it shows: a camera in close on a screen enlarges it.
-            const zoom = cameraAt(scene.camera ?? [], last, frame).zoom
+            // A framed move is judged where the engine will aim it.
+            const [aimed] = scenesOf([scene], 'dark', localized, ratio)
+            const zoom = cameraAt(aimed?.camera ?? [], last, frame).zoom
             const seen = p.size * zoom
             if (seen < minTextPx(ratio))
               issue(
@@ -259,7 +324,7 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- Place a screen as an "image" at exactly its box, in its window: "chrome" "browser" for a web app, with "title" its address (such as app.acme.io/queue), "app" for a desktop app, with "title" its name, "terminal" for a command line, with "title" the shell; the bar is drawn above the box and the stage shows around the window. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
     '- To type into a field, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
     '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
-    '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (zoom 1.6 to 2.5, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
+    '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "frame", "shot" }: "frame" names the elements of a placed screen the viewer must read whole (the field with its label, the title with its description, the button the pointer aims at), and "shot" says how close to come ("medium", "close" or "detail"). The engine works out the zoom and the centre that show those elements whole with a clear margin, in each language, so name every element the moment needs rather than one point of it. A move may give "zoom" (1 to 2.5), "x" and "y" instead, for a point no element names. Everything laid over a screen moves with the camera, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading. Vary the shots across the film: a wide look at the product, then medium, close and detail shots, never the same framing three shots in a row.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
     '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
@@ -438,14 +503,16 @@ export async function buildAnimatic(
     return { timeline, ...(await sheetOf(dir, timeline, ratio)) }
   }
   // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
-  let english: Scene[] = (await compose()).scenes.map((scene) => ({ background, ...scene }))
+  let english: Scene[] = scenesOf((await compose()).scenes, background, screens, ratio)
   for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
     const { problems } = await measure('en-US', english)
     if (problems.length === 0) break
-    english = (await compose({ scenes: english, problems })).scenes.map((scene) => ({
+    english = scenesOf(
+      (await compose({ scenes: english, problems })).scenes,
       background,
-      ...scene,
-    }))
+      screens,
+      ratio,
+    )
   }
   const portugueseOf = async (english: Scene[]): Promise<Scene[]> => {
     const translated = await deps.run({
@@ -472,14 +539,20 @@ export async function buildAnimatic(
       submitWith: 'submit_texts',
       signal: ctx.signal,
     })
-    // Points on the English stills move to where the Portuguese stills draw their elements.
-    return followElements(
-      withLockedLines(
-        english,
-        withTexts(english, translated.texts),
-        (script?.beats ?? []).map((beat) => beat.voiceover),
+    // Points on the English stills move to where the Portuguese stills draw their elements, and a
+    // framed shot is aimed again at its elements as the Portuguese stills draw them.
+    return aimCamera(
+      followElements(
+        withLockedLines(
+          english,
+          withTexts(english, translated.texts),
+          (script?.beats ?? []).map((beat) => beat.voiceover),
+        ),
+        screens,
       ),
       screens,
+      ratio,
+      'pt-BR',
     ).map((scene) => ({
       ...scene,
       primitives: scene.primitives.map((p) =>
@@ -493,15 +566,20 @@ export async function buildAnimatic(
   let portuguese = await portugueseOf(english)
   const measuredPortuguese = await measure('pt-BR', portuguese)
   if (measuredPortuguese.problems.length > 0) {
-    english = (
-      await compose({
-        scenes: english,
-        problems: measuredPortuguese.problems.map((p) => ({
-          ...p,
-          problem: `in the Portuguese film, ${p.problem}`,
-        })),
-      })
-    ).scenes.map((scene) => ({ background, ...scene }))
+    english = scenesOf(
+      (
+        await compose({
+          scenes: english,
+          problems: measuredPortuguese.problems.map((p) => ({
+            ...p,
+            problem: `in the Portuguese film, ${p.problem}`,
+          })),
+        })
+      ).scenes,
+      background,
+      screens,
+      ratio,
+    )
     portuguese = await portugueseOf(english)
   }
   const scenes: Record<VideoLanguage, Scene[]> = { 'en-US': english, 'pt-BR': portuguese }
