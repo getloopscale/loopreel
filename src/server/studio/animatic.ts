@@ -31,6 +31,7 @@ import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
 import { asData, notesInForce, type RunBot } from './stages'
 import { CLOSE_UP_SECONDS } from './narration'
+import { followElements } from './follow-elements'
 import { CLOSE_UP_FRAMING, judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
@@ -467,10 +468,14 @@ export async function buildAnimatic(
   })
   const scenes: Record<VideoLanguage, Scene[]> = {
     'en-US': english,
-    'pt-BR': withLockedLines(
-      english,
-      withTexts(english, translated.texts),
-      (script?.beats ?? []).map((beat) => beat.voiceover),
+    // Points on the English stills move to where the Portuguese stills draw their elements.
+    'pt-BR': followElements(
+      withLockedLines(
+        english,
+        withTexts(english, translated.texts),
+        (script?.beats ?? []).map((beat) => beat.voiceover),
+      ),
+      screens,
     ).map((scene) => ({
       ...scene,
       primitives: scene.primitives.map((p) =>

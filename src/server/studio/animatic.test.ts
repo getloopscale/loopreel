@@ -518,4 +518,64 @@ describe('buildAnimatic', () => {
     })
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ asset: 'screen-queue.png' })
   })
+
+  it("aims the Portuguese film's cursor at the element where the Portuguese screen draws it", async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+            {
+              kind: 'cursor',
+              from: { x: 1500, y: 900 },
+              to: { x: 500, y: 520 },
+              at: 0.2,
+              duration: 0.6,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: { phrase: { x: 400, y: 500, width: 200, height: 40 } },
+            portugueseElements: { phrase: { x: 460, y: 520, width: 300, height: 40 } },
+            texts: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    const cursorIn = (language: string) =>
+      animatic.films.find((film) => film.language === language)?.scenes[0]?.primitives[1]
+    expect(cursorIn('pt-BR')).toMatchObject({ to: { x: 610, y: 540 } })
+    expect(cursorIn('en-US')).toMatchObject({ to: { x: 500, y: 520 } })
+  })
 })

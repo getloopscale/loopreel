@@ -101,6 +101,11 @@ export const builtScreenSchema = z.object({
   /** The box the still fills when placed as built: the safe area of the film. */
   box: boxSchema,
   elements: z.record(z.string(), boxSchema),
+  /**
+   * Where the named elements land in the Portuguese still, which the Portuguese film aims at.
+   * Absent in a video built before it was kept: that film aims at the English boxes.
+   */
+  portugueseElements: z.record(z.string(), boxSchema).optional(),
   /** The words on the screen in each language: the one source for any text that repeats them. */
   texts: z.record(z.string(), screenText).default({}),
 })

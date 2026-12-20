@@ -47,7 +47,7 @@ export const SCREEN_TASK = (ratio: Ratio) => {
     '- Markup and a <style> block only: no script, event handlers, images, links or url() to anything but data:. Draw icons as small inline <svg> or CSS shapes.',
     '- Every visible word is a placeholder such as {{inbox-title}}, and "texts" gives it in English (en-US) and Brazilian Portuguese (pt-BR). Leave room for the Portuguese, which runs about a fifth longer. Words that are in one language on purpose whatever the film (a card labelled en-US, a sample in English) get the same string in both.',
     '- A text the film also types or quotes elsewhere (the paragraph a person writes, a name) is one text, kept whole in one placeholder, so every place shows the same words in each language.',
-    '- Put data-name on every element a shot points at: the field that is typed into, the button that is pressed, the item that changes, the result. Use the same data-name for the same element across the states of a place. A named element sits in the same place at the same size in both languages, because the cursor and the camera aim at one box: give buttons, fields and chips a fixed width that holds the longer language.',
+    '- Put data-name on every element a shot points at: the field that is typed into, the button that is pressed, the item that changes, the result. Use the same data-name for the same element across the states of a place. Name the exact piece a shot points at: a phrase that is selected or edited inside a sentence gets its own <span data-name>. Each film aims its cursor, typing and camera at where its own language draws the element, so an element may move or grow with its text, but every name must exist in both languages.',
     '- Leave empty the field that a shot types into, when the typing is the action; the motion designer types the text over it.',
     'Submit the screens with submit_screens: each has "name" (lowercase words joined by hyphens), "shows" (the place and its state), "html" and "texts".',
   ].join('\n')
@@ -69,38 +69,27 @@ const screensSchema = z.object({
 /** Draws a screen in a page that runs no script; `drawScreen` in the app. */
 export type DrawScreen = typeof drawScreen
 
-type Drawn = { spec: ScreenSpec; english: DrawnScreen; problems: string[] }
-
-/** How far, in film px, an element may sit apart between the two languages and still be one target. */
-const SAME_SPOT_PX = 6
+type Drawn = {
+  spec: ScreenSpec
+  english: DrawnScreen
+  portuguese: DrawnScreen
+  problems: string[]
+}
 
 /**
- * The named elements that sit apart between the two drawings of a screen. Both films place their
- * cursor, typing and camera at the English boxes, so an element the Portuguese text moves or
- * resizes is missed in the Portuguese film.
+ * The named elements the Portuguese drawing lacks. Each film aims at its own language's boxes, so
+ * an element may move or grow with its text, but it must exist in both.
  */
-export function elementsThatMove(
+export function elementsMissingInPortuguese(
   english: DrawnScreen['elements'],
   portuguese: DrawnScreen['elements'],
 ): string[] {
-  const problems: string[] = []
-  for (const [name, en] of Object.entries(english)) {
-    const pt = portuguese[name]
-    if (!pt) {
-      problems.push(
+  return Object.keys(english)
+    .filter((name) => !portuguese[name])
+    .map(
+      (name) =>
         `"${name}" is drawn in English but not in Portuguese; name the same elements in both`,
-      )
-      continue
-    }
-    const apart = (['x', 'y', 'width', 'height'] as const).some(
-      (side) => Math.abs(en[side] - pt[side]) > SAME_SPOT_PX,
     )
-    if (apart)
-      problems.push(
-        `"${name}" is at x ${Math.round(en.x)}, ${Math.round(en.width)} px wide in English and x ${Math.round(pt.x)}, ${Math.round(pt.width)} px wide in Portuguese; give it a fixed size and place, so both languages put it in the same spot`,
-      )
-  }
-  return problems
 }
 
 async function drawAll(
@@ -125,9 +114,9 @@ async function drawAll(
     const problems = [
       ...english.problems,
       ...portuguese.problems.map((p) => `in Portuguese, ${p}`),
-      ...elementsThatMove(english.elements, portuguese.elements),
+      ...elementsMissingInPortuguese(english.elements, portuguese.elements),
     ]
-    drawn.push({ spec, english, problems })
+    drawn.push({ spec, english, portuguese, problems })
   }
   return drawn
 }
@@ -209,12 +198,13 @@ export async function buildScreens(
   for (let fix = 1; fix <= SCREEN_FIXES && drawn.some((d) => d.problems.length > 0); fix++)
     drawn = await drawAll((await ask(drawn)).screens, ratio, background, root, draw, brand)
 
-  const screens: BuiltScreen[] = drawn.map(({ spec, english }) => ({
+  const screens: BuiltScreen[] = drawn.map(({ spec, english, portuguese }) => ({
     name: spec.name,
     shows: spec.shows,
     file: screenFileOf(spec.name, 'en-US'),
     box: screenBoxOf(ratio),
     elements: english.elements,
+    portugueseElements: portuguese.elements,
     texts: spec.texts,
   }))
   return { stage: 'screens', built: true, screens }
