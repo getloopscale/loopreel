@@ -76,6 +76,42 @@ export const SCORE_LUFS = -20
 /** How long the score fades out at the end of a film it is longer than. */
 export const SCORE_TAIL_SECONDS = 1.2
 
+/**
+ * The most a score may fall short of its film and still be stretched to it: 5% slower is below
+ * what a listener hears, and a score kept for a product is reused for films a little longer.
+ */
+export const LONGEST_STRETCH = 0.05
+
+/** How long `file` plays, in seconds. */
+async function durationOf(file: string): Promise<number> {
+  try {
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'csv=p=0',
+      file,
+    ])
+    const seconds = Number(stdout.trim())
+    if (!Number.isFinite(seconds) || seconds <= 0)
+      throw new Error(`no duration in "${stdout.trim()}"`)
+    return seconds
+  } catch (error) {
+    throw new RenderError(`ffprobe could not read how long ${file} plays`, { cause: error })
+  }
+}
+
+/**
+ * The filter that slows a score a little shorter than the film to the film's length, so it plays
+ * to the end instead of leaving silence; nothing for a score long enough or far too short.
+ */
+const stretchTo = (scoreSeconds: number, duration: number) =>
+  scoreSeconds < duration && scoreSeconds >= duration * (1 - LONGEST_STRETCH)
+    ? `atempo=${(scoreSeconds / duration).toFixed(5)},`
+    : ''
+
 async function ffmpeg(args: readonly string[], what: string) {
   try {
     await run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], {
@@ -151,10 +187,11 @@ export async function scoredTrack(
   const mixed = `${output}.mix.wav`
   const made = `${output}.part.wav`
   try {
+    const stretch = stretchTo(await durationOf(score), duration)
     // prettier-ignore
     await ffmpeg([
       '-i', score,
-      '-af', `loudnorm=I=${SCORE_LUFS}:TP=-2:LRA=${LOUDNESS.range},aresample=48000`,
+      '-af', `${stretch}loudnorm=I=${SCORE_LUFS}:TP=-2:LRA=${LOUDNESS.range},aresample=48000`,
       '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
     ], `level the score ${score}`)
     const tail = Math.max(0, duration - SCORE_TAIL_SECONDS)

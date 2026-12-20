@@ -180,3 +180,26 @@ describe('scoredTrack with a score of sharp hits', { timeout: 180_000 }, () => {
     expect(truePeak).toBeLessThanOrEqual(LOUDNESS.truePeak)
   })
 })
+
+describe('scoredTrack with a score a little shorter than the film', { timeout: 120_000 }, () => {
+  it('stretches the score to the film, so no silence opens before the end', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-score-short-'))
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=110:duration=38',
+      '-ac',
+      '2',
+      join(dir, 'score.mp3'),
+    ])
+
+    const short = await scoredTrack([], join(dir, 'score.mp3'), 40, join(dir, 'out', 'voice.wav'))
+
+    // The film fades out over its last 1.2 s; just before that the score must still play.
+    expect(await scoreDb(short, 38.2, 38.7)).toBeGreaterThan(-40)
+  })
+})

@@ -11,6 +11,7 @@ import {
   MediaGenerationFailure,
 } from 'loopzero-sdk-tools/media-generation'
 
+import { LONGEST_STRETCH } from '../film/voice-track'
 import { VIDEO_DIR, videoDirOf, writeWhole } from '../video-files'
 import { paidCall, spendLedger } from '../spend'
 import { narrationSettings } from './narration'
@@ -135,8 +136,9 @@ const readIfThere = (file: string) =>
   })
 
 /**
- * A score kept for `product` that covers `seconds` without running much past it: the shortest
- * one at least that long, so a film reuses its product's music instead of paying for new music.
+ * A score kept for `product` close to `seconds`: at most a little shorter, which the sound stage
+ * stretches, or not much longer, which it trims; the closest one, so a film reuses its product's
+ * music instead of paying for new music.
  */
 async function keptScore(dir: string, seconds: number): Promise<Uint8Array | undefined> {
   const names = await readdir(dir).catch((error: unknown) => {
@@ -146,8 +148,11 @@ async function keptScore(dir: string, seconds: number): Promise<Uint8Array | und
   const lengths = names
     .map((name) => /^score-(\d+)s\.mp3$/.exec(name)?.[1])
     .map(Number)
-    .filter((length) => length >= seconds && length <= seconds * LONGEST_REUSE)
-    .sort((a, b) => a - b)
+    .filter(
+      (length) => length >= seconds * (1 - LONGEST_STRETCH) && length <= seconds * LONGEST_REUSE,
+    )
+    // The closest to the film first, the stretch kept as small as it can be.
+    .sort((a, b) => Math.abs(a - seconds) - Math.abs(b - seconds))
   const shortest = lengths[0]
   return shortest === undefined ? undefined : readIfThere(join(dir, `score-${shortest}s.mp3`))
 }

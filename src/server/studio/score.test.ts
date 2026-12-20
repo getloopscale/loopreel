@@ -148,4 +148,25 @@ describe('scoreOf', () => {
 
     expect(asked).toEqual(['Warm keys.', 'Soft pads.'])
   })
+
+  it('reuses a kept score a little shorter than the film, which the sound stage stretches', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([5])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Shipnote', prompt: 'Warm keys.', seconds: 45 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Shipnote', prompt: 'Soft pads.', seconds: 46.2 },
+    )
+
+    expect(asked).toEqual(['Warm keys.'])
+  })
 })
