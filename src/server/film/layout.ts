@@ -14,6 +14,8 @@ export const placedSchema = z.object({
   ...boxShape,
   view: z.object(boxShape).optional(),
   text: z.string().optional(),
+  /** A field edited on camera whose typed text runs past it. */
+  overflows: z.boolean().optional(),
 })
 export type Placed = z.infer<typeof placedSchema>
 
@@ -60,6 +62,11 @@ export function layoutProblems(placed: readonly Placed[], ratio: Ratio): string[
   const texts = placed.filter((b) => b.kind === 'text')
   const screens = placed.filter((b) => b.kind === 'panel' || b.kind === 'image')
   const problems: string[] = []
+
+  for (const edit of placed.filter((b) => b.overflows))
+    problems.push(
+      `${quote(edit)} runs past the field it is typed into; shorten it or edit a field with room for it`,
+    )
 
   for (const t of texts) {
     const past = Math.max(

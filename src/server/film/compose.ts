@@ -519,9 +519,12 @@ export const RUNTIME = `(() => {
         const box = unzoom(seen);
         const view = { x: seen.x, y: seen.y, width: seen.width, height: seen.height };
         if (box.width < 1 || box.height < 1) continue;
-        const text = kind === 'text' ? el.textContent.trim() : '';
+        const edited = el.classList.contains('edit') ? el.querySelector('.edit-text') : null;
+        const text = kind === 'text' ? el.textContent.trim() : edited ? edited.textContent.trim() : '';
         if (kind === 'text' && text === '') continue;
-        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}) });
+        // A field edited on camera: its typed text must fit inside the field it replaces.
+        const overflows = edited ? edited.scrollHeight > edited.clientHeight + 1 || edited.scrollWidth > edited.clientWidth + 1 : false;
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}), ...(overflows ? { overflows } : {}) });
       }
       return placed;
     },

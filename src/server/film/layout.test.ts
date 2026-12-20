@@ -133,3 +133,22 @@ describe('showsProduct', () => {
     expect(showsProduct([text('Meet LoopReel', 120, 500, 1100, 140)], '16:9')).toBe(false)
   })
 })
+
+describe('layoutProblems for an edited field', () => {
+  it('names an edit whose text runs past its field', () => {
+    const edit = {
+      id: 'c0p2',
+      kind: 'mark' as const,
+      x: 400,
+      y: 600,
+      width: 500,
+      height: 56,
+      text: 'CSV exports now include only rows with the selected status.',
+      overflows: true,
+    }
+
+    expect(layoutProblems([edit], '16:9')).toContain(
+      '"CSV exports now include only rows with t" runs past the field it is typed into; shorten it or edit a field with room for it',
+    )
+  })
+})

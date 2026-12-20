@@ -171,6 +171,50 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     }
   })
 
+  it('reports an edit whose typed text runs past its field, and not one that fits', async () => {
+    const edited = await mkdtemp(join(tmpdir(), 'loopreel-edit-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Field', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const style = {
+      background: 'rgb(18, 20, 22)',
+      color: 'rgb(240, 240, 240)',
+      fontFamily: 'sans-serif',
+      fontSize: 28,
+      fontWeight: 400,
+      lineHeight: 36,
+      paddingX: 12,
+      paddingY: 10,
+    }
+    const edit = (text: string, y: number) => ({
+      kind: 'edit',
+      field: 'fixed',
+      text,
+      at: 0,
+      selectFor: 0.3,
+      duration: 1,
+      box: { x: 400, y, width: 500, height: 56 },
+      style,
+    })
+    const field = sceneSchema.parse({
+      primitives: [
+        edit('Fits.', 200),
+        edit('CSV exports now include only rows with the selected status filter applied.', 500),
+      ],
+    })
+    await writeComposition(edited, composeFilm(one, [field], '16:9'))
+
+    const { stills } = await stillsAt(edited, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const overflowing = stills[0]?.placed.filter((b) => b.overflows).map((b) => b.text)
+    expect(overflowing).toEqual([
+      'CSV exports now include only rows with the selected status filter applied.',
+    ])
+  })
+
   it('sets a typed line with its top at y and its line 1.15 times its size tall', async () => {
     const typed = await mkdtemp(join(tmpdir(), 'loopreel-typed-'))
     const one = timelineSchema.parse({
