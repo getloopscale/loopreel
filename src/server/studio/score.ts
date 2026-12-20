@@ -88,11 +88,23 @@ export function elevenLabsScore(env: NodeJS.ProcessEnv = process.env): ComposeSc
 export const NEUTRAL_SCORE_PROMPT = (seconds: number) =>
   `A ${seconds}-second instrumental underscore for a software product film: warm piano and soft pads over a steady, light pulse, building gently and ending on one resolved chord. No vocals.`
 
-/** Whether the music model refused the prompt itself, rather than failing to compose. */
-const refusedPrompt = (error: unknown) =>
-  error instanceof MediaGenerationFailure &&
-  error.code === 'invalid_request' &&
-  /bad_prompt|Terms of Service/.test(String(error.detail.provider_message ?? ''))
+/**
+ * The prompt to compose from after the music model refused `error`'s, or `undefined` when the
+ * failure is not a refusal of the prompt itself. The model's own suggestion comes first, since it is
+ * a prompt the model accepts; without one, the neutral prompt.
+ */
+const promptAfterRefusal = (error: unknown, seconds: number) => {
+  if (!(error instanceof MediaGenerationFailure) || error.code !== 'invalid_request')
+    return undefined
+  const { provider_status, provider_message, provider_prompt_suggestion } = error.detail
+  const refused =
+    provider_status === 'bad_prompt' ||
+    /bad_prompt|Terms of Service/.test(String(provider_message ?? ''))
+  if (!refused) return undefined
+  const suggested =
+    typeof provider_prompt_suggestion === 'string' ? provider_prompt_suggestion.trim() : ''
+  return suggested || NEUTRAL_SCORE_PROMPT(seconds)
+}
 
 /** The score of a video, and what it was composed from. */
 export const SCORE_FILE = 'score.mp3'
@@ -117,8 +129,9 @@ export async function scoreOf(
   })
   if (kept === order) return file
   const audio = await deps.compose(video.prompt, seconds, signal).catch((error: unknown) => {
-    if (!refusedPrompt(error)) throw error
-    return deps.compose(NEUTRAL_SCORE_PROMPT(seconds), seconds, signal)
+    const prompt = promptAfterRefusal(error, seconds)
+    if (prompt === undefined) throw error
+    return deps.compose(prompt, seconds, signal)
   })
   await writeWhole(file, Buffer.from(audio))
   await writeWhole(join(dir, SCORE_ORDER), Buffer.from(order))

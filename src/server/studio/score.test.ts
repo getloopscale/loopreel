@@ -33,6 +33,34 @@ describe('scoreOf', () => {
     expect([...(await readFile(file))]).toEqual([1, 2, 3])
   })
 
+  it('composes from the prompt the music model suggests when it refuses one and offers another', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      if (asked.length === 1) {
+        throw new MediaGenerationFailure('music', 'invalid_request', {
+          status: 400,
+          provider_message: 'Your prompt appears to have violated our Terms of Service.',
+          provider_status: 'bad_prompt',
+          provider_prompt_suggestion:
+            'Calm electronic underscore with soft keys and a light pulse.',
+        })
+      }
+      return new Uint8Array([4])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+
+    await scoreOf(
+      { compose, videoDir },
+      { videoId: 'v1', prompt: 'Chamber electronica, felt piano.', seconds: 45 },
+    )
+
+    expect(asked).toEqual([
+      'Chamber electronica, felt piano.',
+      'Calm electronic underscore with soft keys and a light pulse.',
+    ])
+  })
+
   it('lets any other failure of the music model through', async () => {
     const compose: ComposeScore = async () => {
       throw new MediaGenerationFailure('music', 'rate_limited', { status: 429 })
