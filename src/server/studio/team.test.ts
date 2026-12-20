@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { FAITHFUL_SCREEN, GATE_CRITERIA, LOCKED_SCRIPT, UNVOICED_REVIEW } from './team'
+import {
+  CLOSE_UP_FRAMING,
+  FAITHFUL_SCREEN,
+  GATE_CRITERIA,
+  LOCKED_SCRIPT,
+  UNVOICED_REVIEW,
+} from './team'
 
 describe('GATE_CRITERIA', () => {
   it.each(['approve-script', 'approve-storyboard', 'approve-film'] as const)(
@@ -27,4 +33,8 @@ describe('GATE_CRITERIA', () => {
       expect(GATE_CRITERIA[gate]).toContain(FAITHFUL_SCREEN)
     },
   )
+
+  it('tells the director at the storyboard that a close-up keeping its panel whole is framing, not clipping', () => {
+    expect(GATE_CRITERIA['approve-storyboard']).toContain(CLOSE_UP_FRAMING)
+  })
 })

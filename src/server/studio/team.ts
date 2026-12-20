@@ -56,6 +56,13 @@ export const LOCKED_SCRIPT =
 export const FAITHFUL_SCREEN =
   'A control or a status that carries out what the request says the product does (a button that approves, an "Approved" badge after it) is a faithful rebuild, not an invention: the screen builder names it plainly. Inventing is showing something the request does not say the product does. Never ask to show an action without a control for it.'
 
+/**
+ * What a close-up may cut. Asked to move in 1.6 to 2.2 times on a dense screen, the motion designer
+ * cut the window at the frame's edges, and the director sent the shots back as clipped three times.
+ */
+export const CLOSE_UP_FRAMING =
+  'A close-up moves the camera in only until the panel the words named fills the frame: that panel, its rows and its texts stay whole, at least 40 px inside the frame edges, while the rest of the window may run past the edges. That is framing, not clipping. Clipping is a panel, a row or a text the frame cuts.'
+
 export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-brief': [
     '## Criteria of the brief',
@@ -80,6 +87,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-storyboard': [
     '## Criteria of the storyboard',
     FAITHFUL_SCREEN,
+    CLOSE_UP_FRAMING,
     UNVOICED_REVIEW,
     LOCKED_SCRIPT,
     'You see one still per shot of each language, taken when the shot has settled. Judge them as frames of a finished film, as a viewer on a laptop would see them.',

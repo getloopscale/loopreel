@@ -22,7 +22,7 @@ import {
   withTexts,
   type SheetOf,
 } from './animatic'
-import { GATE_CRITERIA } from './team'
+import { CLOSE_UP_FRAMING, GATE_CRITERIA } from './team'
 import type { RunBot } from './stages'
 
 const ctx = { signal: new AbortController().signal }
@@ -353,6 +353,7 @@ describe('buildAnimatic', () => {
     )
 
     expect(messages[0]).toMatch(/"wordsLeaveAt": \d/)
+    expect(UNVOICED_MOTION).toContain(CLOSE_UP_FRAMING)
   })
 
   it('holds the marked shots until each film is as long as the brief asks', async () => {

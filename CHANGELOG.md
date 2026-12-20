@@ -36,6 +36,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- A close-up moves in only until the panel the words named fills the frame, whole, and the creative director judges such a close-up as framing rather than clipping (#10)
 - A film with no narrator holds each line 1.5 s past its reading for a close-up: the words leave and the camera moves in on the element they named, and the gate gets a still of the words before they leave besides the close-up (#10)
 - The strategist, the scriptwriter and the motion designer now work from the criteria the creative director judges their gate by, so a script is written to the bar it is judged against rather than learning it one round at a time (#10)
 - `npm run login:chatgpt` signs in with LoopZero's `loopzero auth login openai` and keeps the credential where it was, in `~/.loopreel` or `LOOPZERO_AUTH_HOME`; it refuses to replace a credential already stored unless given `-- --force`
