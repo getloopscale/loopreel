@@ -52,6 +52,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- An edited field leaves the screen on the frame its screen swaps to the next state, so the typed line and the new still never show the same sentence twice (#10)
 - The layout check measures the text typed into an edited field and sends the motion designer an edit that runs past its field, before the creative director sees it (#10)
 - A film with music alone reaches the -16 LUFS it is mastered to. A score whose peaks sit far over its loudness lost part of the master gain to the limiter and came out near -18.5 LUFS; the master now measures and aims its gain until it lands within 0.3 LU (#10)
 - A screen that changes state swaps to the next still on one frame instead of rising in over the old one, and a panel laid over a product screen to hide or reveal part of it goes back to the motion designer, so the film never shows two states of the screen at once (#10)

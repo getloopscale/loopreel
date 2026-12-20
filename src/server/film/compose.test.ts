@@ -264,6 +264,36 @@ describe('composeFilm screen swaps', () => {
     expect(swap?.keyframes.some((k) => 'transform' in k)).toBe(false)
   })
 
+  it('takes an edit off the screen on the frame its screen swaps to the next state', () => {
+    const edit = {
+      kind: 'edit',
+      field: 'fixed',
+      text: 'Exports keep the column order.',
+      at: 0.2,
+      duration: 0.6,
+      box: { x: 400, y: 600, width: 600, height: 60 },
+      style: {
+        background: 'rgb(18, 20, 22)',
+        color: 'rgb(240, 240, 240)',
+        fontFamily: 'sans-serif',
+        fontSize: 28,
+        fontWeight: 400,
+        lineHeight: 36,
+        paddingX: 12,
+        paddingY: 10,
+      },
+    }
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-draft.png', 0, 1.2), edit, still('screen-after.png', 1.2)]), scene([])],
+      '16:9',
+    )
+
+    const leave = tracks.find((track) => track.target === 'c0p1l')
+    expect(leave).toMatchObject({ start: 1.2 })
+    expect(leave?.duration).toBeLessThanOrEqual(1 / 30)
+  })
+
   it('still lets a screen that comes in on its own rise into place', () => {
     const { tracks } = composeFilm(
       timeline,

@@ -615,7 +615,28 @@ export function composeFilm(
     const intro = transitionTrack(id, chapter.transition, chapter.start, frame)
     if (intro) tracks.push(intro)
     const swaps = swapsOf(scenes[i].primitives)
-    const parts = scenes[i].primitives.map((primitive, j) => {
+    // An edit belongs to the screen state it was typed on: when that state swaps for the next,
+    // the next still already shows the new text, so the edit goes on the same frame.
+    const primitives = scenes[i].primitives.map((primitive, j) => {
+      if (primitive.kind !== 'edit' || !primitive.box) return primitive
+      const field = primitive.box
+      const swappedAt = scenes[i].primitives.flatMap((image, k) =>
+        swaps.out.has(k) &&
+        image.kind === 'image' &&
+        image.leave !== undefined &&
+        image.leave > primitive.at &&
+        field.x >= image.x &&
+        field.y >= image.y &&
+        field.x + field.width <= image.x + image.width &&
+        field.y + field.height <= image.y + image.height
+          ? [image.leave]
+          : [],
+      )[0]
+      if (swappedAt === undefined || (primitive.leave ?? Infinity) <= swappedAt) return primitive
+      swaps.out.add(j)
+      return { ...primitive, leave: swappedAt }
+    })
+    const parts = primitives.map((primitive, j) => {
       const pid = `${id}p${j}`
       const start = chapter.start + primitive.at
       const built = build(primitive, pid, start, clipEnd, swaps.in.has(j))
