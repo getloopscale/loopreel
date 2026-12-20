@@ -48,6 +48,14 @@ export const UNVOICED_REVIEW =
 export const LOCKED_SCRIPT =
   'The script is locked: it was approved at its own gate, and nothing after it changes a line or its words. When a line and the picture disagree, ask to change the picture (what a screen shows, which screen, the order of the shots), never the line; when only a new line would fix it, reject the video and say why.'
 
+/**
+ * What "invented" means on a rebuilt screen. A film that must show a decision the request states
+ * needs some button and some status for it; asked to show the decision without naming either, the
+ * scriptwriter could not, and the script went to the owner after three rounds.
+ */
+export const FAITHFUL_SCREEN =
+  'A control or a status that carries out what the request says the product does (a button that approves, an "Approved" badge after it) is a faithful rebuild, not an invention: the screen builder names it plainly. Inventing is showing something the request does not say the product does. Never ask to show an action without a control for it.'
+
 export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-brief': [
     '## Criteria of the brief',
@@ -63,6 +71,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
     'P0. The product is the picture: in a launch or a demo, a working screen of the product by second 3 and in at least 70% of the running time, each entry naming the screen, the exact visible text, the action and the state it ends on.',
     'P0. One case: one item goes through the real workflow, seen before, during and after the operation, to a result the viewer can see. A tour of features fails.',
     "P0. Every spoken fact is one of the brief's claims, and nothing on screen is something the product does not do.",
+    FAITHFUL_SCREEN,
     'P1. The hook: in the first 2 seconds, the task, the result or the new capability in use, with the brand. A greeting or a feature named but not shown fails.',
     'P1. A story: the entries connect with "but" and "so", not "and then".',
     'P1. Spoken well in both languages: short sentences a narrator says in one breath, natural in each language, no hype words, room left for the picture, within the word budget of the length.',
@@ -70,6 +79,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   ].join('\n'),
   'approve-storyboard': [
     '## Criteria of the storyboard',
+    FAITHFUL_SCREEN,
     UNVOICED_REVIEW,
     LOCKED_SCRIPT,
     'You see one still per shot of each language, taken when the shot has settled. Judge them as frames of a finished film, as a viewer on a laptop would see them.',

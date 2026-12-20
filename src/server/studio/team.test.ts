@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { GATE_CRITERIA, LOCKED_SCRIPT, UNVOICED_REVIEW } from './team'
+import { FAITHFUL_SCREEN, GATE_CRITERIA, LOCKED_SCRIPT, UNVOICED_REVIEW } from './team'
 
 describe('GATE_CRITERIA', () => {
   it.each(['approve-script', 'approve-storyboard', 'approve-film'] as const)(
@@ -18,6 +18,13 @@ describe('GATE_CRITERIA', () => {
     'tells the director at %s that the approved script can no longer change',
     (gate) => {
       expect(GATE_CRITERIA[gate]).toContain(LOCKED_SCRIPT)
+    },
+  )
+
+  it.each(['approve-script', 'approve-storyboard'] as const)(
+    'tells the director at %s that a control for a stated action is no invention',
+    (gate) => {
+      expect(GATE_CRITERIA[gate]).toContain(FAITHFUL_SCREEN)
     },
   )
 })
