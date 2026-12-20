@@ -46,6 +46,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The contact sheet flags words set large over a screen of the product, which hid the app's header in the first film told in words on screen; in such a film the window is set smaller and lower, with the words above it (#10)
 - A shot held to bring the film to the brief's length froze on screen for up to 9 s; once its picture settles, the camera now pushes in slowly to the cut (#10)
 - A score the music API refused failed the video only at the film stage, after the storyboard was approved; the score is now composed with the storyboard, at the films' length, and the film reuses it (#10)
 - A film came out as long as its voice, 30 s for a 45 s brief, and no stage could lengthen it; the engine now holds the pictures the art director marks (`hold` on a shot) until each film reaches the brief's length, at most 4 s a shot, and the creative director is told that the length and the moment of each still are the engine's, so it stops asking for them (#10)

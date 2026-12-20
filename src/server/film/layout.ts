@@ -27,6 +27,11 @@ export const safeMarginOf = (ratio: Ratio): number => {
 const MARGIN_SLACK_PX = 8
 /** Two texts overlap when they share more than this share of the smaller one. */
 const OVERLAP_SHARE = 0.15
+/**
+ * A text at least this tall is set as words to read, not as a label or a typed value of the
+ * screen, which the screen builder sets at 12 to 22 css px (up to about 30 px in the film).
+ */
+const CAPTION_MIN_HEIGHT_PX = 48
 /** A screen of the product fills at least this share of the safe width, or the safe height. */
 const SCREEN_WIDTH_SHARE = 0.75
 const SCREEN_HEIGHT_SHARE = 0.65
@@ -74,6 +79,12 @@ export function layoutProblems(placed: readonly Placed[], ratio: Ratio): string[
         problems.push(`${quote(a)} and ${quote(b)} overlap; give each its own place`)
     }),
   )
+
+  for (const t of texts.filter((b) => b.height >= CAPTION_MIN_HEIGHT_PX))
+    if (placed.some((b) => b.kind === 'image' && shared(t, b) > OVERLAP_SHARE * area(t)))
+      problems.push(
+        `${quote(t)} covers the screen; set words this large on the stage, above or beside the window, never over what the screen shows`,
+      )
 
   // What the camera shows: a text the frame cuts, a screen cut on one side with room on the other.
   const EDGE = 4

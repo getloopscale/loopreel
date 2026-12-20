@@ -251,7 +251,8 @@ const MOTION_TASK = (ratio: Ratio) => {
  */
 export const UNVOICED_MOTION = [
   'This film has no narrator: it is told in words on screen over the score. Each shot carries "words" in place of a voice-over line, and they must be on screen.',
-  '- Set the words of each shot as one "text", large (64 to 120 px in a 16:9 frame), in the serif face for a title card on the stage alone or in the sans face beside or above a window, never over the content the viewer has to read.',
+  '- Set the words of each shot as one "text", large (64 to 120 px in a 16:9 frame), in the serif face for a title card on the stage alone or in the sans face above or beside a window. Never over the window: the sheet flags words that large covering a screen.',
+  '- In a shot with a window and words, make room: scale the window to 1280 px wide, its height in the same proportion as its box, centred across the frame with its screen at y 340, and set the words centred between y 130 and y 290. In a 9:16 frame, scale it to 720 px wide with its screen at y 560 and the words above it. Element coordinates scale with the window.',
   '- Bring them in early (by 0.6 s) and keep them on screen until the shot ends, so they can be read: the shot already lasts as long as its words take to read.',
   '- The words say it once: never repeat them as a label inside the screen or in another text of the same shot.',
 ].join('\n')

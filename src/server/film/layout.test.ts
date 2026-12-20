@@ -20,6 +20,15 @@ const panel = (x: number, y: number, width: number, height: number): Placed => (
   height,
 })
 
+const image = (x: number, y: number, width: number, height: number): Placed => ({
+  id: 'screen',
+  kind: 'image',
+  x,
+  y,
+  width,
+  height,
+})
+
 describe('layoutProblems', () => {
   it('passes a screen that fills the safe area with readable text on it', () => {
     const placed = [panel(120, 160, 1680, 760), text('Rename 3 files', 200, 240, 600, 70)]
@@ -31,6 +40,29 @@ describe('layoutProblems', () => {
     expect(layoutProblems([text('It drafts. You decide.', 120, 470, 1100, 140)], '16:9')).toEqual(
       [],
     )
+  })
+
+  it('flags words set large over a screen of the product', () => {
+    const placed = [
+      image(220, 189, 1480, 740),
+      text('Only exceptions reach your review queue', 560, 200, 1100, 90),
+    ]
+
+    expect(layoutProblems(placed, '16:9')).toEqual([
+      '"Only exceptions reach your review queue" covers the screen; set words this large on the stage, above or beside the window, never over what the screen shows',
+    ])
+  })
+
+  it('passes a label or a typed value set small on a screen', () => {
+    const placed = [image(220, 189, 1480, 740), text('Harbor Hotel', 400, 400, 220, 30)]
+
+    expect(layoutProblems(placed, '16:9')).toEqual([])
+  })
+
+  it('passes words set large on the stage above the window', () => {
+    const placed = [image(220, 260, 1480, 700), text('Only exceptions', 560, 130, 800, 90)]
+
+    expect(layoutProblems(placed, '16:9')).toEqual([])
   })
 
   it('flags two texts on top of each other', () => {
