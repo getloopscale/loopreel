@@ -53,6 +53,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The stills a gate judges are drawn at the film's own size; at half of it, the creative director misread small screen text and sent back storyboards for words it saw run together that were spaced on screen (#10)
 - The still of a scrolling list paints the rows below the bottom of the screen; every box around the list clipped them at the screen's height, so the film scrolled into a blank list (#10)
 - An edited field leaves the screen on the frame its screen swaps to the next state, so the typed line and the new still never show the same sentence twice (#10)
 - The layout check measures the text typed into an edited field and sends the motion designer an edit that runs past its field, before the creative director sees it (#10)

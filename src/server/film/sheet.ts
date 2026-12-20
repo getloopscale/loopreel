@@ -32,7 +32,9 @@ export async function contactSheetOf(
   const { stills, fit } = await stillsAt(
     dir,
     marks.map((mark) => mark.at),
-    { ratio, scale: 0.5 },
+    // At the film's own size: at half of it, a reviewer misread 24 px screen text, seeing words
+    // run together that were spaced on screen.
+    { ratio, scale: 1, quality: 92 },
   )
   const squeezed = fit
     .filter((line) => line.scale < MIN_FIT_SCALE)

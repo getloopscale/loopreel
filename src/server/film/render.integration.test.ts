@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +13,8 @@ import { contactSheet, timelineSchema } from '../../shared/timeline'
 import { composeFilm } from './compose'
 import { CHROME, probeFilm, renderFilm, stillsAt, writeComposition } from './render'
 import { contactSheetOf } from './sheet'
+
+const run = promisify(execFile)
 
 /** Two chapters in the shape of the LoopScale film's studio scene: ask, type, click, done. */
 const timeline = timelineSchema.parse({
@@ -290,6 +294,21 @@ describe('renderFilm', { timeout: 300_000 }, () => {
 })
 
 describe('contactSheetOf', { timeout: 120_000 }, () => {
+  it('draws its stills at the size of the film, so a reviewer reads small screen text', async () => {
+    const { stills } = await contactSheetOf(dir, timeline, '16:9')
+
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      stills[0]?.file ?? '',
+    ])
+    expect(stdout.trim()).toBe('1920,1080')
+  })
+
   it('gives one still per chapter and flags the squeezed line in the first', async () => {
     const { stills, problems } = await contactSheetOf(dir, timeline, '16:9')
     expect(stills.map((still) => [still.chapter, still.at])).toEqual([
