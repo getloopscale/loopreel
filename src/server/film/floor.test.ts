@@ -65,12 +65,12 @@ describe('floorProblems', () => {
     ])
   })
 
-  it('flags a narrated track too quiet or peaking too high', () => {
+  it('flags a sound track too quiet or peaking too high', () => {
     const measure = { ...clean, loudness: { integrated: -21.8, truePeak: -0.2 } }
 
     expect(floorProblems(measure, 0.8)).toEqual([
-      'the narrated track is -21.8 LUFS, expected -16 within 1.5',
-      'the narrated track peaks at -0.2 dBTP, above -1.5',
+      'the sound track is -21.8 LUFS, expected -16 within 1.5',
+      'the sound track peaks at -0.2 dBTP, above -1.5',
     ])
   })
 

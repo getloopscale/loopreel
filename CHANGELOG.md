@@ -47,6 +47,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A film's sound reaches -16 LUFS and stays under -1.5 dBTP once encoded, also with a score that starts loud and fades or hits hard; it was mastered in one pass that left such films near -18 LUFS and AAC pushed their peak over 0 dBTP (#10)
+- The delivery check speaks of the sound track rather than the narrated track, since a film with no narrator has a score alone (#10)
 - Work sent back to a stage again carries the notes of every earlier round of the same gate, which still hold, so fixing the last note no longer undoes the fix before it (#10)
 - The Portuguese film shows the script's approved Portuguese line wherever the English film shows the shot's line, instead of a new translation of it (#10)
 - A video whose worker stopped mid stage, as when the server restarts, no longer shows as working for good: the job that gives up on it records it, the video shows as failed and can be tried again, even when its run had not started (#10)

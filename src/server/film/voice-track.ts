@@ -35,8 +35,7 @@ export async function voiceTrack(
   )
   const mix =
     `${lines.map((_, i) => `[l${i}]`).join('')}amix=inputs=${lines.length}:normalize=0:dropout_transition=0,` +
-    `apad,atrim=0:${duration},` +
-    `loudnorm=I=${LOUDNESS.integrated}:TP=${LOUDNESS.truePeak}:LRA=${LOUDNESS.range},aresample=48000[out]`
+    `apad,atrim=0:${duration},aresample=48000[out]`
   await mkdir(dirname(output), { recursive: true })
   const made = `${output}.part.wav`
   // prettier-ignore
@@ -59,7 +58,11 @@ export async function voiceTrack(
       },
     )
   }
-  await rename(made, output)
+  try {
+    await master(made, output)
+  } finally {
+    await rm(made, { force: true })
+  }
   return output
 }
 
@@ -83,6 +86,53 @@ async function ffmpeg(args: readonly string[], what: string) {
     const out = error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
     throw new RenderError(`ffmpeg could not ${what}: ${out.trim().slice(-1500)}`, { cause: error })
   }
+}
+
+/**
+ * The sample ceiling of the master's limiter, -3.5 dBFS: 2 dB under the true peak the film must
+ * keep, the room AAC needs, since encoding raised a track mastered to -1.5 up to +0.2 dBTP.
+ */
+export const MASTER_CEILING_DB = -3.5
+
+async function integratedLoudness(file: string): Promise<number> {
+  try {
+    const { stderr } = await run(
+      'ffmpeg',
+      ['-nostdin', '-i', file, '-af', 'ebur128', '-f', 'null', '-'],
+      { maxBuffer: 32 << 20, timeout: 300_000 },
+    )
+    const found = /I:\s+(-?[\d.]+) LUFS/.exec(stderr.slice(stderr.lastIndexOf('Summary')))
+    if (!found?.[1]) throw new RenderError(`ffmpeg measured no loudness in ${file}`)
+    return Number(found[1])
+  } catch (error) {
+    if (error instanceof RenderError) throw error
+    throw new RenderError(`ffmpeg could not measure ${file}`, { cause: error })
+  }
+}
+
+/**
+ * Brings `input` to {@link LOUDNESS} at `output`: measured, moved by the gain it lacks, and held
+ * under {@link MASTER_CEILING_DB} by a limiter run four times oversampled, so peaks between
+ * samples are caught. Twice, since the limiter takes back a little of the gain. A single
+ * `loudnorm` pass guessed its gain as it went and left a score that starts loud and fades 3 LU
+ * under the target.
+ */
+async function master(input: string, output: string): Promise<void> {
+  const ceiling = 10 ** (MASTER_CEILING_DB / 20)
+  let current = input
+  for (const pass of [1, 2]) {
+    const gain = LOUDNESS.integrated - (await integratedLoudness(current))
+    const made = `${output}.pass${pass}.wav`
+    // prettier-ignore
+    await ffmpeg([
+      '-i', current,
+      '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${ceiling.toFixed(4)}:attack=1:release=60:level=0,aresample=48000`,
+      '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', made,
+    ], `master ${input}`)
+    if (current !== input) await rm(current, { force: true })
+    current = made
+  }
+  await rename(current, output)
 }
 
 /**
@@ -130,13 +180,14 @@ export async function scoredTrack(
     // prettier-ignore
     await ffmpeg([
       '-i', mixed,
-      '-af', `apad,atrim=0:${duration},loudnorm=I=${LOUDNESS.integrated}:TP=${LOUDNESS.truePeak}:LRA=${LOUDNESS.range},aresample=48000`,
+      '-af', `apad,atrim=0:${duration}`,
       '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', made,
-    ], `master the scored track ${output}`)
-    await rename(made, output)
+    ], `fit the scored track ${output} to the film`)
+    await master(made, output)
   } finally {
     await rm(leveled, { force: true })
     await rm(mixed, { force: true })
+    await rm(made, { force: true })
   }
   return output
 }

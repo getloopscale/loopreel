@@ -150,3 +150,33 @@ describe('scoredTrack with no voice', { timeout: 120_000 }, () => {
     expect((await scoreDb(only, 2.6, 3.4)) - (await scoreDb(only, 6.8, 7))).toBeGreaterThan(15)
   })
 })
+
+describe('scoredTrack with a score of sharp hits', { timeout: 180_000 }, () => {
+  it('reaches web loudness and keeps its true peak under the ceiling once encoded to AAC', async () => {
+    // A quiet hum under a hit every half second: a score with a high crest factor, like the
+    // percussion that left a delivered film at -17.8 LUFS and +0.2 dBTP.
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-score-hits-'))
+    const hits = '0.05*sin(2*PI*110*t)+if(lt(mod(t\\,0.5)\\,0.004)\\,0.95*(2*random(0)-1)\\,0)'
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${hits}':s=48000:d=20`, '-ac', '2', join(dir, 'score.mp3')])
+    const only = await scoredTrack([], join(dir, 'score.mp3'), 18, join(dir, 'music.wav'))
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', only, '-c:a', 'aac', '-b:a', '256k', join(dir, 'music.m4a')])
+
+    const { stderr } = await run('ffmpeg', [
+      '-nostdin',
+      '-i',
+      join(dir, 'music.m4a'),
+      '-af',
+      'ebur128=peak=true',
+      '-f',
+      'null',
+      '-',
+    ])
+    const summary = stderr.slice(stderr.lastIndexOf('Summary'))
+    const integrated = Number(/I:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1])
+    const truePeak = Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(summary)?.[1])
+    expect(Math.abs(integrated - LOUDNESS.integrated)).toBeLessThan(1.5)
+    expect(truePeak).toBeLessThanOrEqual(LOUDNESS.truePeak)
+  })
+})

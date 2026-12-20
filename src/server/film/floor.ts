@@ -19,7 +19,7 @@ export type FilmMeasure = {
   black: Span[]
   /** Stretches where nothing on screen moves. */
   frozen: Span[]
-  /** The narrated track, EBU R128. */
+  /** The sound track (voice, score or both), EBU R128. */
   loudness: { integrated: number; truePeak: number }
 }
 
@@ -28,7 +28,7 @@ const BLACK_PIXEL = 0.03
 const BLACK_MIN_SECONDS = 0.25
 /** Nothing moving for longer than this reads as a stuck film, not a held result. */
 export const FROZEN_MAX_SECONDS = 6
-/** How far the narrated track may sit from the loudness the voice is mixed to. */
+/** How far the sound track may sit from the loudness the voice is mixed to. */
 const LOUDNESS_TOLERANCE = 1.5
 /** The share of a film that shows the product, as the brief promises it is shown. */
 export const PRODUCT_SHARE_MIN = 0.7
@@ -57,7 +57,7 @@ export function parseMeasure(log: string): FilmMeasure {
   return { black, frozen, loudness: { integrated, truePeak } }
 }
 
-/** Runs one ffmpeg pass over the film's picture and its narrated track. */
+/** Runs one ffmpeg pass over the film's picture and its sound track. */
 export async function measureFilm(
   file: string,
   frozenAfter = FROZEN_MAX_SECONDS,
@@ -137,11 +137,11 @@ export function floorProblems(measure: FilmMeasure, share: number): string[] {
   const { integrated, truePeak } = measure.loudness
   if (Math.abs(integrated - LOUDNESS.integrated) > LOUDNESS_TOLERANCE)
     problems.push(
-      `the narrated track is ${integrated.toFixed(1)} LUFS, expected ${LOUDNESS.integrated} within ${LOUDNESS_TOLERANCE}`,
+      `the sound track is ${integrated.toFixed(1)} LUFS, expected ${LOUDNESS.integrated} within ${LOUDNESS_TOLERANCE}`,
     )
   if (truePeak > LOUDNESS.truePeak + 0.5)
     problems.push(
-      `the narrated track peaks at ${truePeak.toFixed(1)} dBTP, above ${LOUDNESS.truePeak}`,
+      `the sound track peaks at ${truePeak.toFixed(1)} dBTP, above ${LOUDNESS.truePeak}`,
     )
   if (share < PRODUCT_SHARE_MIN)
     problems.push(
