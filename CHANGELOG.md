@@ -48,6 +48,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A film whose score prompt the music model refuses as against its terms gets a score from a plain prompt instead of failing at the storyboard (#10)
 - A film's sound reaches -16 LUFS and stays under -1.5 dBTP once encoded, also with a score that starts loud and fades or hits hard; it was mastered in one pass that left such films near -18 LUFS and AAC pushed their peak over 0 dBTP (#10)
 - The delivery check speaks of the sound track rather than the narrated track, since a film with no narrator has a score alone (#10)
 - Work sent back to a stage again carries the notes of every earlier round of the same gate, which still hold, so fixing the last note no longer undoes the fix before it (#10)

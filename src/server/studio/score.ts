@@ -6,7 +6,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { createElevenLabsMusicGenerator } from 'loopzero-sdk-tools/media-generation'
+import {
+  createElevenLabsMusicGenerator,
+  MediaGenerationFailure,
+} from 'loopzero-sdk-tools/media-generation'
 
 import { videoDirOf, writeWhole } from '../video-files'
 import { paidCall, spendLedger } from '../spend'
@@ -77,6 +80,20 @@ export function elevenLabsScore(env: NodeJS.ProcessEnv = process.env): ComposeSc
   return composer
 }
 
+/**
+ * A plain prompt for a film's score, for when the music model refuses the art director's. ElevenLabs
+ * refused an innocent one ("felt piano, muted upright bass, brushed snare") as copyrighted material,
+ * and the film failed at its storyboard. A plainer score beats no film.
+ */
+export const NEUTRAL_SCORE_PROMPT = (seconds: number) =>
+  `A ${seconds}-second instrumental underscore for a software product film: warm piano and soft pads over a steady, light pulse, building gently and ending on one resolved chord. No vocals.`
+
+/** Whether the music model refused the prompt itself, rather than failing to compose. */
+const refusedPrompt = (error: unknown) =>
+  error instanceof MediaGenerationFailure &&
+  error.code === 'invalid_request' &&
+  /bad_prompt|Terms of Service/.test(String(error.detail.provider_message ?? ''))
+
 /** The score of a video, and what it was composed from. */
 export const SCORE_FILE = 'score.mp3'
 const SCORE_ORDER = 'score.json'
@@ -99,7 +116,10 @@ export async function scoreOf(
     throw error
   })
   if (kept === order) return file
-  const audio = await deps.compose(video.prompt, seconds, signal)
+  const audio = await deps.compose(video.prompt, seconds, signal).catch((error: unknown) => {
+    if (!refusedPrompt(error)) throw error
+    return deps.compose(NEUTRAL_SCORE_PROMPT(seconds), seconds, signal)
+  })
   await writeWhole(file, Buffer.from(audio))
   await writeWhole(join(dir, SCORE_ORDER), Buffer.from(order))
   return file
