@@ -142,6 +142,13 @@ async function drawScrolls(
           el.style.height = `${tall}px`
           el.style.maxHeight = 'none'
           el.style.overflow = 'visible'
+          // Every box around the list clips at the screen's height; let them all out, so the rows
+          // below the fold are laid out and painted too.
+          for (let up = el.parentElement; up; up = up.parentElement) {
+            up.style.overflow = 'visible'
+            up.style.maxHeight = 'none'
+            if (up === document.body || up === document.documentElement) up.style.height = 'auto'
+          }
           const r = el.getBoundingClientRect()
           return { x: r.x, y: r.y, width: r.width, height: tall }
         }, name),

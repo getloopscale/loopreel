@@ -3,10 +3,15 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
 import { describe, expect, it } from 'vitest'
 
 import { drawScreen } from './screen'
 import { pngSize } from './scene-object'
+
+const run = promisify(execFile)
 
 const queue = `<style>
 .app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
@@ -73,6 +78,34 @@ describe('drawScreen', { timeout: 120_000 }, () => {
     expect(still?.height).toBeCloseTo((2 * 400 * 1480) / 1280, -1)
     // A row below the fold is still measured where it sits in the list.
     expect(drawn.elements['row-9']?.y).toBeGreaterThan(drawn.elements.prs?.y ?? 0)
+  })
+
+  it('paints the rows of a list that run past the bottom of the screen', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-screen-'))
+    const rows = Array.from(
+      { length: 30 },
+      (_, i) =>
+        `<div style="height:60px;font-size:28px;border-bottom:2px solid #888" data-name="row-${i}">Pull request ${i}</div>`,
+    ).join('')
+    // The list sits in a card that clips, low on a screen that is shorter than its rows.
+    const html = `<main style="padding:300px 40px 0"><section style="overflow:hidden;border-radius:12px"><div data-name="prs" data-scroll style="height:300px;overflow:hidden">${rows}</div></section></main>`
+
+    const drawn = await drawScreen(
+      { name: 'prs', html },
+      '16:9',
+      'dark',
+      join(dir, 'screen-prs.png'),
+    )
+
+    // The last 200 px of the still hold the last rows: text and lines, not one flat colour.
+    const file = drawn.scrolls?.prs?.file ?? ''
+    const { stdout } = await run(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-vf', 'crop=iw:200:0:ih-200,format=gray', '-f', 'rawvideo', '-'],
+      { encoding: 'buffer', maxBuffer: 64 << 20 },
+    )
+    const shades = new Set(stdout)
+    expect(shades.size).toBeGreaterThan(8)
   })
 
   it('flags content that spills out of its box', async () => {
