@@ -428,48 +428,52 @@ export async function buildAnimatic(
 
   const root = videoDirOf(request.videoId, deps.videoDir)
   const sheetOf = deps.sheetOf ?? contactSheetOf
+  /** Renders the scenes of one language and measures them on screen. */
+  const measure = async (language: VideoLanguage, scenes: Scene[]) => {
+    const timeline: Timeline = timelineOf(planned[language], scenes, FILM_FPS)
+    const dir = join(root, `film-${language}`)
+    // A revision may have fewer chapters: no still of the last round may be judged again.
+    await rm(dir, { recursive: true, force: true })
+    await writeComposition(dir, composeFilm(timeline, scenes, ratio, brand), root)
+    return { timeline, ...(await sheetOf(dir, timeline, ratio)) }
+  }
   // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
   let english: Scene[] = (await compose()).scenes.map((scene) => ({ background, ...scene }))
   for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
-    const dir = join(root, 'film-en-US')
-    await rm(dir, { recursive: true, force: true })
-    const timeline = timelineOf(planned['en-US'], english, FILM_FPS)
-    await writeComposition(dir, composeFilm(timeline, english, ratio, brand), root)
-    const { problems } = await sheetOf(dir, timeline, ratio)
+    const { problems } = await measure('en-US', english)
     if (problems.length === 0) break
     english = (await compose({ scenes: english, problems })).scenes.map((scene) => ({
       background,
       ...scene,
     }))
   }
-  const translated = await deps.run({
-    handle: 'motion',
-    task: TRANSLATE_TASK,
-    message: [
-      'Language: Brazilian Portuguese (pt-BR)',
-      '## The texts of each scene, in English',
-      asData('texts', textsOf(english)),
-      '## The voice-over of each shot in Portuguese',
-      asData(
-        'voiceover',
-        (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
-      ),
-      ...(screenTexts.length > 0
-        ? [
-            '## The words on the screens of the product, in both languages',
-            "A text that repeats words a screen shows takes the screen's Portuguese for them, character for character, so the film never shows one sentence two ways.",
-            asData('screen-texts', screenTexts),
-          ]
-        : []),
-    ].join('\n\n'),
-    schema: translationSchema(english, screenTexts),
-    submitWith: 'submit_texts',
-    signal: ctx.signal,
-  })
-  const scenes: Record<VideoLanguage, Scene[]> = {
-    'en-US': english,
+  const portugueseOf = async (english: Scene[]): Promise<Scene[]> => {
+    const translated = await deps.run({
+      handle: 'motion',
+      task: TRANSLATE_TASK,
+      message: [
+        'Language: Brazilian Portuguese (pt-BR)',
+        '## The texts of each scene, in English',
+        asData('texts', textsOf(english)),
+        '## The voice-over of each shot in Portuguese',
+        asData(
+          'voiceover',
+          (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
+        ),
+        ...(screenTexts.length > 0
+          ? [
+              '## The words on the screens of the product, in both languages',
+              "A text that repeats words a screen shows takes the screen's Portuguese for them, character for character, so the film never shows one sentence two ways.",
+              asData('screen-texts', screenTexts),
+            ]
+          : []),
+      ].join('\n\n'),
+      schema: translationSchema(english, screenTexts),
+      submitWith: 'submit_texts',
+      signal: ctx.signal,
+    })
     // Points on the English stills move to where the Portuguese stills draw their elements.
-    'pt-BR': followElements(
+    return followElements(
       withLockedLines(
         english,
         withTexts(english, translated.texts),
@@ -481,17 +485,30 @@ export async function buildAnimatic(
       primitives: scene.primitives.map((p) =>
         p.kind === 'image' ? { ...p, asset: localizedAsset(p.asset, 'pt-BR') } : p,
       ),
-    })),
+    }))
   }
+
+  // The layout check measures the Portuguese film too: a longer line is squeezed or cut there
+  // alone. The motion designer fixes it in the English scenes once, before anyone reviews.
+  let portuguese = await portugueseOf(english)
+  const measuredPortuguese = await measure('pt-BR', portuguese)
+  if (measuredPortuguese.problems.length > 0) {
+    english = (
+      await compose({
+        scenes: english,
+        problems: measuredPortuguese.problems.map((p) => ({
+          ...p,
+          problem: `in the Portuguese film, ${p.problem}`,
+        })),
+      })
+    ).scenes.map((scene) => ({ background, ...scene }))
+    portuguese = await portugueseOf(english)
+  }
+  const scenes: Record<VideoLanguage, Scene[]> = { 'en-US': english, 'pt-BR': portuguese }
 
   const films: FilmPlan[] = []
   for (const language of VIDEO_LANGUAGES) {
-    const timeline: Timeline = timelineOf(planned[language], scenes[language], FILM_FPS)
-    const dir = join(root, `film-${language}`)
-    // A revision may have fewer chapters: no still of the last round may be judged again.
-    await rm(dir, { recursive: true, force: true })
-    await writeComposition(dir, composeFilm(timeline, scenes[language], ratio, brand), root)
-    const sheet = await sheetOf(dir, timeline, ratio)
+    const { timeline, ...sheet } = await measure(language, scenes[language])
     films.push({
       language,
       timeline,

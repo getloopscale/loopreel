@@ -429,6 +429,42 @@ describe('buildAnimatic', () => {
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
   })
 
+  it('gives the motion designer what the layout check measured in the Portuguese film, then uses the fix', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({
+          primitives: [label(messages.length === 1 ? 'wide' : beat.beat, 0.2)],
+        })),
+      })
+    }
+    let portugueseMeasured = 0
+    const sheetOf: SheetOf = async (dir) => {
+      const portuguese = dir.endsWith('film-pt-BR')
+      if (portuguese) portugueseMeasured++
+      return {
+        stills: [],
+        problems:
+          portuguese && portugueseMeasured === 1
+            ? [{ chapter: 0, problem: 'a line is narrowed to 78% of its width to fit' }]
+            : [],
+      }
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+
+    expect(messages).toHaveLength(2)
+    expect(messages[1]).toContain(
+      'scene 0: in the Portuguese film, a line is narrowed to 78% of its width to fit',
+    )
+    const english = animatic.films.find((film) => film.language === 'en-US')
+    expect(english?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
+  })
+
   it('gives the motion designer the film notes with its English scenes when the film is sent back', async () => {
     const messages: string[] = []
     const run: RunBot = async (input) => {

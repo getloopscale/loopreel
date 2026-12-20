@@ -132,4 +132,30 @@ describe('followElements', () => {
 
     expect(followElements([scene], [screen])).toEqual([scene])
   })
+
+  it('widens the room a typed line has to the width of the Portuguese element', () => {
+    const [scene] = followElements(
+      [
+        sceneWith([
+          {
+            kind: 'typing',
+            text: 'do seu espaço de trabalho',
+            x: 400,
+            y: 530,
+            size: 24,
+            font: 'sans',
+            weight: 400,
+            color: 'ink',
+            align: 'start',
+            maxWidth: 200,
+            at: 1,
+            duration: 1,
+          },
+        ]),
+      ],
+      [screen],
+    )
+
+    expect(scene?.primitives[1]).toMatchObject({ maxWidth: 300 })
+  })
 })

@@ -103,7 +103,16 @@ function followPrimitive(primitive: Primitive, pairs: readonly Pair[]): Primitiv
     }
     case 'typing':
     case 'words':
-    case 'label':
+    case 'label': {
+      // A line on an element gets the room the element has in Portuguese, so a longer Portuguese
+      // text is not squeezed into the English width.
+      const point = { x: primitive.x, y: primitive.y }
+      const pair = elementUnder(point, pairs)
+      const moved = { ...primitive, ...follow(point, pairs) }
+      if (!pair || primitive.maxWidth === undefined || pair.english.width <= 0) return moved
+      const maxWidth = (primitive.maxWidth * pair.portuguese.width) / pair.english.width
+      return { ...moved, maxWidth: Math.round(maxWidth * 10) / 10 }
+    }
     case 'check':
       return { ...primitive, ...follow({ x: primitive.x, y: primitive.y }, pairs) }
     case 'panel':
