@@ -30,6 +30,7 @@ import { type ComposeScore, elevenLabsScore } from './score'
 import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
+import { judgedBy } from './team'
 import { buildScreens, type DrawScreen } from './screens'
 
 /** The script was asked for before the brief existed: the workflow ran its steps out of order. */
@@ -102,7 +103,7 @@ export type RunBot = typeof runStudioBot
 async function writeBrief(run: RunBot, state: VideoState, ctx: StepContext): Promise<Brief> {
   return run({
     handle: 'strategist',
-    task: `${BRIEF_TASK}\n\n${storyMethod(state.request.kind)}`,
+    task: [BRIEF_TASK, storyMethod(state.request.kind), judgedBy('approve-brief')].join('\n\n'),
     message: [
       ...orderLines(state),
       ...revisionLines(state.brief, revisionNotes(state, 'approve-brief')),
@@ -150,6 +151,7 @@ async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Pro
       SCRIPT_TASK,
       ...(narrationOf(state.request) === 'none' ? [UNVOICED_SCRIPT] : []),
       storyMethod(state.request.kind),
+      judgedBy('approve-script'),
     ].join('\n\n'),
     message: [
       ...orderLines(state),

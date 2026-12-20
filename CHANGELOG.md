@@ -36,6 +36,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The strategist, the scriptwriter and the motion designer now work from the criteria the creative director judges their gate by, so a script is written to the bar it is judged against rather than learning it one round at a time (#10)
 - `npm run login:chatgpt` signs in with LoopZero's `loopzero auth login openai` and keeps the credential where it was, in `~/.loopreel` or `LOOPZERO_AUTH_HOME`; it refuses to replace a credential already stored unless given `-- --force`
 - Product screens are laid out at the size of a desktop app, 1440 css px across, and built as dense as the real product (its frame, tables of 6 to 12 rows, side panels); text on a screen may go down to 12 css px, and a line in the film is judged by the size it shows with the camera in close (#10)
 - loopzero 0.14.0 and loopzero-agents 0.10.0: build output and agent session transcripts now live outside the project, and a failed bot run reports its real error (#10)

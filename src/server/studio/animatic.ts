@@ -30,6 +30,7 @@ import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
 import { asData, revisionNotes, type RunBot } from './stages'
+import { judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
 /** The film's frame: vertical for a short, wide for the others. */
@@ -361,7 +362,11 @@ export async function buildAnimatic(
   const compose = (fix?: { scenes: Scene[]; problems: SheetProblem[] }) =>
     deps.run({
       handle: 'motion',
-      task: unvoiced ? `${MOTION_TASK(ratio)}\n\n${UNVOICED_MOTION}` : MOTION_TASK(ratio),
+      task: [
+        MOTION_TASK(ratio),
+        ...(unvoiced ? [UNVOICED_MOTION] : []),
+        judgedBy('approve-storyboard'),
+      ].join('\n\n'),
       message: [
         `Product: ${request.productName}`,
         `Background: ${background}`,

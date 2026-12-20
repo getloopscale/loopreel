@@ -22,6 +22,7 @@ import {
   withTexts,
   type SheetOf,
 } from './animatic'
+import { GATE_CRITERIA } from './team'
 import type { RunBot } from './stages'
 
 const ctx = { signal: new AbortController().signal }
@@ -326,6 +327,7 @@ describe('buildAnimatic', () => {
     )
 
     expect(tasks[0]?.task).toContain(UNVOICED_MOTION)
+    expect(tasks[0]?.task).toContain(GATE_CRITERIA['approve-storyboard'])
     expect(tasks[0]?.message).toContain(`"words": "${sampleScript.beats[0]?.voiceover['en-US']}"`)
     expect(tasks[0]?.message).not.toContain('"voiceover"')
   })

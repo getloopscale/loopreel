@@ -13,6 +13,7 @@ import {
   UNVOICED_SCRIPT,
   type RunBot,
 } from './stages.js'
+import { GATE_CRITERIA } from './team.js'
 
 /** A bot runner that returns `answer` and keeps every task it was given. */
 function fakeRun(answer: unknown) {
@@ -99,6 +100,17 @@ describe('studio stages', () => {
 
     expect(tasks[0]?.task).toContain(UNVOICED_SCRIPT)
     expect(tasks[1]?.task).not.toContain(UNVOICED_SCRIPT)
+  })
+
+  it('gives the strategist and the scriptwriter the criteria their gate judges them by', async () => {
+    const brief = fakeRun(sampleBrief)
+    const script = fakeRun(sampleScript)
+
+    await createStudioStages({ run: brief.run }).writeBrief(stateWith(), ctx)
+    await createStudioStages({ run: script.run }).planScript(stateWith({ brief: sampleBrief }), ctx)
+
+    expect(brief.tasks[0]?.task).toContain(GATE_CRITERIA['approve-brief'])
+    expect(script.tasks[0]?.task).toContain(GATE_CRITERIA['approve-script'])
   })
 
   it('refuses to write a script before there is a brief', async () => {

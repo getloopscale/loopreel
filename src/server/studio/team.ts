@@ -232,3 +232,12 @@ export const GATE_AUTHORS: Record<ApprovalGate, readonly StudioBot[]> = {
   'approve-storyboard': ['art-director', 'screen-builder', 'narrator', 'animatic'],
   'approve-film': ['motion', 'sound', 'render'],
 }
+
+/**
+ * The criteria the creative director judges a stage's work by at its gate, given to the bot that
+ * does the work, so it writes to the bar the judge holds rather than learning it one round at a
+ * time (the generator and evaluator share explicit criteria, as in Anthropic's "Harness design
+ * for long-running apps").
+ */
+export const judgedBy = (gate: keyof typeof GATE_CRITERIA) =>
+  `## How the creative director judges this work\n\nMeet every P0 and P1 below before you submit.\n\n${GATE_CRITERIA[gate]}`
