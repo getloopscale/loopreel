@@ -49,6 +49,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The creative director reviews a film told in words on screen without its timed narration lines, which read like recorded takes; it kept asking to remove audio that never plays (#10)
 - The layout check measures the Portuguese film as well as the English one, and the motion designer fixes a line squeezed, cut or overlapping only in Portuguese before the storyboard is reviewed; a typed or labelled line on a screen element gets the width that element has in Portuguese (#10)
 - The Portuguese film aims its cursor, typing, underlines, checks and camera at where the Portuguese screen draws each named element, so a phrase that runs longer in Portuguese is still the one selected and edited; both films used the English positions, and the screens had to hold every element at one size in both languages (#10)
 - The creative director decides a gate through a tool that checks its decision, so a reply cut short or missing its outcome goes back to the director to correct; such replies used to hand the gate to the owner and stop the autopilot (#10)

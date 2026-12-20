@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { gateDecisionSchema, type ApprovalGate, type GateDecision } from '../../shared/video'
 import { gateAt, videoStateSchema } from '../pipeline/make-video'
 import { UnknownWaitingStepError } from '../pipeline/video-status'
+import { reviewContext } from './review-context'
 import { studio, type StudioBot } from './team'
 
 /** The review that resumes a video at a gate: the input of the `review-video-gate` job. */
@@ -143,7 +144,7 @@ export async function decideVideoGate(
   const request = {
     scope: videoId,
     subject: { kind: 'video', id: videoId, stepId, round: review.round },
-    context: await lastState(deps.workflow, videoId),
+    context: reviewContext(await lastState(deps.workflow, videoId)),
     ...(review.ownerOnly ? { policy: { by: 'owner' as const } } : {}),
   }
   let decision
