@@ -40,6 +40,14 @@ ${HOW_THE_STUDIO_WORKS}`
 export const UNVOICED_REVIEW =
   'When the request\'s "narration" is "none", the film has no narrator: it is told in words on screen over the score. Each entry\'s "voiceover" is then the words the film shows over that shot, not a voice; judge them as on-screen copy (read in a glance, at most 7 words), and read "spoken" in these criteria as "shown". Never ask to move them to the screen or to add a voice.'
 
+/**
+ * Read with the storyboard and film gates: the script was approved before them and no stage after
+ * it changes a line. Asked to change one, the first film with no narrator went three rounds to the
+ * owner, because nobody could do what the director asked.
+ */
+export const LOCKED_SCRIPT =
+  'The script is locked: it was approved at its own gate, and nothing after it changes a line or its words. When a line and the picture disagree, ask to change the picture (what a screen shows, which screen, the order of the shots), never the line; when only a new line would fix it, reject the video and say why.'
+
 export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-brief': [
     '## Criteria of the brief',
@@ -63,6 +71,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-storyboard': [
     '## Criteria of the storyboard',
     UNVOICED_REVIEW,
+    LOCKED_SCRIPT,
     'You see one still per shot of each language, taken when the shot has settled. Judge them as frames of a finished film, as a viewer on a laptop would see them.',
     "The engine sets two things nobody on the team controls: the moment each still is taken (when the shot's last element has settled) and the film's length (the voice plus the holds the art director marks, stretched to the brief's length). Never ask to move a still or to retime the film; say what the frame must show, or which shots should hold longer.",
     'P0. The product is shown doing the work: most stills are a working screen of the product, not lines of words. A film of statements on a plain background fails, however clean.',
@@ -76,6 +85,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
   'approve-film': [
     '## Criteria of the film',
     UNVOICED_REVIEW,
+    LOCKED_SCRIPT,
     'You see each shot of the delivered films, in each language, as one picture of four frames in reading order: just after it starts, a third in, two thirds in, and where it settles. Judge the motion from them as a viewer would on the day it ships: what changes between the frames, whether the change is the one the shot is about, and whether anything is stuck, jumps or never arrives.',
     'P0. Every P0 criterion of the storyboard holds in the finished film: the product doing the work, readable, the case clear without sound, faithful.',
     'P0. Nothing broken: no empty or black frame, no element stuck half in, no text over text, and none of the measured problems listed with the film.',
