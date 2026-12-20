@@ -18,6 +18,7 @@ import {
   motionSchema,
   translationSchema,
   UNVOICED_MOTION,
+  withLockedLines,
   withTexts,
   type SheetOf,
 } from './animatic'
@@ -148,6 +149,22 @@ describe('translation', () => {
       'panel',
       'Uma fila',
       'Cada responsável',
+    ])
+  })
+
+  it("sets the script's own Portuguese line where a text repeats the shot's English line", () => {
+    const lines = [{ 'en-US': 'Every owner', 'pt-BR': 'Cada dono, uma fila' }]
+
+    const [scene] = withLockedLines(
+      scenes,
+      withTexts(scenes, [['Uma fila', 'Cada responsável']]),
+      lines,
+    )
+
+    expect(scene?.primitives.map((p) => ('text' in p ? p.text : p.kind))).toEqual([
+      'panel',
+      'Uma fila',
+      'Cada dono, uma fila',
     ])
   })
 

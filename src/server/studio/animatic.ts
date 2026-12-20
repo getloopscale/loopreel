@@ -177,6 +177,35 @@ export function withTexts(
   })
 }
 
+/**
+ * Puts the script's own line back wherever a scene shows the shot's line word for word. The
+ * script was approved in both languages, and a translation of the English text would show a
+ * different Portuguese sentence from the one approved.
+ */
+export function withLockedLines(
+  english: readonly Scene[],
+  translated: readonly Scene[],
+  lines: readonly { 'en-US': string; 'pt-BR': string }[],
+): Scene[] {
+  return translated.map((scene, i) => {
+    const line = lines[i]
+    const source = english[i]?.primitives ?? []
+    return {
+      ...scene,
+      primitives: scene.primitives.map((p, k) => {
+        const original = source[k]
+        return line &&
+          isText(p) &&
+          original &&
+          isText(original) &&
+          original.text.trim() === line['en-US'].trim()
+          ? { ...p, text: line['pt-BR'] }
+          : p
+      }),
+    }
+  })
+}
+
 /** What the translation submits: the same number of texts in every scene, in order. */
 export function translationSchema(
   scenes: readonly Scene[],
@@ -428,7 +457,11 @@ export async function buildAnimatic(
   })
   const scenes: Record<VideoLanguage, Scene[]> = {
     'en-US': english,
-    'pt-BR': withTexts(english, translated.texts).map((scene) => ({
+    'pt-BR': withLockedLines(
+      english,
+      withTexts(english, translated.texts),
+      (script?.beats ?? []).map((beat) => beat.voiceover),
+    ).map((scene) => ({
       ...scene,
       primitives: scene.primitives.map((p) =>
         p.kind === 'image' ? { ...p, asset: localizedAsset(p.asset, 'pt-BR') } : p,
