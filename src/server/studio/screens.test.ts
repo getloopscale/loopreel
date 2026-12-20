@@ -30,6 +30,17 @@ const queue = (title: string) => ({
   texts: { title: { 'en-US': title, 'pt-BR': `${title} (pt)` } },
 })
 
+const titleStyle = {
+  background: 'rgb(18, 20, 22)',
+  color: 'rgb(240, 240, 240)',
+  fontFamily: 'sans-serif',
+  fontSize: 28,
+  fontWeight: 600,
+  lineHeight: 34,
+  paddingX: 0,
+  paddingY: 0,
+}
+
 describe('buildScreens', () => {
   it('draws each screen in both languages and returns where its elements land', async () => {
     const drawn: [string, string][] = []
@@ -37,7 +48,11 @@ describe('buildScreens', () => {
       input.schema.parse({ screens: [queue('Drafts to review')] })
     const draw: DrawScreen = async (screen, _ratio, _background, output) => {
       drawn.push([screen.html, output.split('/').pop() ?? ''])
-      return { elements: { title: { x: 200, y: 180, width: 600, height: 60 } }, problems: [] }
+      return {
+        elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+        styles: { title: titleStyle },
+        problems: [],
+      }
     }
 
     const built = await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
@@ -60,6 +75,7 @@ describe('buildScreens', () => {
         box: { x: 220, y: 189, width: 1480, height: 740 },
         elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
         portugueseElements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+        styles: { title: titleStyle },
         texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Drafts to review (pt)' } },
       },
     ])
@@ -71,7 +87,11 @@ describe('buildScreens', () => {
       input.schema.parse({ screens: [queue('Drafts to review')] })
     const draw: DrawScreen = async (_screen, _ratio, _background, _output, brand) => {
       brands.push(brand)
-      return { elements: { title: { x: 200, y: 180, width: 600, height: 60 } }, problems: [] }
+      return {
+        elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+        styles: {},
+        problems: [],
+      }
     }
 
     await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
@@ -87,6 +107,7 @@ describe('buildScreens', () => {
     }
     const draw: DrawScreen = async (screen) => ({
       elements: {},
+      styles: {},
       problems: screen.html.includes('Too long') ? ['the content spills out of its box'] : [],
     })
 

@@ -38,6 +38,19 @@ describe('drawScreen', { timeout: 120_000 }, () => {
     ])
   })
 
+  it('measures how a named element sets its text, in film px', async () => {
+    const output = join(await mkdtemp(join(tmpdir(), 'loopreel-screen-')), 'screen-queue.png')
+
+    const drawn = await drawScreen({ name: 'queue', html: queue }, '16:9', 'dark', output)
+
+    // 24 css px on a 1280 px layout placed 1480 px wide; the row paints no colour of its own, so
+    // the colour behind the title is the one the page paints.
+    expect(drawn.styles.title?.fontSize).toBeCloseTo((24 * 1480) / 1280, 1)
+    expect(drawn.styles['first-draft']?.paddingX).toBeCloseTo((12 * 1480) / 1280, 1)
+    expect(drawn.styles.title?.background).toMatch(/^rgba?\(/)
+    expect(drawn.styles.title?.color).toMatch(/^rgba?\(/)
+  })
+
   it('flags content that spills out of its box', async () => {
     const output = join(await mkdtemp(join(tmpdir(), 'loopreel-screen-')), 'screen-tall.png')
     const html = '<div data-name="list" style="height: 2000px; font-size: 24px">Long list</div>'

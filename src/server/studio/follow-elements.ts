@@ -1,4 +1,4 @@
-import type { Primitive, Scene } from '../../shared/scene'
+import type { FieldStyle, Primitive, Scene } from '../../shared/scene'
 import type { Box } from '../../shared/screen'
 
 /** A screen as both films see it: its English still and where its named elements land in each language. */
@@ -7,6 +7,7 @@ export interface LocalizedScreen {
   readonly box: Box
   readonly elements: Readonly<Record<string, Box>>
   readonly portugueseElements?: Readonly<Record<string, Box>>
+  readonly styles?: Readonly<Record<string, FieldStyle>>
 }
 
 /** How far outside an element a point may sit and still be on it: an underline sits just below. */
@@ -117,6 +118,8 @@ function followPrimitive(primitive: Primitive, pairs: readonly Pair[]): Primitiv
       return { ...primitive, ...follow({ x: primitive.x, y: primitive.y }, pairs) }
     case 'panel':
     case 'image':
+    // An edit names its field: each language places it on its own screen.
+    case 'edit':
       return primitive
   }
 }

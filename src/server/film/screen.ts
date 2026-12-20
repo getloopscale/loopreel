@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
-import { DESIGN_FRAME, type Ratio } from '../../shared/scene'
+import { DESIGN_FRAME, type FieldStyle, type Ratio } from '../../shared/scene'
 import { boxSchema, type Box } from '../../shared/screen'
 import { DEFAULT_BRAND, paletteOf, type Brand } from '../../shared/brand'
 import { chromeBarOf } from './compose'
@@ -75,12 +75,32 @@ body { font-family: var(--sans); color: var(--ink); background: var(--surface); 
 
 const measuredSchema = z.object({
   overflow: z.object({ width: z.number(), height: z.number() }),
-  elements: z.array(z.object({ name: z.string(), box: boxSchema })),
+  elements: z.array(
+    z.object({
+      name: z.string(),
+      box: boxSchema,
+      style: z.object({
+        background: z.string(),
+        color: z.string(),
+        fontFamily: z.string(),
+        fontSize: z.number(),
+        fontWeight: z.number(),
+        lineHeight: z.number(),
+        paddingX: z.number(),
+        paddingY: z.number(),
+      }),
+    }),
+  ),
   small: z.array(z.object({ text: z.string(), size: z.number() })),
 })
 
 /** A drawn screen: where its named elements land in the film, and what is wrong with it. */
-export type DrawnScreen = { elements: Record<string, Box>; problems: string[] }
+export type DrawnScreen = {
+  elements: Record<string, Box>
+  /** How each named element sets its text, in film px. */
+  styles: Record<string, FieldStyle>
+  problems: string[]
+}
 
 /**
  * Draws the markup of a screen, its texts filled, laid out at {@link screenLayoutOf} and drawn to
@@ -126,9 +146,31 @@ export async function drawScreen(
         const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-name]')).map(
           (el) => {
             const r = el.getBoundingClientRect()
+            const style = getComputedStyle(el)
+            // The colour behind the text: the first ancestor that paints one.
+            let background = 'rgba(0, 0, 0, 0)'
+            for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+              const paint = getComputedStyle(at).backgroundColor
+              if (paint !== 'rgba(0, 0, 0, 0)' && paint !== 'transparent') {
+                background = paint
+                break
+              }
+            }
+            const size = parseFloat(style.fontSize)
+            const line = parseFloat(style.lineHeight)
             return {
               name: el.dataset.name ?? '',
               box: { x: r.x, y: r.y, width: r.width, height: r.height },
+              style: {
+                background,
+                color: style.color,
+                fontFamily: style.fontFamily,
+                fontSize: size,
+                fontWeight: Number(style.fontWeight) || 400,
+                lineHeight: Number.isFinite(line) ? line : size * 1.2,
+                paddingX: parseFloat(style.paddingLeft) || 0,
+                paddingY: parseFloat(style.paddingTop) || 0,
+              },
             }
           },
         )
@@ -166,7 +208,8 @@ export async function drawScreen(
       )
     const scale = box.width / layout.width
     const elements: Record<string, Box> = {}
-    for (const { name, box: b } of measured.elements) {
+    const styles: Record<string, FieldStyle> = {}
+    for (const { name, box: b, style } of measured.elements) {
       if (b.width < 1 || b.height < 1) {
         problems.push(`the element "${name}" is not visible`)
         continue
@@ -177,8 +220,15 @@ export async function drawScreen(
         width: Math.round(b.width * scale),
         height: Math.round(b.height * scale),
       }
+      styles[name] = {
+        ...style,
+        fontSize: style.fontSize * scale,
+        lineHeight: style.lineHeight * scale,
+        paddingX: style.paddingX * scale,
+        paddingY: style.paddingY * scale,
+      }
     }
-    return { elements, problems }
+    return { elements, styles, problems }
   } catch (error) {
     throw new RenderError(`could not draw the screen "${screen.name}"`, { cause: error })
   } finally {

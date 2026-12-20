@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fieldStyleSchema } from './scene'
 
 /**
  * A screen of the product as the screen builder writes it: markup and styles only, rebuilt with
@@ -106,6 +107,8 @@ export const builtScreenSchema = z.object({
    * Absent in a video built before it was kept: that film aims at the English boxes.
    */
   portugueseElements: z.record(z.string(), boxSchema).optional(),
+  /** How each named element sets its text, for an edit typed into it; absent in older videos. */
+  styles: z.record(z.string(), fieldStyleSchema).optional(),
   /** The words on the screen in each language: the one source for any text that repeats them. */
   texts: z.record(z.string(), screenText).default({}),
 })

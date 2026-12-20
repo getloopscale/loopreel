@@ -83,6 +83,35 @@ const checkSchema = z.object({
   ...timing,
 })
 
+/** How a field of a built screen sets its text, in film px, measured when the screen was drawn. */
+export const fieldStyleSchema = z.object({
+  background: z.string(),
+  color: z.string(),
+  fontFamily: z.string(),
+  fontSize: z.number().positive(),
+  fontWeight: z.number(),
+  lineHeight: z.number().positive(),
+  paddingX: z.number().min(0),
+  paddingY: z.number().min(0),
+})
+export type FieldStyle = z.infer<typeof fieldStyleSchema>
+
+/**
+ * A text field of a placed screen edited on camera: its text is selected for `selectFor` seconds,
+ * then `text` is typed in its place over `duration`, in the field's own type and colours, and the
+ * caret stays after the last character. The engine fills `box` and `style` from the screen.
+ */
+const editSchema = z.object({
+  kind: z.literal('edit'),
+  field: z.string().min(1),
+  text: textBase.text,
+  selectFor: z.number().min(0).max(2).default(0.6),
+  duration,
+  box: z.object({ x: coordinate, y: coordinate, width: size, height: size }).optional(),
+  style: fieldStyleSchema.optional(),
+  ...timing,
+})
+
 /** A raised panel that rises into place, under the primitives that sit on it. */
 const panelSchema = z.object({
   kind: z.literal('panel'),
@@ -142,6 +171,7 @@ export const primitiveSchema = z.discriminatedUnion('kind', [
   checkSchema,
   panelSchema,
   imageSchema,
+  editSchema,
 ])
 export type Primitive = z.infer<typeof primitiveSchema>
 

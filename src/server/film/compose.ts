@@ -154,8 +154,49 @@ const fitAttributes = (id: string, p: { maxWidth?: number; align: keyof typeof O
     ? `class="fit"`
     : `class="fit" id="${id}f" data-max-width="${p.maxWidth}" style="transform-origin:${ORIGIN[p.align]} center"`
 
+/** An edit that reached the renderer without the field it types into placed on a screen. */
+export class UnplacedEditError extends Error {
+  constructor(field: string) {
+    super(`the edit of the field "${field}" has no box and style; aim it at a placed screen first`)
+    this.name = 'UnplacedEditError'
+  }
+}
+
+/** A measured CSS colour, or transparent: nothing else reaches a style attribute. */
+const cssColor = (value: string) =>
+  /^rgba?\([0-9.,\s%]+\)$/.test(value) ? value : 'rgba(0, 0, 0, 0)'
+/** A measured font stack with only the characters a family name needs. */
+const cssFamily = (value: string) => value.replace(/[^A-Za-z0-9 ,'"-]/g, '').replace(/"/g, "'")
+
+function buildEdit(p: Extract<Primitive, { kind: 'edit' }>, id: string, start: number): Built {
+  const { box, style } = p
+  if (!box || !style) throw new UnplacedEditError(p.field)
+  const typed = start + p.selectFor
+  const text = [
+    `padding:${round(style.paddingY)}px ${round(style.paddingX)}px`,
+    `font-family:${cssFamily(style.fontFamily)}`,
+    `font-size:${round(style.fontSize)}px`,
+    `font-weight:${style.fontWeight}`,
+    `line-height:${round(style.lineHeight)}px`,
+    `color:${cssColor(style.color)}`,
+  ].join(';')
+  return {
+    // The field's own text stays on the still under a selection, then the field is painted over
+    // in its own colour and the new text is typed in its own type, wrapping inside the field.
+    html: `<div class="prim edit" id="${id}" style="left:${round(box.x)}px;top:${round(box.y)}px;width:${round(box.width)}px;height:${round(box.height)}px"><div class="edit-select" id="${id}s"></div><div class="edit-fill" id="${id}f" style="background:${cssColor(style.background)}"></div><div class="edit-text" style="${text}"><span id="${id}t"></span><span class="edit-caret" id="${id}c" style="background:${cssColor(style.color)}"></span></div></div>`,
+    tracks: [
+      fadeTrack(`${id}s`, start, 0.15, 0, 0.4),
+      fadeTrack(`${id}f`, typed, 1 / 30, 0, 1),
+      fadeTrack(`${id}c`, typed, 1 / 30, 0, 1),
+    ],
+    texts: [{ target: `${id}t`, start: typed, duration: p.duration, text: p.text }],
+  }
+}
+
 function build(p: Primitive, id: string, start: number, chapterEnd: number): Built {
   switch (p.kind) {
+    case 'edit':
+      return buildEdit(p, id, start)
     case 'words': {
       const words = p.text.split(/\s+/)
       const rise = 1.28 * 0.53 * p.size
@@ -490,6 +531,11 @@ ${(['dark', 'light'] as const)
 .fit { display: inline-block; }
 .mask { display: inline-block; overflow: hidden; padding-bottom: 0.18em; margin-bottom: -0.18em; vertical-align: top; }
 .word { display: inline-block; }
+.edit { overflow: hidden; }
+.edit-select, .edit-fill { position: absolute; inset: 0; opacity: 0; }
+.edit-select { background: var(--accent); }
+.edit-text { position: absolute; inset: 0; overflow-wrap: anywhere; }
+.edit-caret { display: inline-block; width: 0.08em; height: 1em; margin-left: 2px; vertical-align: -0.12em; opacity: 0; }
 .caret { display: inline-block; width: 0.06em; height: 0.95em; margin-left: 4px; vertical-align: -0.1em; background: var(--accent); }
 .panel { background: var(--raised); border: 1.4px solid var(--outline); box-shadow: 0 18px 36px rgba(0, 0, 0, 0.32); }
 .cursor { left: 0; top: 0; }

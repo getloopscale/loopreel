@@ -32,6 +32,7 @@ import { MissingScriptError } from './art-direction'
 import { asData, notesInForce, type RunBot } from './stages'
 import { CLOSE_UP_SECONDS } from './narration'
 import { followElements } from './follow-elements'
+import { placeEdits, unknownEditFields } from './edit-fields'
 import { aimCamera, unknownFrameNames } from './frame-camera'
 import { CLOSE_UP_FRAMING, judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
@@ -116,13 +117,14 @@ function scenesOf(
       ? { camera: scene.camera.map((move) => ({ zoom: 1, x: width / 2, y: height / 2, ...move })) }
       : {}),
   }))
-  return aimCamera(scenes, screens, ratio, 'en-US')
+  return placeEdits(aimCamera(scenes, screens, ratio, 'en-US'), screens, 'en-US')
 }
 
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
   const ends = [p.at, p.leave ?? 0]
   if (p.kind === 'typing' || p.kind === 'cursor') ends.push(p.at + p.duration)
+  if (p.kind === 'edit') ends.push(p.at + p.selectFor + p.duration)
   if (p.kind === 'cursor' && p.clickAt !== undefined) ends.push(p.clickAt)
   return Math.max(...ends)
 }
@@ -165,6 +167,16 @@ export function motionSchema(
             path: ['scenes', i, 'primitives', primitive],
             message: `scene ${i} primitive ${primitive}: ${problem}`,
           }),
+        ),
+      )
+      scenes.forEach((scene, i) =>
+        unknownEditFields({ background: 'dark', primitives: scene.primitives }, localized).forEach(
+          (field) =>
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'primitives'],
+              message: `scene ${i} edits the field "${field}", which no screen placed in the scene names; edit a field listed under that screen's "elements"`,
+            }),
         ),
       )
       scenes.forEach((scene, i) =>
@@ -214,6 +226,7 @@ export function motionSchema(
             issue(
               `scene ${i} primitive ${j} shows "${p.asset}", which is not a still of this video${assets.length ? `; use one of ${assets.join(', ')}` : '; it has none'}`,
             )
+          if (p.kind === 'edit') return
           const x = 'x' in p ? p.x : p.from.x
           const y = 'y' in p ? p.y : p.from.y
           if (x < 0 || x > frame.width || y < 0 || y > frame.height)
@@ -226,8 +239,12 @@ export function motionSchema(
 }
 
 /** The texts of the scenes, in order, for the translation to fill in. */
+/** A primitive whose text the viewer reads, and so is translated: a line, or a field edited on camera. */
+const isTranslated = (p: Primitive): p is TextPrimitive | Extract<Primitive, { kind: 'edit' }> =>
+  isText(p) || p.kind === 'edit'
+
 const textsOf = (scenes: readonly Scene[]) =>
-  scenes.map((scene) => scene.primitives.filter(isText).map((p) => p.text))
+  scenes.map((scene) => scene.primitives.filter(isTranslated).map((p) => p.text))
 
 /** The same scenes with their texts replaced, in order. */
 export function withTexts(
@@ -239,7 +256,7 @@ export function withTexts(
     return {
       ...scene,
       primitives: scene.primitives.map((p) =>
-        isText(p) ? { ...p, text: texts[i]?.[k++] ?? p.text } : p,
+        isTranslated(p) ? { ...p, text: texts[i]?.[k++] ?? p.text } : p,
       ),
     }
   })
@@ -322,7 +339,8 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
     'The screens of the product were rebuilt and drawn as stills, listed under "screens" with their box and where each named element lands. Show the product through them:',
     '- Place a screen as an "image" at exactly its box, in its window: "chrome" "browser" for a web app, with "title" its address (such as app.acme.io/queue), "app" for a desktop app, with "title" its name, "terminal" for a command line, with "title" the shell; the bar is drawn above the box and the stage shows around the window. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
-    '- To type into a field, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
+    '- To show a field of a screen being edited, use "edit" ({ "kind": "edit", "field", "text", "at", "selectFor", "duration" }): "field" names the element of a placed screen, its current text shows selected for "selectFor" seconds (0.4 to 1), then "text" is typed in its place over "duration" in the field\'s own type, size and colours, and the caret stays after the last character. The engine places it on the field in each language, so it never spills out, overlaps the old text or loses contrast. Hold the finished line at least 1.5 s before the shot moves on.',
+    '- To type into a field with no text to replace, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
     '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
     '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "frame", "shot" }: "frame" names the elements of a placed screen the viewer must read whole (the field with its label, the title with its description, the button the pointer aims at), and "shot" says how close to come ("medium", "close" or "detail"). The engine works out the zoom and the centre that show those elements whole with a clear margin, in each language, so name every element the moment needs rather than one point of it. A move may give "zoom" (1 to 2.5), "x" and "y" instead, for a point no element names. Everything laid over a screen moves with the camera, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading. Vary the shots across the film: a wide look at the product, then medium, close and detail shots, never the same framing three shots in a row.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
@@ -541,7 +559,7 @@ export async function buildAnimatic(
     })
     // Points on the English stills move to where the Portuguese stills draw their elements, and a
     // framed shot is aimed again at its elements as the Portuguese stills draw them.
-    return aimCamera(
+    const aimed = aimCamera(
       followElements(
         withLockedLines(
           english,
@@ -553,7 +571,8 @@ export async function buildAnimatic(
       screens,
       ratio,
       'pt-BR',
-    ).map((scene) => ({
+    )
+    return placeEdits(aimed, screens, 'pt-BR').map((scene) => ({
       ...scene,
       primitives: scene.primitives.map((p) =>
         p.kind === 'image' ? { ...p, asset: localizedAsset(p.asset, 'pt-BR') } : p,

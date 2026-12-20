@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { brandSchema } from '../../shared/brand'
 import { sceneSchema, type Scene } from '../../shared/scene'
 import { timelineSchema } from '../../shared/timeline'
-import { cameraAt, composeFilm, escapeHtml, SceneCountError } from './compose'
+import { cameraAt, composeFilm, escapeHtml, SceneCountError, UnplacedEditError } from './compose'
 
 const timeline = timelineSchema.parse({
   fps: 30,
@@ -117,6 +117,46 @@ describe('composeFilm', () => {
     const words = tracks.filter((track) => /^c1p0w\d$/.test(track.target))
     expect(words.map((track) => track.start)).toEqual(
       [3.5, 3.567, 3.634, 3.701].map((t) => expect.closeTo(t, 6)),
+    )
+  })
+
+  it('types an edit into its field in the colours the screen measured', () => {
+    const edit = {
+      kind: 'edit',
+      field: 'fixed',
+      text: 'Exports keep the column order.',
+      at: 0.5,
+      selectFor: 0.6,
+      duration: 1.2,
+      box: { x: 300, y: 400, width: 800, height: 60 },
+      style: {
+        background: 'rgb(18, 20, 22)',
+        color: 'rgb(240, 240, 240)',
+        fontFamily: '"Hanken Grotesk", sans-serif',
+        fontSize: 28,
+        fontWeight: 400,
+        lineHeight: 36,
+        paddingX: 14,
+        paddingY: 12,
+      },
+    }
+
+    const { html, texts } = composeFilm(timeline, [scene([edit]), scene([])], '16:9')
+
+    expect(html).toContain('background:rgb(18, 20, 22)')
+    expect(html).toContain('color:rgb(240, 240, 240)')
+    expect(texts[0]).toMatchObject({
+      text: 'Exports keep the column order.',
+      start: 1.1,
+      duration: 1.2,
+    })
+  })
+
+  it('refuses an edit no screen placed', () => {
+    const edit = { kind: 'edit', field: 'fixed', text: 'New line', at: 0, duration: 1 }
+
+    expect(() => composeFilm(timeline, [scene([edit]), scene([])], '16:9')).toThrow(
+      UnplacedEditError,
     )
   })
 

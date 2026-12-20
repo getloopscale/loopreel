@@ -205,6 +205,7 @@ export async function buildScreens(
     box: screenBoxOf(ratio),
     elements: english.elements,
     portugueseElements: portuguese.elements,
+    styles: english.styles,
     texts: spec.texts,
   }))
   return { stage: 'screens', built: true, screens }
