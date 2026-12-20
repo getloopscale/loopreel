@@ -161,9 +161,9 @@ async function keptScore(dir: string, seconds: number): Promise<Uint8Array | und
  * The score of a video at `seconds` long, as the path of its file. The track is composed once per
  * prompt and length: a film rendered again with the same art direction reuses it. A product keeps
  * its scores in `library`, and a later film of the same product, such as a new attempt at the same
- * order, reuses one long enough instead of composing again, unless the video already had a score
- * and its art direction now asks for different music: every track is paid for under the
- * monthly cap, and the product keeps one sound across its films.
+ * order or a revision that rewrites the music prompt, reuses one close in length instead of
+ * composing again: every track is paid for under the monthly cap, and the product keeps one sound
+ * across its films.
  */
 export async function scoreOf(
   deps: { compose: ComposeScore; videoDir?: string; library?: string },
@@ -180,8 +180,9 @@ export async function scoreOf(
     deps.library ?? scoreLibraryIn(deps.videoDir ?? VIDEO_DIR),
     video.product,
   )
-  // A video that already has a score asked for different music on purpose: compose it.
-  const reused = kept === undefined ? await keptScore(library, seconds) : undefined
+  // Every storyboard revision rewrites the music prompt, so a changed prompt is no reason to pay
+  // for new music: a kept score close enough in length is reused all the same.
+  const reused = await keptScore(library, seconds)
   const audio =
     reused ??
     (await deps.compose(video.prompt, seconds, signal).catch((error: unknown) => {

@@ -147,7 +147,7 @@ describe('designSound with a score', () => {
     await expect(designSound(video, tools, { videoDir })).rejects.toThrow(/no score/)
   })
 
-  it('composes again when the art direction changes the prompt', async () => {
+  it('keeps the score of a video when a revision rewrites the music prompt', async () => {
     const composed: string[] = []
     const base = state()
     const tools = { voiceTrack: async () => '', scoredTrack: async () => '' }
@@ -164,7 +164,9 @@ describe('designSound with a score', () => {
       { compose, videoDir: scratch },
     )
 
-    expect(composed).toEqual([music, `${music} Brighter.`])
+    // Every storyboard revision rewrites the art direction; paying for new music each round ran
+    // the monthly credits out.
+    expect(composed).toEqual([music])
   })
 })
 
