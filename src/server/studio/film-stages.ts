@@ -99,6 +99,7 @@ export async function scoreFor(
     { compose: deps.compose, ...(deps.videoDir ? { videoDir: deps.videoDir } : {}) },
     {
       videoId: state.request.videoId,
+      product: state.request.productName,
       prompt,
       seconds: Math.max(...filmsOf(state).map((film) => film.timeline.duration)),
     },
