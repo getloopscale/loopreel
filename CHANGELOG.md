@@ -49,6 +49,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The creative director decides a gate through a tool that checks its decision, so a reply cut short or missing its outcome goes back to the director to correct; such replies used to hand the gate to the owner and stop the autopilot (#10)
 - A film whose score prompt the music model refuses as against its terms gets a score from a plain prompt instead of failing at the storyboard (#10)
 - A film's sound reaches -16 LUFS and stays under -1.5 dBTP once encoded, also with a score that starts loud and fades or hits hard; it was mastered in one pass that left such films near -18 LUFS and AAC pushed their peak over 0 dBTP (#10)
 - The delivery check speaks of the sound track rather than the narrated track, since a film with no narrator has a score alone (#10)

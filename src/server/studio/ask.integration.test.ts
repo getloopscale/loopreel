@@ -19,10 +19,22 @@ const saved = {
 }
 
 beforeAll(async () => {
-  // A bot that answers in words and never calls its submit tool.
-  model = await startFakeModel(() => ({
-    text: 'I need the product screens before I can direct this.',
-  }))
+  // A bot that decides a gate through its decision tool, and otherwise answers in words and never
+  // calls its submit tool.
+  model = await startFakeModel((call) =>
+    call.tools.includes('submit_decision')
+      ? {
+          tool: 'submit_decision',
+          arguments: {
+            outcome: {
+              decision: 'revise',
+              notes: 'Hold the dashboard \u201cParkside\u2019s\u201d row longer.',
+            },
+            reason: 'The key moment is too short to read.',
+          },
+        }
+      : { text: 'I need the product screens before I can direct this.' },
+  )
   process.env.LLM_MODEL = 'ollama/fake'
   process.env.OLLAMA_HOST = model.url
   process.env.LOOPREEL_GATE_PICTURES = 'off'
@@ -65,5 +77,21 @@ describe('askStudioBot', { timeout: 60_000 }, () => {
     const system = model.calls[before]?.system ?? ''
     expect(system).toContain(GATE_CRITERIA['approve-film'])
     expect(system).not.toContain(GATE_CRITERIA['approve-script'])
+  })
+
+  it('returns the decision the director submitted, as the JSON the team reads', async () => {
+    const reply = await askStudioBot('creative-director', 'Is this film ready to ship?', {
+      scope: 'video-1',
+      gate: 'approve-film',
+      subject: { kind: 'video', id: 'video-1' },
+    })
+
+    expect(JSON.parse(reply)).toEqual({
+      outcome: {
+        decision: 'revise',
+        notes: 'Hold the dashboard \u201cParkside\u2019s\u201d row longer.',
+      },
+      reason: 'The key moment is too short to read.',
+    })
   })
 })

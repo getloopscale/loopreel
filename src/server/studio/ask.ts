@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { botMemoryPlugin, memorySettings } from '../memory/bot-memory'
 import { gateImages } from './gate-material'
 import { localProviders } from './local-providers'
-import { approvalGateSchema } from '../../shared/video'
+import { approvalGateSchema, gateDecisionSchema } from '../../shared/video'
 import { GATE_CRITERIA, studio, type StudioBot } from './team'
 
 /**
@@ -68,11 +68,29 @@ async function botRunner(handle: StudioBot, extra: string | undefined, maxIterat
   return { runner, apiKey }
 }
 
+/** The tool a bot decides a gate with: its decision, held to the gate's schema before it counts. */
+const DECIDE_WITH = 'submit_decision'
+
+const decisionSchema = z.object({
+  outcome: gateDecisionSchema,
+  reason: z.string().trim().min(1).max(500).optional(),
+})
+
+/** Turns that answer a gate: one to decide, and a few more for a decision the schema sends back. */
+const DECISION_TURNS = 3
+
+const DECIDE_TASK = `Decide by calling ${DECIDE_WITH} with {"outcome": <outcome>, "reason": "<one sentence>"}. That call is your answer; do not write the decision as text.`
+
 /**
  * Asks one bot of the cast, with its own instructions and the criteria of the gate it decides as
- * the system prompt, and returns its text.
+ * the system prompt, and returns its answer.
  * A gate judged on pictures sends them along: the contact sheets at the storyboard, the frames of
  * the delivered films at the film gate. A model that refuses images fails the question, loudly.
+ *
+ * At a gate the bot decides through a tool held to the decision schema, so a malformed decision
+ * goes back to it to correct instead of sending the gate to the owner; the decision comes back as
+ * the JSON loopzero-team reads. A bot that never calls the tool returns its words, for the team to
+ * read or refuse.
  */
 export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) => {
   // `LOOPREEL_GATE_PICTURES=off` judges on text alone, for a model that takes no images, such as
@@ -82,17 +100,28 @@ export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) 
       ? []
       : await gateImages(context.scope, context.gate)
   const gate = approvalGateSchema.safeParse(context.gate)
+  if (!gate.success) {
+    const { runner, apiKey } = await botRunner(handle, undefined, 1)
+    return (await runner.run(message, { apiKey, budget: BUDGET_PER_ANSWER_USD })).response
+  }
+  const capture = createResultCapture(decisionSchema, { name: DECIDE_WITH, stopOnSubmit: true })
   const { runner, apiKey } = await botRunner(
     handle,
-    gate.success ? GATE_CRITERIA[gate.data] : undefined,
-    1,
+    `${GATE_CRITERIA[gate.data]}\n\n${DECIDE_TASK}`,
+    DECISION_TURNS,
   )
   const run = await runner.run(message, {
     apiKey,
     budget: BUDGET_PER_ANSWER_USD,
+    sdkTools: [capture.tool],
     ...(images.length > 0 ? { images } : {}),
   })
-  return run.response
+  try {
+    return JSON.stringify(capture.result())
+  } catch (error) {
+    if (!(error instanceof NoResultSubmittedError)) throw error
+    return run.response
+  }
 }
 
 /**
