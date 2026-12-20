@@ -168,6 +168,36 @@ const cssColor = (value: string) =>
 /** A measured font stack with only the characters a family name needs. */
 const cssFamily = (value: string) => value.replace(/[^A-Za-z0-9 ,'"-]/g, '').replace(/"/g, "'")
 
+/** A scroll that reached the renderer without the list it moves placed on a screen. */
+export class UnplacedScrollError extends Error {
+  constructor(list: string) {
+    super(`the scroll of the list "${list}" has no box or still; aim it at a placed screen first`)
+    this.name = 'UnplacedScrollError'
+  }
+}
+
+function buildScroll(p: Extract<Primitive, { kind: 'scroll' }>, id: string, start: number): Built {
+  const { box, file, offset } = p
+  if (!box || !file || offset === undefined) throw new UnplacedScrollError(p.list)
+  return {
+    // The still of all the list's rows sits exactly over the list, so nothing shows until it
+    // moves; only the rows move, inside the list's own bounds.
+    html: `<div class="prim scroll" id="${id}" style="left:${round(box.x)}px;top:${round(box.y)}px;width:${round(box.width)}px;height:${round(box.height)}px"><img id="${id}i" src="assets/${file}" alt="" /></div>`,
+    tracks: [
+      fadeTrack(id, start, FRAME_SECONDS, 0, 1),
+      {
+        target: `${id}i`,
+        start,
+        duration: p.duration,
+        keyframes: frames(stepsFor(p.duration), (x) => ({
+          transform: `translateY(${round(-offset * smooth(x))}px)`,
+        })),
+      },
+    ],
+    texts: [],
+  }
+}
+
 function buildEdit(p: Extract<Primitive, { kind: 'edit' }>, id: string, start: number): Built {
   const { box, style } = p
   if (!box || !style) throw new UnplacedEditError(p.field)
@@ -230,6 +260,8 @@ function build(
   switch (p.kind) {
     case 'edit':
       return buildEdit(p, id, start)
+    case 'scroll':
+      return buildScroll(p, id, start)
     case 'words': {
       const words = p.text.split(/\s+/)
       const rise = 1.28 * 0.53 * p.size
@@ -570,6 +602,8 @@ ${(['dark', 'light'] as const)
 .mask { display: inline-block; overflow: hidden; padding-bottom: 0.18em; margin-bottom: -0.18em; vertical-align: top; }
 .word { display: inline-block; }
 .edit { overflow: hidden; }
+.scroll { overflow: hidden; }
+.scroll img { display: block; width: 100%; height: auto; }
 .edit-select, .edit-fill { position: absolute; inset: 0; opacity: 0; }
 .edit-select { background: var(--accent); }
 .edit-text { position: absolute; inset: 0; overflow-wrap: anywhere; }

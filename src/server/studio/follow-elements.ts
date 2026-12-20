@@ -118,8 +118,9 @@ function followPrimitive(primitive: Primitive, pairs: readonly Pair[]): Primitiv
       return { ...primitive, ...follow({ x: primitive.x, y: primitive.y }, pairs) }
     case 'panel':
     case 'image':
-    // An edit names its field: each language places it on its own screen.
+    // An edit names its field and a scroll its list: each language places them on its screen.
     case 'edit':
+    case 'scroll':
       return primitive
   }
 }

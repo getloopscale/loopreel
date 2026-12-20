@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { brandSchema } from '../../shared/brand'
 import { sceneSchema, type Scene } from '../../shared/scene'
 import { timelineSchema } from '../../shared/timeline'
-import { cameraAt, composeFilm, escapeHtml, SceneCountError, UnplacedEditError } from './compose'
+import {
+  cameraAt,
+  composeFilm,
+  escapeHtml,
+  SceneCountError,
+  UnplacedEditError,
+  UnplacedScrollError,
+} from './compose'
 
 const timeline = timelineSchema.parse({
   fps: 30,
@@ -150,6 +157,35 @@ describe('composeFilm', () => {
       start: 1.1,
       duration: 1.2,
     })
+  })
+
+  it('scrolls the rows of a list up by its offset, inside the list', () => {
+    const scroll = {
+      kind: 'scroll',
+      list: 'prs',
+      to: 'row-9',
+      at: 0.5,
+      duration: 1,
+      box: { x: 100, y: 200, width: 800, height: 300 },
+      file: 'screen-prs--scroll-prs.png',
+      contentHeight: 440,
+      offset: 140,
+    }
+
+    const { html, tracks } = composeFilm(timeline, [scene([scroll]), scene([])], '16:9')
+
+    expect(html).toContain('src="assets/screen-prs--scroll-prs.png"')
+    const rows = tracks.find((track) => track.target === 'c0p0i')
+    expect(rows).toMatchObject({ start: 0.5, duration: 1 })
+    expect(rows?.keyframes.at(-1)?.transform).toBe('translateY(-140px)')
+  })
+
+  it('refuses a scroll no screen placed', () => {
+    const scroll = { kind: 'scroll', list: 'prs', to: 'row-9', at: 0, duration: 1 }
+
+    expect(() => composeFilm(timeline, [scene([scroll]), scene([])], '16:9')).toThrow(
+      UnplacedScrollError,
+    )
   })
 
   it('refuses an edit no screen placed', () => {

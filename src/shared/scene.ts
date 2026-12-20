@@ -162,6 +162,23 @@ const imageSchema = z.object({
   ...timing,
 })
 
+/**
+ * A list of a placed screen scrolled on camera: from `at`, over `duration`, its rows move up until
+ * the row named `to` sits near the top of the list, while the rest of the screen holds still. The
+ * engine fills `box`, `file`, `contentHeight` and `offset` from the screen.
+ */
+const scrollSchema = z.object({
+  kind: z.literal('scroll'),
+  list: z.string().min(1),
+  to: z.string().min(1),
+  duration: z.number().min(0.4).max(3),
+  box: z.object({ x: coordinate, y: coordinate, width: size, height: size }).optional(),
+  file: assetNameSchema.optional(),
+  contentHeight: size.optional(),
+  offset: z.number().min(0).max(8000).optional(),
+  ...timing,
+})
+
 export const primitiveSchema = z.discriminatedUnion('kind', [
   wordsSchema,
   typingSchema,
@@ -172,6 +189,7 @@ export const primitiveSchema = z.discriminatedUnion('kind', [
   panelSchema,
   imageSchema,
   editSchema,
+  scrollSchema,
 ])
 export type Primitive = z.infer<typeof primitiveSchema>
 

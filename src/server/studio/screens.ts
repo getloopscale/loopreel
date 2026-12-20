@@ -48,6 +48,7 @@ export const SCREEN_TASK = (ratio: Ratio) => {
     '- Every visible word is a placeholder such as {{inbox-title}}, and "texts" gives it in English (en-US) and Brazilian Portuguese (pt-BR). Leave room for the Portuguese, which runs about a fifth longer. Words that are in one language on purpose whatever the film (a card labelled en-US, a sample in English) get the same string in both.',
     '- A text the film also types or quotes elsewhere (the paragraph a person writes, a name) is one text, kept whole in one placeholder, so every place shows the same words in each language.',
     '- Put data-name on every element a shot points at: the field that is typed into, the button that is pressed, the item that changes, the result. Use the same data-name for the same element across the states of a place. Name the exact piece a shot points at: a phrase that is selected or edited inside a sentence gets its own <span data-name>. Each film aims its cursor, typing and camera at where its own language draws the element, so an element may move or grow with its text, but every name must exist in both languages.',
+    '- A list the film scrolls through (pull requests, tickets, rows of a table) is one element with data-name and data-scroll, a fixed height and overflow hidden, holding only the rows: its header and column labels sit outside it, so they stay put while the rows move. Give it the rows below the fold too, as many as the product would show, and a data-name on each row a shot scrolls to.',
     '- Leave empty the field that a shot types into, when the typing is the action; the motion designer types the text over it.',
     'Submit the screens with submit_screens: each has "name" (lowercase words joined by hyphens), "shows" (the place and its state), "html" and "texts".',
   ].join('\n')
@@ -65,6 +66,20 @@ const screensSchema = z.object({
         ctx.addIssue({ code: 'custom', message: `screen names repeat: ${repeated.join(', ')}` })
     }),
 })
+
+/** The scrolling lists both drawings of a screen have, with their content height in each. */
+function scrollsOf(
+  english: DrawnScreen,
+  portuguese: DrawnScreen,
+): { scrolls?: NonNullable<BuiltScreen['scrolls']> } {
+  const scrolls = Object.fromEntries(
+    Object.entries(english.scrolls ?? {}).flatMap(([name, { contentHeight }]) => {
+      const pt = portuguese.scrolls?.[name]
+      return pt ? [[name, { contentHeight, portugueseContentHeight: pt.contentHeight }]] : []
+    }),
+  )
+  return Object.keys(scrolls).length > 0 ? { scrolls } : {}
+}
 
 /** Draws a screen in a page that runs no script; `drawScreen` in the app. */
 export type DrawScreen = typeof drawScreen
@@ -206,6 +221,7 @@ export async function buildScreens(
     elements: english.elements,
     portugueseElements: portuguese.elements,
     styles: english.styles,
+    ...scrollsOf(english, portuguese),
     texts: spec.texts,
   }))
   return { stage: 'screens', built: true, screens }

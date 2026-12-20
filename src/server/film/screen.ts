@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import puppeteer from 'puppeteer-core'
+import puppeteer, { type Page } from 'puppeteer-core'
 import { z } from 'zod'
 
 import { DESIGN_FRAME, type FieldStyle, type Ratio } from '../../shared/scene'
@@ -97,9 +97,61 @@ const measuredSchema = z.object({
 /** A drawn screen: where its named elements land in the film, and what is wrong with it. */
 export type DrawnScreen = {
   elements: Record<string, Box>
+  /**
+   * The lists marked `data-scroll`, by element name: the still of all their rows, written next to
+   * the screen's still, and how tall that content is in film px.
+   */
+  scrolls?: Record<string, { file: string; contentHeight: number }>
   /** How each named element sets its text, in film px. */
   styles: Record<string, FieldStyle>
   problems: string[]
+}
+
+/** A list element name that can be part of a file name. */
+const SCROLL_NAME = /^[a-z][a-z0-9-]{0,24}$/
+
+/**
+ * Draws, for each list marked `data-scroll` on the page, all its rows at their own width: the
+ * list is let out to the height of its content and drawn alone, next to `output`.
+ */
+async function drawScrolls(
+  page: Page,
+  output: string,
+  scale: number,
+): Promise<Record<string, { file: string; contentHeight: number }> | undefined> {
+  const names = z
+    .array(z.string())
+    .parse(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('[data-scroll][data-name]')).map(
+          (el) => el.dataset.name ?? '',
+        ),
+      ),
+    )
+    .filter((name) => SCROLL_NAME.test(name))
+  if (names.length === 0) return undefined
+  const found: Record<string, { file: string; contentHeight: number }> = {}
+  for (const name of names) {
+    const rect = z
+      .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+      .parse(
+        await page.evaluate((wanted) => {
+          const el = document.querySelector<HTMLElement>(`[data-scroll][data-name="${wanted}"]`)
+          if (!el) return { x: 0, y: 0, width: 0, height: 0 }
+          const tall = el.scrollHeight
+          el.style.height = `${tall}px`
+          el.style.maxHeight = 'none'
+          el.style.overflow = 'visible'
+          const r = el.getBoundingClientRect()
+          return { x: r.x, y: r.y, width: r.width, height: tall }
+        }, name),
+      )
+    if (rect.width < 1 || rect.height < 1) continue
+    const file = output.replace(/\.png$/, `--scroll-${name}.png`)
+    await page.screenshot({ path: file, type: 'png', clip: rect, captureBeyondViewport: true })
+    found[name] = { file, contentHeight: Math.round(rect.height * scale) }
+  }
+  return found
 }
 
 /**
@@ -196,6 +248,7 @@ export async function drawScreen(
       }, SCREEN_MIN_TEXT_PX),
     )
     await page.screenshot({ path: output, type: 'png' })
+    const scrolls = await drawScrolls(page, output, box.width / layout.width)
 
     const problems: string[] = []
     if (measured.overflow.width > layout.width + 1 || measured.overflow.height > layout.height + 1)
@@ -228,7 +281,7 @@ export async function drawScreen(
         paddingY: style.paddingY * scale,
       }
     }
-    return { elements, styles, problems }
+    return { elements, styles, problems, ...(scrolls ? { scrolls } : {}) }
   } catch (error) {
     throw new RenderError(`could not draw the screen "${screen.name}"`, { cause: error })
   } finally {

@@ -51,6 +51,30 @@ describe('drawScreen', { timeout: 120_000 }, () => {
     expect(drawn.styles.title?.color).toMatch(/^rgba?\(/)
   })
 
+  it('draws all the rows of a scrolling list, below its fold too, to a still of their own', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-screen-'))
+    const rows = Array.from(
+      { length: 10 },
+      (_, i) => `<div style="height:40px" data-name="row-${i}">Pull request ${i}</div>`,
+    ).join('')
+    const html = `<main style="padding:40px"><div data-name="prs" data-scroll style="height:120px;overflow:hidden">${rows}</div></main>`
+
+    const drawn = await drawScreen(
+      { name: 'prs', html },
+      '16:9',
+      'dark',
+      join(dir, 'screen-prs.png'),
+    )
+
+    // 400 css px of rows on a 1280 px layout placed 1480 px wide, drawn at twice that.
+    expect(drawn.scrolls?.prs?.contentHeight).toBe(Math.round((400 * 1480) / 1280))
+    expect(drawn.scrolls?.prs?.file).toBe(join(dir, 'screen-prs--scroll-prs.png'))
+    const still = pngSize(await readFile(join(dir, 'screen-prs--scroll-prs.png')))
+    expect(still?.height).toBeCloseTo((2 * 400 * 1480) / 1280, -1)
+    // A row below the fold is still measured where it sits in the list.
+    expect(drawn.elements['row-9']?.y).toBeGreaterThan(drawn.elements.prs?.y ?? 0)
+  })
+
   it('flags content that spills out of its box', async () => {
     const output = join(await mkdtemp(join(tmpdir(), 'loopreel-screen-')), 'screen-tall.png')
     const html = '<div data-name="list" style="height: 2000px; font-size: 24px">Long list</div>'

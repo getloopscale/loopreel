@@ -81,6 +81,28 @@ describe('buildScreens', () => {
     ])
   })
 
+  it('keeps the scrolling lists of a screen, with how tall their rows run in each language', async () => {
+    const run: RunBot = async (input) =>
+      input.schema.parse({ screens: [queue('Drafts to review')] })
+    const draw: DrawScreen = async (_screen, _ratio, _background, output) => ({
+      elements: { title: { x: 200, y: 180, width: 600, height: 60 } },
+      styles: {},
+      scrolls: {
+        drafts: {
+          file: output.replace(/\.png$/, '--scroll-drafts.png'),
+          contentHeight: output.endsWith('--pt-br.png') ? 520 : 480,
+        },
+      },
+      problems: [],
+    })
+
+    const built = await buildScreens({ run, drawScreen: draw, videoDir: tmpdir() }, state(), ctx)
+
+    expect('screens' in built ? built.screens[0]?.scrolls : undefined).toEqual({
+      drafts: { contentHeight: 480, portugueseContentHeight: 520 },
+    })
+  })
+
   it("draws the screens in the product's colours", async () => {
     const brands: unknown[] = []
     const run: RunBot = async (input) =>
