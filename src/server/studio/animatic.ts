@@ -29,7 +29,7 @@ import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { MissingScriptError } from './art-direction'
-import { asData, revisionNotes, type RunBot } from './stages'
+import { asData, notesInForce, type RunBot } from './stages'
 import { judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
@@ -343,7 +343,7 @@ export async function buildAnimatic(
   ]
   const background = artDirection?.background ?? 'dark'
   const brand = artDirection?.brand ?? DEFAULT_BRAND
-  const notes = revisionNotes(state, 'approve-storyboard') ?? revisionNotes(state, 'approve-film')
+  const notes = notesInForce(state, 'approve-storyboard') ?? notesInForce(state, 'approve-film')
   const unvoiced = narrationOf(request) === 'none'
 
   const shots = asData(

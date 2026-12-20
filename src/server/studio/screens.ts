@@ -25,7 +25,7 @@ import type { VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { ratioOf } from './animatic'
 import { MissingScriptError } from './art-direction'
-import { asData, revisionNotes, type RunBot } from './stages'
+import { asData, notesInForce, type RunBot } from './stages'
 
 /** The most screens one film rebuilds; each state of a place is one screen. */
 export const MAX_SCREENS = 8
@@ -149,7 +149,7 @@ export async function buildScreens(
   const brand = artDirection?.brand ?? DEFAULT_BRAND
   const draw = deps.drawScreen ?? drawScreen
   const root = videoDirOf(request.videoId, deps.videoDir)
-  const notes = revisionNotes(state, 'approve-storyboard')
+  const notes = notesInForce(state, 'approve-storyboard')
   const previous = state.screens && 'screens' in state.screens ? state.screens.screens : undefined
 
   const ask = (fix?: Drawn[]) =>

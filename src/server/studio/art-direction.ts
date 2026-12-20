@@ -11,7 +11,7 @@ import {
 import type { VideoState } from '../pipeline/make-video'
 import { videoDirOf, writeWhole } from '../video-files'
 import type { ObjectBrief } from './object-design'
-import { asData, revisionNotes, type RunBot } from './stages'
+import { asData, notesInForce, type RunBot } from './stages'
 
 /** A stage that works from the locked script ran without one: the steps ran out of order. */
 export class MissingScriptError extends Error {
@@ -60,7 +60,7 @@ export async function directArt(
 ): Promise<DirectedArt> {
   const { script, request } = state
   if (!script) throw new MissingScriptError(request.videoId)
-  const notes = revisionNotes(state, 'approve-storyboard')
+  const notes = notesInForce(state, 'approve-storyboard')
   const direction: ArtDirection = await deps.run({
     handle: 'art-director',
     task: ART_TASK,

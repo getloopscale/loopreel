@@ -9,6 +9,7 @@ import { sampleBrief, sampleScript } from '../pipeline/sample-stages.js'
 import {
   createStudioStages,
   MissingBriefError,
+  notesInForce,
   revisionNotes,
   UNVOICED_SCRIPT,
   type RunBot,
@@ -73,6 +74,25 @@ describe('studio stages', () => {
 
     expect(tasks[0]?.message).toContain('"audience": "Everyone"')
     expect(tasks[0]?.message).toContain('Name one audience.')
+  })
+
+  it('keeps the earlier notes of the same gate in force when the script comes back again', async () => {
+    const { run, tasks } = fakeRun(sampleScript)
+    const state = stateWith({
+      brief: sampleBrief,
+      script: sampleScript,
+      decisions: [
+        { decision: 'approve', gate: 'approve-brief', round: 1 },
+        revise('approve-script', 'Show an expense approved on its own.'),
+        { ...revise('approve-script', 'Keep the name on screen in the hook.'), round: 2 },
+      ],
+    })
+
+    await createStudioStages({ run }).planScript(state, ctx)
+
+    expect(tasks[0]?.message).toMatch(
+      /Show an expense approved on its own\.[\s\S]*Keep the name on screen in the hook\./,
+    )
   })
 
   it('has the scriptwriter write from the approved brief', async () => {
@@ -148,5 +168,18 @@ describe('revisionNotes', () => {
     })
 
     expect(revisionNotes(state, 'approve-brief')).toBeUndefined()
+  })
+
+  it('hands a stage the notes of every round of its gate, the earlier ones first', () => {
+    const state = stateWith({
+      decisions: [
+        revise('approve-storyboard', 'Move the words off the screen.'),
+        { ...revise('approve-storyboard', 'Hold the last shot longer.'), round: 2 },
+      ],
+    })
+
+    expect(notesInForce(state, 'approve-storyboard')).toBe(
+      'Earlier rounds, still in force:\nMove the words off the screen.\n\nThis round:\nHold the last shot longer.',
+    )
   })
 })

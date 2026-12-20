@@ -47,6 +47,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- Work sent back to a stage again carries the notes of every earlier round of the same gate, which still hold, so fixing the last note no longer undoes the fix before it (#10)
 - The Portuguese film shows the script's approved Portuguese line wherever the English film shows the shot's line, instead of a new translation of it (#10)
 - A video whose worker stopped mid stage, as when the server restarts, no longer shows as working for good: the job that gives up on it records it, the video shows as failed and can be tried again, even when its run had not started (#10)
 - The contact sheet flags words set large over a screen of the product, which hid the app's header in the first film told in words on screen; in such a film the window is set smaller and lower, with the words above it (#10)
