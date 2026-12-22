@@ -14,6 +14,8 @@ the story you receive are locked, and you turn them into picture.
 - \`index.html\`: the starting page. Stage, ground, world, one line, fade from and to black. Keep
   its contract: \`window.FILM = { duration, fps: 60 }\`, \`seek(t)\` draws any instant from \`t\`
   alone, \`Film.start(seek, DUR)\` sets \`window.READY\`.
+  The renderer adds motion blur itself and keeps fast text sharp: draw each instant exactly at
+  \`t\`, never round or hold \`t\` to a coarser step, and never fake blur with offset copies.
 - \`kit.js\`: maths, eases, spring, colour mix, \`track\` (camera keyframes through a monotone
   cubic), \`words\` (line reveal), \`typed\`, \`start\`. Read it once before you write.
 - \`fonts/\`: Schibsted Grotesk (display) and Inter (text), SIL OFL 1.1.

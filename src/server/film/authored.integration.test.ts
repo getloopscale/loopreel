@@ -91,6 +91,33 @@ describe('an authored film', () => {
     }
   }, 120_000)
 
+  it('keeps fast moving text in one piece instead of drawing it as separate copies', async () => {
+    // A thin letter crossing at 40 px a frame: blurred over the whole frame, its four samples
+    // would land 10 px apart, wider than its stroke, and read as four letters.
+    const dir = await filmDir(`<!DOCTYPE html><html><body style="margin:0;background:#000">
+<div id="l" style="position:absolute;top:500px;color:#fff;font:40px sans-serif;line-height:40px">I</div>
+<script>
+window.FILM = { duration: 1.5, fps: 60 };
+window.seek = t => { document.getElementById('l').style.left = (100 + t * 2400) + 'px'; };
+window.seek(0); window.READY = true;
+</script></body></html>`)
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 4 })
+    const { stdout } = await run(
+      'ffmpeg',
+      ['-v', 'error', '-i', output, '-vf', 'crop=1920:2:0:520,format=gray', '-f', 'rawvideo', '-'],
+      { encoding: 'buffer', maxBuffer: 1 << 24 },
+    )
+    const broken: number[] = []
+    for (let frame = 5; frame < 40; frame++) {
+      const row = stdout.subarray(frame * 3840, frame * 3840 + 1920)
+      let pieces = 0
+      for (let x = 0; x < row.length; x++) if (row[x] > 24 && !(row[x - 1] > 24)) pieces++
+      if (pieces > 1) broken.push(frame)
+    }
+    expect(broken).toEqual([])
+  }, 120_000)
+
   it('renders every frame at 60 fps, split across workers, with motion blur', async () => {
     const dir = await filmDir(page())
     const output = join(dir, 'film.mp4')

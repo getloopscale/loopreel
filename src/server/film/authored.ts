@@ -204,6 +204,43 @@ export async function renderAuthoredFilm(
   }
 }
 
+/** The widest step, in px, between two samples of moving text before it reads as separate copies. */
+export const MAX_SAMPLE_STEP_PX = 1.5
+
+/**
+ * The share of a frame the shutter stays open: the whole frame for still or slow text, less as text
+ * moves faster, so its samples never land more than `MAX_SAMPLE_STEP_PX` apart. Blurred over a
+ * whole frame, a 40 px move in four samples draws four copies 10 px apart, wider than a stroke.
+ */
+export function shutterFor(travelPx: number, samples: number): number {
+  if (travelPx <= 0) return 1
+  return Math.min(1, (MAX_SAMPLE_STEP_PX * samples) / travelPx)
+}
+
+const TEXT_BOXES = `[...document.querySelectorAll('body *')]
+  .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+  .map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top] })`
+
+const boxesSchema = z.array(z.tuple([z.number(), z.number()]))
+
+/** How far, in px, the fastest text on the page travels across the frame at `t`. */
+async function textTravel(film: AuthoredFilm, t: number): Promise<number> {
+  const half = 1 / (2 * AUTHORED_FPS)
+  const boxesAt = async (at: number) => {
+    await film.evaluate(`window.seek(${Math.max(0, at)})`)
+    return boxesSchema.parse(await film.evaluate(TEXT_BOXES))
+  }
+  const before = await boxesAt(t - half)
+  const after = await boxesAt(t + half)
+  let travel = 0
+  for (let i = 0; i < Math.min(before.length, after.length); i++) {
+    const [x0, y0] = before[i] ?? [0, 0]
+    const [x1, y1] = after[i] ?? [0, 0]
+    travel = Math.max(travel, Math.hypot(x1 - x0, y1 - y0))
+  }
+  return travel
+}
+
 async function renderSegment(
   page: string,
   language: string | undefined,
@@ -266,10 +303,13 @@ async function renderSegment(
   const film = await openAuthoredFilm(page, language)
   try {
     for (let frame = first; frame < last; frame++) {
+      const at = frame / AUTHORED_FPS
+      const shutter = samples === 1 ? 0 : shutterFor(await textTravel(film, at), samples)
       for (let sample = 0; sample < samples; sample++) {
-        // Instants spread evenly across the frame's own sixtieth of a second.
-        const offset = samples === 1 ? 0 : (sample - (samples - 1) / 2) / (samples * AUTHORED_FPS)
-        const png = await film.frame(Math.max(0, frame / AUTHORED_FPS + offset))
+        // Instants spread evenly across the part of the frame the shutter stays open.
+        const offset =
+          samples === 1 ? 0 : ((sample - (samples - 1) / 2) * shutter) / (samples * AUTHORED_FPS)
+        const png = await film.frame(Math.max(0, at + offset))
         if (pipeError) throw pipeError
         if (!encoder.stdin.write(png)) await once(encoder.stdin, 'drain')
       }
