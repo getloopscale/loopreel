@@ -1,0 +1,51 @@
+{
+  "model": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+  "weightsRevision": "517659da401f2702565ddafda9379efc7ccfc6ab",
+  "codeCommit": "6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0",
+  "license": "Apache-2.0 (code and weights)",
+  "generated": "2026-12-22",
+  "settings": { "steps": 100, "cfg": 4.0, "gpu": "L4" },
+  "processing": "leading silence trimmed at -45 dB, trailing at -60 dB, peak set to -6 dBFS, 50 ms fade out, 48 kHz mono",
+  "sounds": {
+    "click": {
+      "seed": 0,
+      "seconds": 1,
+      "prompt": "A single soft mouse click on a modern laptop trackpad, clean and close, no room echo."
+    },
+    "type": {
+      "seed": 1,
+      "seconds": 3,
+      "prompt": "Quiet fast typing on a low-profile laptop keyboard, soft clicks, close microphone, no music."
+    },
+    "notify": {
+      "seed": 0,
+      "seconds": 1.5,
+      "prompt": "A short bright two-note notification chime from a friendly software app, clean digital tone."
+    },
+    "whoosh": {
+      "seed": 0,
+      "seconds": 1,
+      "prompt": "A quick soft airy whoosh transition, smooth swish passing by, subtle and modern."
+    },
+    "pop": {
+      "seed": 0,
+      "seconds": 1,
+      "prompt": "A tiny playful bubble pop as a user interface card appears, soft and round."
+    },
+    "toggle": {
+      "seed": 0,
+      "seconds": 1,
+      "prompt": "A crisp small switch toggle tick in a user interface, precise and gentle."
+    },
+    "success": {
+      "seed": 0,
+      "seconds": 2,
+      "prompt": "A warm satisfying success sound, soft ascending marimba notes, task completed."
+    },
+    "wave": {
+      "seed": 1,
+      "seconds": 1.5,
+      "prompt": "A cute cartoon character waving hello with a cheerful little boing and sparkle."
+    }
+  }
+}

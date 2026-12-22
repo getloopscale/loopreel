@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { effectsTrack } from './cues'
+import { effectsTrack, SOUND_KINDS, studioSounds } from './cues'
 
 const run = promisify(execFile)
 
@@ -71,5 +71,21 @@ describe('the effects track of a film', () => {
       output,
     ])
     expect(Number(stdout)).toBeCloseTo(6, 1)
+  }, 60_000)
+
+  it('finds a sound in the studio library for every kind a cue can name', async () => {
+    const sounds = await studioSounds([...SOUND_KINDS])
+    for (const kind of SOUND_KINDS) {
+      const { stdout } = await run('ffprobe', [
+        '-v',
+        'error',
+        '-show_entries',
+        'stream=codec_type,sample_rate',
+        '-of',
+        'csv=p=0',
+        sounds[kind] ?? '',
+      ])
+      expect(stdout.trim()).toBe('audio,48000')
+    }
   }, 60_000)
 })

@@ -3,6 +3,8 @@
  * keystroke run, a card landing), and the effects track that plays the studio's sounds there.
  */
 import { execFile } from 'node:child_process'
+import { access } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 import { z } from 'zod'
@@ -29,8 +31,8 @@ export type Cue = z.infer<typeof cueSchema>
 
 /** A page declared a cue the effects track cannot play. */
 export class CueError extends Error {
-  constructor(message: string) {
-    super(message)
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
     this.name = 'CueError'
   }
 }
@@ -108,4 +110,22 @@ export async function effectsTrack({
     String(seconds),
     output,
   ])
+}
+
+/** Where the studio keeps its sounds; `sounds.json` beside them says how each was made. */
+const LIBRARY = resolve(process.env.LOOPREEL_ASSETS_DIR ?? 'assets', 'film', 'sounds')
+
+/** The studio's own file for each kind asked for, failing loudly on one that is missing. */
+export async function studioSounds(
+  kinds: SoundKind[],
+): Promise<Partial<Record<SoundKind, string>>> {
+  const files: Partial<Record<SoundKind, string>> = {}
+  for (const kind of kinds) {
+    const file = resolve(LIBRARY, `${kind}.wav`)
+    await access(file).catch((error: unknown) => {
+      throw new CueError(`the studio has no "${kind}" sound at ${file}`, { cause: error })
+    })
+    files[kind] = file
+  }
+  return files
 }

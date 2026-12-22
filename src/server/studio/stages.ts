@@ -12,6 +12,7 @@ import {
   type Script,
 } from '../../shared/video'
 import type { VideoStages, VideoState } from '../pipeline/make-video'
+import { studioSounds } from '../film/cues'
 import { aceStepScore, generateScores } from '../film/score'
 import { MissingFilmAuthorError } from '../pipeline/make-video'
 import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './authored-stages'
@@ -270,6 +271,7 @@ function authoredServices(services: StudioServices): AuthoredServices {
     write: writeFilm,
     compose,
     workers,
+    sounds: studioSounds,
     ...(services.videoDir ? { videoDir: services.videoDir } : {}),
   }
 }
