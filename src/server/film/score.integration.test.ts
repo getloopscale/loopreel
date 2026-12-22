@@ -54,6 +54,15 @@ describe('screening a score', () => {
     expect((await screenScore(file)).problems).toEqual([])
   })
 
+  it('passes a score that builds gently, as the Platewise track kept at 1.9 LU did', async () => {
+    const file = join(await folder(), 'gentle.wav')
+    await chord(file, '0.3+0.15*t/20')
+    const screen = await screenScore(file)
+    expect(screen.build).toBeGreaterThan(1.5)
+    expect(screen.build).toBeLessThan(3)
+    expect(screen.problems).toEqual([])
+  })
+
   it('names a score that is clipped flat', async () => {
     const file = join(await folder(), 'clipped.wav')
     await chord(file, '0.05+0.4*t/20', ',volume=20,aformat=sample_fmts=s16')

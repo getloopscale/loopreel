@@ -177,9 +177,10 @@ export const TRUE_PEAK_MAX = LOUDNESS.truePeak
 export const CLIPPED_FLAT_FACTOR = 10
 /**
  * How many LU the second half's median short-term loudness must sit above the opening
- * quarter's. The track heard as lifeless measured 0.5; the two kept 6 and 13.
+ * quarter's. Calibrated by ear on 2026-12-22: tracks heard as good built 1.9 to 13 LU; the one
+ * heard as bad and two passed over built -1.0 to 0.5.
  */
-export const BUILD_MIN_LU = 3
+export const BUILD_MIN_LU = 1.5
 
 export type Loudness = {
   seconds: number
