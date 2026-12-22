@@ -169,6 +169,7 @@ export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCh
         problems.push(
           `${language}: the frame at ${early.toFixed(2)} s changes after seeking to ${late.toFixed(2)} s; seek(t) must draw from t alone`,
         )
+      problems.push(...(await readingProblems(film, language)))
       for (const url of new Set(film.blockedRequests()))
         problems.push(`${language}: the page requested ${url}; use only files in its own folder`)
     } finally {
@@ -196,6 +197,118 @@ const lookResult = z.union([
   z.object({ ok: z.literal(true), file: z.string() }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ])
+
+/** How often the reading checks sample the film. */
+const READING_STEP = 0.1
+/** Text whose line box is shorter than this on the frame is too small to read in a film. */
+export const SMALL_TEXT_PX = 20
+/** A frame is unreadable when this share of the characters on it is small. */
+const SMALL_SHARE = 0.6
+/** Fewer characters than this on a frame is a label or two, not a screen to read. */
+const SMALL_MIN_CHARACTERS = 40
+/** An unreadable stretch shorter than this is a camera passing through a wide view. */
+export const SMALL_MAX_SECONDS = 1
+
+const readingSample = z.object({
+  overlaps: z.array(z.tuple([z.string(), z.string()])),
+  characters: z.number(),
+  small: z.number(),
+})
+
+/**
+ * Runs in the page after `seek(t)`. The story lines are the `.h` elements: two of them visible at
+ * once over each other is a line fading in on top of the last one. Every visible text node counts
+ * its characters, and those whose line box on the frame is shorter than the small limit.
+ */
+const READING_SCRIPT = (t: number) => `(() => {
+  window.seek(${t});
+  const seen = (e) => {
+    let o = 1;
+    for (let n = e; n && n.nodeType === 1; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.display === 'none' || s.visibility === 'hidden') return 0;
+      o *= Number(s.opacity);
+    }
+    return o;
+  };
+  const lines = [...document.querySelectorAll('.h')]
+    .filter((e) => e.textContent.trim() && seen(e) > 0.05)
+    .map((e) => ({ text: e.textContent.trim().slice(0, 40), r: e.getBoundingClientRect() }));
+  const overlaps = [];
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j < lines.length; j++) {
+      const a = lines[i].r, b = lines[j].r;
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+        overlaps.push([lines[i].text, lines[j].text]);
+    }
+  let characters = 0, small = 0;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const length = node.textContent.trim().length;
+    if (!length || !node.parentElement || seen(node.parentElement) < 0.3) continue;
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width === 0 || box.right < 0 || box.bottom < 0 || box.left > 1920 || box.top > 1080) continue;
+    const rects = [...range.getClientRects()];
+    const height = rects.length ? Math.min(...rects.map((r) => r.height)) : box.height;
+    characters += length;
+    if (height < ${SMALL_TEXT_PX}) small += length;
+  }
+  return { overlaps, characters, small };
+})()`
+
+/** Stretches of `times` where `flagged` holds, as [first, last] instants. */
+function stretches(times: number[], flagged: boolean[]): [number, number][] {
+  const found: [number, number][] = []
+  let start: number | undefined
+  for (const [i, t] of times.entries()) {
+    if (flagged[i] && start === undefined) start = t
+    if (!flagged[i] && start !== undefined) {
+      found.push([start, times[i - 1] ?? start])
+      start = undefined
+    }
+  }
+  if (start !== undefined) found.push([start, times.at(-1) ?? start])
+  return found
+}
+
+/**
+ * What a viewer cannot read in the film in `language`: story lines that show over each other, and
+ * stretches longer than {@link SMALL_MAX_SECONDS} where most of the text on screen is too small.
+ */
+async function readingProblems(
+  film: { duration: number; evaluate: (script: string) => Promise<unknown> },
+  language: string,
+): Promise<string[]> {
+  const times: number[] = []
+  for (let t = 0; t < film.duration; t += READING_STEP) times.push(Number(t.toFixed(2)))
+  const samples = []
+  for (const t of times) samples.push(readingSample.parse(await film.evaluate(READING_SCRIPT(t))))
+  const problems: string[] = []
+  const overlapped = stretches(
+    times,
+    samples.map((s) => s.overlaps.length > 0),
+  )
+  for (const [from, to] of overlapped) {
+    const pair = samples[times.indexOf(from)]?.overlaps[0] ?? ['', '']
+    problems.push(
+      `${language}: two story lines show over each other from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${pair[0]}" and "${pair[1]}"); let one leave before the next comes in`,
+    )
+  }
+  const unreadable = stretches(
+    times,
+    samples.map(
+      (s) => s.characters >= SMALL_MIN_CHARACTERS && s.small / s.characters >= SMALL_SHARE,
+    ),
+  )
+  for (const [from, to] of unreadable)
+    if (to - from >= SMALL_MAX_SECONDS)
+      problems.push(
+        `${language}: the text on screen is too small to read from ${from.toFixed(1)} s to ${to.toFixed(1)} s (most of it under ${SMALL_TEXT_PX} px on the frame); push the camera in or redraw the view with fewer, larger rows`,
+      )
+  return problems
+}
 
 const lookInput = z.object({
   times: z

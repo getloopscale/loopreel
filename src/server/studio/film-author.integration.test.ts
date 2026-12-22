@@ -105,3 +105,49 @@ describe('a file tool of the film author', () => {
     expect(second).not.toBe(first)
   })
 })
+
+describe('the reading checks of a film', () => {
+  it('names two lines that show over each other', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:420px;font-size:112px;color:#fff">Second line</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, 0.6, 4.2)',
+          "L.l1(t, 0.6, 4.2)\n  op($('l2'), seg(t, 3.0, 3.4) * (1 - seg(t, 5, 5.4)));",
+        ),
+    )
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/lines show over each other .*3\.\d s/)
+  }, 300_000)
+
+  it('names a stretch where the text on screen is too small to read', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const rows = Array.from(
+      { length: 12 },
+      (_, i) => `<span>Row ${i} with service and status</span><br>`,
+    ).join('')
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          `<div id="tiny" style="left:200px;top:200px;font-size:11px;line-height:1.2;color:#222;background:#fff;white-space:normal">${rows}</div>\n  <div id="black"`,
+        )
+        .replace(
+          'L.l1(t, 0.6, 4.2)',
+          "L.l1(t, 0.6, 4.2)\n  op($('tiny'), seg(t, 10, 10.1) * (1 - seg(t, 13, 13.1)));",
+        ),
+    )
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/too small to read from 10\.\d s to 1[23]\.\d s/)
+  }, 300_000)
+})
