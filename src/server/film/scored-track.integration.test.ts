@@ -260,3 +260,27 @@ describe('scoredTrack with a score a little shorter than the film', { timeout: 1
     expect(await scoreDb(short, 38.2, 38.7)).toBeGreaterThan(-40)
   })
 })
+
+describe('scoredTrack with a score much shorter than the film', { timeout: 120_000 }, () => {
+  it('plays the score again from its start, so the film is scored to its end', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'loopreel-score-loop-'))
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-nostdin',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=110:duration=10',
+      '-ac',
+      '2',
+      join(dir, 'score.mp3'),
+    ])
+
+    const looped = await scoredTrack([], join(dir, 'score.mp3'), 16, join(dir, 'out', 'voice.wav'))
+
+    // Ten seconds of score for a 16 s film: past its end, before the last fade, it still plays.
+    expect(await scoreDb(looped, 13.5, 14.5)).toBeGreaterThan(-40)
+  })
+})

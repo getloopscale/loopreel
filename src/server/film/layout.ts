@@ -14,6 +14,7 @@ export const placedSchema = z.object({
   ...boxShape,
   view: z.object(boxShape).optional(),
   text: z.string().optional(),
+  product: z.boolean().optional(),
   /** A field edited on camera whose typed text runs past it. */
   overflows: z.boolean().optional(),
 })
@@ -151,5 +152,12 @@ export function layoutProblems(placed: readonly Placed[], ratio: Ratio): string[
 export function showsProduct(placed: readonly Placed[], ratio: Ratio): boolean {
   const margin = safeMarginOf(ratio)
   const safeWidth = DESIGN_FRAME[ratio].width - 2 * margin
-  return placed.some((b) => (b.kind === 'panel' || b.kind === 'image') && b.width >= safeWidth / 2)
+  const { width, height } = DESIGN_FRAME[ratio]
+  return placed.some((b) => {
+    if (!b.product) return false
+    const view = b.view ?? b
+    const visibleWidth = Math.min(width, view.x + view.width) - Math.max(0, view.x)
+    const visibleHeight = Math.min(height, view.y + view.height) - Math.max(0, view.y)
+    return visibleWidth >= safeWidth / 2 && visibleHeight > 0
+  })
 }

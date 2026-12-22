@@ -98,6 +98,45 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('stillsAt', { timeout: 120_000 }, () => {
+  it('credits only the frames where a product screen is visible, even with two stills', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'loopreel-coverage-'))
+    const scene = sceneSchema.parse({
+      primitives: [
+        { kind: 'panel', x: 140, y: 100, width: 1600, height: 800, at: 0 },
+        {
+          kind: 'image',
+          asset: 'screen-inbox.png',
+          x: 160,
+          y: 120,
+          width: 1600,
+          height: 800,
+          at: 2,
+        },
+      ],
+    })
+    const plan = timelineSchema.parse({
+      fps: 30,
+      duration: 4,
+      takes: [],
+      chapters: [{ title: 'Inbox', start: 0, end: 4, transition: 'cut', reveal: 1, mark: 3.6 }],
+    })
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=blue:s=160x80',
+      '-frames:v',
+      '1',
+      join(folder, 'screen-inbox.png'),
+    ])
+    await writeComposition(folder, composeFilm(plan, [scene], '16:9'), folder)
+    const sheet = await contactSheetOf(folder, plan, '16:9')
+    expect(sheet.stills.map((s) => s.product)).toEqual([false, true])
+    expect(sheet.problems.some((p) => p.problem.includes('46% of the film'))).toBe(true)
+  })
+
   it('draws the same frame whatever was drawn before it', async () => {
     const marks = contactSheet(timeline).map((mark) => mark.at)
     const { stills } = await stillsAt(dir, [marks[1], 0.5, marks[0], marks[1]], {
@@ -315,11 +354,11 @@ describe('contactSheetOf', { timeout: 120_000 }, () => {
       [0, 1.9],
       [1, 3.6],
     ])
-    expect(stills.map((still) => still.product)).toEqual([true, false])
+    expect(stills.map((still) => still.product)).toEqual([false, false])
     expect(problems).toHaveLength(2)
     expect(problems[0].chapter).toBe(0)
     expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)
-    // Half the film is words alone, under the share the floor asks for.
-    expect(problems[1].problem).toMatch(/^the product is on screen 50% of the film, below 70%/)
+    // The first chapter has a decorative panel. Neither chapter contains a product screen.
+    expect(problems[1].problem).toMatch(/^the product is on screen 0% of the film, below 70%/)
   })
 })

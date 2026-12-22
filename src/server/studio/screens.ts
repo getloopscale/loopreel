@@ -24,7 +24,7 @@ import {
 import type { VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
 import { ratioOf } from './animatic'
-import { MissingScriptError } from './art-direction'
+import { MissingScriptError } from './stage-errors'
 import { asData, notesInForce, type RunBot } from './stages'
 
 /** The most screens one film rebuilds; each state of a place is one screen. */
@@ -50,7 +50,7 @@ export const SCREEN_TASK = (ratio: Ratio) => {
     '- Put data-name on every element a shot points at: the field that is typed into, the button that is pressed, the item that changes, the result. Use the same data-name for the same element across the states of a place. Name the exact piece a shot points at: a phrase that is selected or edited inside a sentence gets its own <span data-name>. Each film aims its cursor, typing and camera at where its own language draws the element, so an element may move or grow with its text, but every name must exist in both languages.',
     '- A list the film scrolls through (pull requests, tickets, rows of a table) is one element with data-name and data-scroll, a fixed height and overflow hidden, holding only the rows: its header and column labels sit outside it, so they stay put while the rows move. Give it the rows below the fold too, as many as the product would show, and a data-name on each row a shot scrolls to.',
     '- Leave empty the field that a shot types into, when the typing is the action; the motion designer types the text over it.',
-    'Submit the screens with submit_screens: each has "name" (lowercase words joined by hyphens), "shows" (the place and its state), "html" and "texts".',
+    'Submit each screen with "name" (lowercase words joined by hyphens), "purpose", "shows" (the place and its state), "html" and "texts". Set "purpose" to "product" for the working interface and "card" for a logo, title, call to action or message alone. Only the working interface counts as product time.',
   ].join('\n')
 }
 
@@ -122,7 +122,7 @@ async function drawAll(
         { name: spec.name, html: fillScreen(spec, language) },
         ratio,
         background,
-        join(root, screenFileOf(spec.name, language)),
+        join(root, screenFileOf(spec.name, language, spec.purpose)),
         brand,
       )
     const [english, portuguese] = await Promise.all([drawIn('en-US'), drawIn('pt-BR')])
@@ -138,7 +138,7 @@ async function drawAll(
 
 /**
  * Screen builder: rebuilds the screens the script shows as markup with made-up data, draws each
- * in both languages to `screen-<name>.png` and `screen-<name>--pt-br.png`, and returns where their
+ * in both languages, keeps title cards separate and returns where their
  * named elements land in the film. It sees what the drawing measured once and fixes it.
  */
 export async function buildScreens(
@@ -216,7 +216,7 @@ export async function buildScreens(
   const screens: BuiltScreen[] = drawn.map(({ spec, english, portuguese }) => ({
     name: spec.name,
     shows: spec.shows,
-    file: screenFileOf(spec.name, 'en-US'),
+    file: screenFileOf(spec.name, 'en-US', spec.purpose),
     box: screenBoxOf(ratio),
     elements: english.elements,
     portugueseElements: portuguese.elements,

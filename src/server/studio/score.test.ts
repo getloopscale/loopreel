@@ -169,4 +169,26 @@ describe('scoreOf', () => {
 
     expect(asked).toEqual(['Warm keys.'])
   })
+
+  it('reuses a kept score too short to stretch to the film, which the sound stage plays again', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([5])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Ledgerly', prompt: 'Warm keys.', seconds: 45 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Ledgerly', prompt: 'Soft pads.', seconds: 48 },
+    )
+
+    // A 48 s Ledgerly film asked for new music with credits run out, and the run failed.
+    expect(asked).toEqual(['Warm keys.'])
+  })
 })

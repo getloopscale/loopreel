@@ -325,21 +325,27 @@ describe('buildAnimatic', () => {
         })
       return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
     }
-    const sheetOf: SheetOf = async (dir, timeline) => ({
-      stills: timeline.chapters.map((chapter, i) => ({
-        chapter: i,
-        title: chapter.title,
-        at: chapter.mark,
-        file: join(dir, `still-${i + 1}.jpg`),
-        product: false,
-      })),
-      problems: [],
-    })
+    const measured: string[] = []
+    const sheetOf: SheetOf = async (dir, timeline) => {
+      measured.push(dir)
+      return {
+        productSeconds: timeline.chapters.map(() => 0),
+        stills: timeline.chapters.map((chapter, i) => ({
+          chapter: i,
+          title: chapter.title,
+          at: chapter.mark,
+          file: join(dir, `still-${i + 1}.jpg`),
+          product: false,
+        })),
+        problems: [],
+      }
+    }
     const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
     const video = state()
     const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
 
     expect(asked).toEqual(['submit_scenes', 'submit_texts'])
+    expect(measured).toHaveLength(2)
     expect(animatic.ratio).toBe('16:9')
     expect(animatic.films.map((film) => film.language)).toEqual(['pt-BR', 'en-US'])
     const [pt, en] = animatic.films

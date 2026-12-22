@@ -63,6 +63,8 @@ export const filmPlanSchema = z.object({
   timeline: timelineSchema,
   scenes: z.array(sceneSchema),
   sheet: z.object({
+    /** Visible product time per chapter. Older checkpoints only carry stills. */
+    productSeconds: z.array(z.number().nonnegative()).optional(),
     /**
      * One still per chapter, at its mark; `file` is relative to the video's files, and `product`
      * says whether it shows a screen of the product (false for a video planned before it was measured).
@@ -111,7 +113,14 @@ export const filmReviewSchema = z.object({
   films: z.array(
     z.object({
       language: videoLanguageSchema,
-      frames: z.array(z.object({ chapter: z.number().int(), at: z.number(), file: z.string() })),
+      frames: z.array(
+        z.object({
+          chapter: z.number().int(),
+          at: z.number(),
+          file: z.string(),
+          times: z.array(z.number()).length(4).optional(),
+        }),
+      ),
     }),
   ),
   problems: z.array(z.string()),

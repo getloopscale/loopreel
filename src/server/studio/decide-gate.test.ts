@@ -34,8 +34,12 @@ function director(outcome: GateDecision | string) {
   return { ask, asked }
 }
 
-async function studioWith(ask: AskBot<StudioBot>, options: { autopilot: boolean }) {
-  const workflow = createMakeVideoWorkflow({ stages: sampleStages, persistence })
+async function studioWith(
+  ask: AskBot<StudioBot>,
+  options: { autopilot: boolean },
+  stages = sampleStages,
+) {
+  const workflow = createMakeVideoWorkflow({ stages, persistence })
   const order: VideoRequest = {
     videoId: randomUUID(),
     kind: 'launch',
@@ -60,6 +64,27 @@ async function studioWith(ask: AskBot<StudioBot>, options: { autopilot: boolean 
 }
 
 describe('decideVideoGate', () => {
+  it('asks the owner before accepting a film with a measured failure', async () => {
+    const bot = director({ decision: 'approve' })
+    const studio = await studioWith(
+      bot.ask,
+      { autopilot: true },
+      {
+        ...sampleStages,
+        review: async () => ({
+          films: [],
+          problems: ['en-US: the picture is black from 1 s to 2 s'],
+        }),
+      },
+    )
+    for (let i = 0; i < 3; i++) await studio.resume({ decision: 'approve' })
+    expect(await studio.decide('approve-film-r1')).toBe('waiting')
+    expect(studio.reviews).toEqual([])
+    expect(await studio.ownerReviews('approve-film-r1', { decision: 'approve' })).toEqual({
+      status: 'accepted',
+    })
+  })
+
   it('lets the creative director decide a gate under the autopilot', async () => {
     const bot = director({ decision: 'approve' })
     const studio = await studioWith(bot.ask, { autopilot: true })

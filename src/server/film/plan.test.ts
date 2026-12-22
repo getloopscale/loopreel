@@ -114,6 +114,25 @@ describe('revealOf', () => {
 })
 
 describe('markOf', () => {
+  it('holds the camera and the still until a selection and its replacement have finished', () => {
+    const edit: Scene = {
+      background: 'dark',
+      primitives: [
+        { kind: 'edit', field: 'title', text: 'Fixed', at: 1, selectFor: 0.5, duration: 2 },
+      ],
+    }
+    expect(markOf(edit, 10, 20)).toBeCloseTo(13.5 + SETTLE_SECONDS)
+    expect(driftOf(edit, 10, WIDE)[0]?.at).toBeCloseTo(3.5 + SETTLE_SECONDS)
+  })
+
+  it('shows the row after scrolling to it', () => {
+    const scroll: Scene = {
+      background: 'dark',
+      primitives: [{ kind: 'scroll', list: 'queue', to: 'last', at: 1, duration: 2 }],
+    }
+    expect(markOf(scroll, 10, 20)).toBeCloseTo(13 + SETTLE_SECONDS)
+  })
+
   it('waits for the last primitive to settle', () => {
     expect(markOf(scene(0.2, 1.5), 10, 15)).toBeCloseTo(12.3, 9)
   })

@@ -448,22 +448,29 @@ export function cameraAt(
   t: number,
   frame: { width: number; height: number },
 ): CameraState {
-  let from = { zoom: 1, x: frame.width / 2, y: frame.height / 2 }
-  let now = from
+  let from = { zoom: 1, tx: 0, ty: 0 }
   for (const move of moves) {
     if (t <= move.at) break
-    const k = smooth(Math.min(1, (t - move.at) / move.duration))
-    const mix = (a: number, b: number) => a + (b - a) * k
-    now = { zoom: mix(from.zoom, move.zoom), x: mix(from.x, move.x), y: mix(from.y, move.y) }
-    from = { zoom: move.zoom, x: move.x, y: move.y }
+    const offset = (point: number, size: number) =>
+      Math.min(0, Math.max(size * (1 - move.zoom), size / 2 - move.zoom * point))
+    const to = {
+      zoom: move.zoom,
+      tx: offset(move.x, frame.width),
+      ty: offset(move.y, frame.height),
+    }
+    if (t >= move.at + move.duration) {
+      from = to
+      continue
+    }
+    // Equal ratios feel like equal steps. Interpolate the two projected views with the
+    // same weight so a point that belongs on one pixel at both ends stays there throughout.
+    const k = smooth((t - move.at) / move.duration)
+    const logRatio = Math.log(to.zoom / from.zoom)
+    const weight = logRatio === 0 ? k : Math.expm1(k * logRatio) / Math.expm1(logRatio)
+    const mix = (a: number, b: number) => a + (b - a) * weight
+    return { zoom: mix(from.zoom, to.zoom), tx: mix(from.tx, to.tx), ty: mix(from.ty, to.ty) }
   }
-  const clamp = (offset: number, size: number) =>
-    Math.min(0, Math.max(size - now.zoom * size, offset))
-  return {
-    zoom: round(now.zoom),
-    tx: round(clamp(frame.width / 2 - now.zoom * now.x, frame.width)),
-    ty: round(clamp(frame.height / 2 - now.zoom * now.y, frame.height)),
-  }
+  return from
 }
 
 function cameraTrack(
@@ -526,8 +533,8 @@ export const RUNTIME = `(() => {
     renderAt,
     ready: () => document.fonts.ready.then(fitLines),
     fitReport: () => fitted.map((el) => ({ id: el.id, scale: Number(el.dataset.fitScale || 1) })),
-    layoutAt: () => {
-      const clip = clips.find((c) => c.style.visibility === 'visible');
+    layoutAt: (chapter, screensOnly = false) => {
+      const clip = chapter === undefined ? clips.find((c) => c.style.visibility === 'visible') : clips[chapter];
       if (!clip) return [];
       // Boxes are given in the scene's own coordinates, as if the camera were wide.
       const cam = clip.querySelector('.camera');
@@ -539,8 +546,10 @@ export const RUNTIME = `(() => {
         return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
       };
       const placed = [];
-      for (const el of clip.querySelectorAll('.prim')) {
-        let opacity = 1;
+      for (const el of clip.querySelectorAll(screensOnly ? '.prim.image' : '.prim')) {
+        const screen = el.classList.contains('image') && el.querySelector('img[src^="assets/screen-"]');
+        if (screensOnly && !screen) continue;
+        let opacity = Number(getComputedStyle(clip).opacity);
         for (let n = el; n && n !== clip; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
         if (opacity < 0.5) continue;
         const kind = el.classList.contains('line') ? 'text'
@@ -556,7 +565,7 @@ export const RUNTIME = `(() => {
         if (kind === 'text' && text === '') continue;
         // A field edited on camera: its typed text must fit inside the field it replaces.
         const overflows = edited ? edited.scrollHeight > edited.clientHeight + 1 || edited.scrollWidth > edited.clientWidth + 1 : false;
-        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}), ...(overflows ? { overflows } : {}) });
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(screen ? { product: true } : {}), ...(text ? { text } : {}), ...(overflows ? { overflows } : {}) });
       }
       return placed;
     },

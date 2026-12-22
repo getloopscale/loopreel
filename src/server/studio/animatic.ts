@@ -22,13 +22,13 @@ import {
   type VideoRequest,
 } from '../../shared/video'
 import { cameraAt, composeFilm } from '../film/compose'
-import { chapterTimes, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
+import { chapterTimes, doneAt, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
 import { keepsScreenWords, localizedAsset, screenQuoteOf } from '../../shared/screen'
 import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
-import { MissingScriptError } from './art-direction'
+import { MissingScriptError } from './stage-errors'
 import { asData, notesInForce, type RunBot } from './stages'
 import { CLOSE_UP_SECONDS } from './narration'
 import { followElements } from './follow-elements'
@@ -156,12 +156,7 @@ function panelsOverScreens(
 
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
-  const ends = [p.at, p.leave ?? 0]
-  if (p.kind === 'typing' || p.kind === 'cursor') ends.push(p.at + p.duration)
-  if (p.kind === 'edit') ends.push(p.at + p.selectFor + p.duration)
-  if (p.kind === 'scroll') ends.push(p.at + p.duration)
-  if (p.kind === 'cursor' && p.clickAt !== undefined) ends.push(p.clickAt)
-  return Math.max(...ends)
+  return Math.max(doneAt(p), p.leave ?? 0)
 }
 
 /**
@@ -582,19 +577,33 @@ export async function buildAnimatic(
 
   const root = videoDirOf(request.videoId, deps.videoDir)
   const sheetOf = deps.sheetOf ?? contactSheetOf
+  const measured = new Map<VideoLanguage, FilmPlan>()
   /** Renders the scenes of one language and measures them on screen. */
   const measure = async (language: VideoLanguage, scenes: Scene[]) => {
+    const previous = measured.get(language)
+    if (previous?.scenes === scenes) return previous
     const timeline: Timeline = timelineOf(planned[language], scenes, FILM_FPS)
     const dir = join(root, `film-${language}`)
     // A revision may have fewer chapters: no still of the last round may be judged again.
     await rm(dir, { recursive: true, force: true })
     await writeComposition(dir, composeFilm(timeline, scenes, ratio, brand), root)
-    return { timeline, ...(await sheetOf(dir, timeline, ratio)) }
+    const sheet = await sheetOf(dir, timeline, ratio)
+    const film = {
+      language,
+      scenes,
+      timeline,
+      sheet: {
+        ...sheet,
+        stills: sheet.stills.map((still) => ({ ...still, file: relative(root, still.file) })),
+      },
+    }
+    measured.set(language, film)
+    return film
   }
   // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
   let english: Scene[] = scenesOf((await compose()).scenes, background, screens, ratio)
   for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
-    const { problems } = await measure('en-US', english)
+    const { problems } = (await measure('en-US', english)).sheet
     if (problems.length === 0) break
     english = scenesOf(
       (await compose({ scenes: english, problems })).scenes,
@@ -654,7 +663,7 @@ export async function buildAnimatic(
   // The layout check measures the Portuguese film too: a longer line is squeezed or cut there
   // alone. The motion designer fixes it in the English scenes once, before anyone reviews.
   let portuguese = await portugueseOf(english)
-  const measuredPortuguese = await measure('pt-BR', portuguese)
+  const measuredPortuguese = (await measure('pt-BR', portuguese)).sheet
   if (measuredPortuguese.problems.length > 0) {
     english = scenesOf(
       (
@@ -675,17 +684,6 @@ export async function buildAnimatic(
   const scenes: Record<VideoLanguage, Scene[]> = { 'en-US': english, 'pt-BR': portuguese }
 
   const films: FilmPlan[] = []
-  for (const language of VIDEO_LANGUAGES) {
-    const { timeline, ...sheet } = await measure(language, scenes[language])
-    films.push({
-      language,
-      timeline,
-      scenes: scenes[language],
-      sheet: {
-        stills: sheet.stills.map((still) => ({ ...still, file: relative(root, still.file) })),
-        problems: sheet.problems,
-      },
-    })
-  }
+  for (const language of VIDEO_LANGUAGES) films.push(await measure(language, scenes[language]))
   return { ratio, films }
 }

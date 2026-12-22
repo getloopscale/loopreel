@@ -35,6 +35,7 @@ const screenText = z.object({
 export const screenSpecSchema = z
   .object({
     name: screenNameSchema,
+    purpose: z.enum(['product', 'card']),
     /** What the screen shows and in which state, such as "the review queue with one draft approved". */
     shows: z.string().trim().min(1).max(300),
     /**
@@ -81,8 +82,11 @@ export const fillScreen = (spec: ScreenSpec, language: 'en-US' | 'pt-BR'): strin
   spec.html.replace(PLACEHOLDER, (_, key: string) => escapeHtml(spec.texts[key]?.[language] ?? ''))
 
 /** The still of a screen in one language: `screen-<name>.png`, `screen-<name>--pt-br.png`. */
-export const screenFileOf = (name: string, language: 'en-US' | 'pt-BR') =>
-  language === 'en-US' ? `screen-${name}.png` : `screen-${name}--pt-br.png`
+export const screenFileOf = (
+  name: string,
+  language: 'en-US' | 'pt-BR',
+  purpose: ScreenSpec['purpose'] = 'product',
+) => `${purpose === 'card' ? 'card' : 'screen'}-${name}${language === 'pt-BR' ? '--pt-br' : ''}.png`
 
 /**
  * The still of everything a scrolling list of a screen holds, above and below its fold: the
@@ -138,8 +142,10 @@ export type BuiltScreens = z.infer<typeof builtScreensSchema>
 
 /** The asset a scene of `language` shows in place of an English screen still; others stay. */
 export function localizedAsset(asset: string, language: 'en-US' | 'pt-BR'): string {
-  const screen = /^screen-([a-z][a-z0-9-]*?)\.png$/.exec(asset)
-  return screen && !asset.endsWith('--pt-br.png') ? screenFileOf(screen[1] ?? '', language) : asset
+  const screen = /^(screen|card)-([a-z][a-z0-9-]*?)\.png$/.exec(asset)
+  return screen && !asset.endsWith('--pt-br.png')
+    ? screenFileOf(screen[2], language, screen[1] === 'card' ? 'card' : 'product')
+    : asset
 }
 
 /** Whitespace and case do not make two texts different words. */

@@ -84,10 +84,19 @@ export function fillToLength(
 }
 
 /** When a primitive stops moving: a typed line when its last letter is in, a cursor after its press. */
-function doneAt(p: Scene['primitives'][number]): number {
-  if (p.kind === 'typing') return p.at + p.duration
+export function doneAt(p: Scene['primitives'][number]): number {
+  if (p.kind === 'typing' || p.kind === 'scroll') return p.at + p.duration
+  if (p.kind === 'edit') return p.at + p.selectFor + p.duration
   if (p.kind === 'cursor') return Math.max(p.at + p.duration, p.clickAt ?? 0)
   return p.at
+}
+
+function settledAt(scene: Scene): number {
+  return Math.max(
+    0,
+    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
+    ...(scene.camera ?? []).map((move) => move.at + move.duration + SETTLE_SECONDS),
+  )
 }
 
 /**
@@ -95,12 +104,7 @@ function doneAt(p: Scene['primitives'][number]): number {
  * primitive has finished and settled, and never later than just before the chapter ends.
  */
 export function markOf(scene: Scene, start: number, end: number): number {
-  const settled = Math.max(
-    0,
-    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
-    ...(scene.camera ?? []).map((move) => move.at + move.duration + SETTLE_SECONDS),
-  )
-  return Math.min(start + settled, end - 0.1)
+  return Math.min(start + settledAt(scene), end - 0.1)
 }
 
 /** How long before the words leave their still is taken, so they are whole on it. */
@@ -136,11 +140,7 @@ export function driftOf(
   frame: { width: number; height: number },
 ): CameraMove[] {
   const camera = scene.camera ?? []
-  const settled = Math.max(
-    0,
-    ...scene.primitives.map((p) => doneAt(p) + SETTLE_SECONDS),
-    ...camera.map((move) => move.at + move.duration + SETTLE_SECONDS),
-  )
+  const settled = settledAt(scene)
   if (length - settled <= DRIFT_AFTER_SECONDS) return [...camera]
   const last = camera.at(-1)
   const zoom = last?.zoom ?? 1

@@ -13,6 +13,7 @@ import { gateDecisionSchema, type ApprovalGate, type GateDecision } from '../../
 import { gateAt, videoStateSchema } from '../pipeline/make-video'
 import { UnknownWaitingStepError } from '../pipeline/video-status'
 import { reviewContext } from './review-context'
+import { reviewPictures } from './gate-material'
 import { studio, type StudioBot } from './team'
 
 /** The review that resumes a video at a gate: the input of the `review-video-gate` job. */
@@ -141,11 +142,20 @@ export async function decideVideoGate(
   }
   if (existing) return 'waiting'
 
+  const state = await lastState(deps.workflow, videoId)
+  // A director cannot waive a failed delivery check. The owner can still revise or accept it.
+  const failedCheck = review.gate === 'approve-film' && (state.review?.problems.length ?? 0) > 0
   const request = {
     scope: videoId,
-    subject: { kind: 'video', id: videoId, stepId, round: review.round },
-    context: reviewContext(await lastState(deps.workflow, videoId)),
-    ...(review.ownerOnly ? { policy: { by: 'owner' as const } } : {}),
+    subject: {
+      kind: 'video',
+      id: videoId,
+      stepId,
+      round: review.round,
+      pictures: reviewPictures(state, review.gate),
+    },
+    context: reviewContext(state),
+    ...(review.ownerOnly || failedCheck ? { policy: { by: 'owner' as const } } : {}),
   }
   let decision
   try {

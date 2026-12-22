@@ -112,6 +112,27 @@ const stretchTo = (scoreSeconds: number, duration: number) =>
     ? `atempo=${(scoreSeconds / duration).toFixed(5)},`
     : ''
 
+/** How long a score that plays again overlaps its own start, at most. */
+const LOOP_CROSSFADE_SECONDS = 3
+
+/**
+ * The inputs and filter that play a score far shorter than its film again from its start, each
+ * pass crossfaded into the next, until the film is covered: a product reuses the score it already
+ * paid for instead of composing a longer one.
+ */
+function looped(score: string, scoreSeconds: number, duration: number) {
+  const overlap = Math.min(LOOP_CROSSFADE_SECONDS, scoreSeconds / 4)
+  const passes = Math.ceil((duration - overlap) / (scoreSeconds - overlap))
+  const inputs = Array.from({ length: passes }, () => ['-i', score]).flat()
+  let chain = ''
+  let last = '[0:a]'
+  for (let i = 1; i < passes; i++) {
+    chain += `${last}[${i}:a]acrossfade=d=${overlap.toFixed(3)}[x${i}];`
+    last = `[x${i}]`
+  }
+  return { inputs, chain, last }
+}
+
 async function ffmpeg(args: readonly string[], what: string) {
   try {
     await run('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], {
@@ -209,13 +230,23 @@ export async function scoredTrack(
   const mixed = `${output}.mix.wav`
   const made = `${output}.part.wav`
   try {
-    const stretch = stretchTo(await durationOf(score), duration)
-    // prettier-ignore
-    await ffmpeg([
-      '-i', score,
-      '-af', `${stretch}loudnorm=I=${SCORE_LUFS}:TP=-2:LRA=${LOUDNESS.range},aresample=48000`,
-      '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
-    ], `level the score ${score}`)
+    const scoreSeconds = await durationOf(score)
+    const level = `loudnorm=I=${SCORE_LUFS}:TP=-2:LRA=${LOUDNESS.range},aresample=48000`
+    if (scoreSeconds < duration * (1 - LONGEST_STRETCH)) {
+      const { inputs, chain, last } = looped(score, scoreSeconds, duration)
+      // prettier-ignore
+      await ffmpeg([
+        ...inputs,
+        '-filter_complex', `${chain}${last}${level}[out]`, '-map', '[out]',
+        '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
+      ], `play the score ${score} again to cover the film`)
+    } else
+      // prettier-ignore
+      await ffmpeg([
+        '-i', score,
+        '-af', `${stretchTo(scoreSeconds, duration)}${level}`,
+        '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', leveled,
+      ], `level the score ${score}`)
     const tail = Math.max(0, duration - SCORE_TAIL_SECONDS)
     if (lines.length === 0)
       // A film told in words on screen: the score alone, faded where the film ends.

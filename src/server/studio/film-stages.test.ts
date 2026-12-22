@@ -1,4 +1,4 @@
-import type { FilmMeasure } from '../film/floor'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import type { FilmMeasure } from '../film/floor'
 import type { VideoState } from '../pipeline/make-video'
 import {
   sampleAnimatic,
@@ -228,23 +229,73 @@ const clean: FilmMeasure = {
 }
 
 describe('reviewFilm', () => {
-  it('takes a strip of each delivered film per chapter, ending on its mark', async () => {
-    const taken: [string, number, string][] = []
+  it(
+    'loads the reviewer in a fresh Node process without starting the studio',
+    { timeout: 30_000 },
+    () => {
+      const output = execFileSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '--input-type=module',
+          '-e',
+          "import { reviewFilm } from './src/server/studio/film-stages.ts'; process.stdout.write(typeof reviewFilm)",
+        ],
+        { encoding: 'utf8', timeout: 25_000 },
+      )
+      expect(output).toBe('function')
+    },
+  )
+
+  it('counts a chapter once when a reveal precedes its close-up', async () => {
+    const animatic = sampleAnimatic()
+    for (const film of animatic.films) {
+      const [first] = film.sheet.stills
+      film.sheet.stills = [
+        { ...first, at: first.at - 0.5 },
+        ...film.sheet.stills.map((still) => ({ ...still, product: still.chapter === 0 })),
+      ]
+      film.timeline.chapters = film.timeline.chapters.slice(0, 2).map((c, i) => ({
+        ...c,
+        start: i * 5,
+        end: (i + 1) * 5,
+        mark: i * 5 + 4,
+      }))
+      film.timeline.duration = 10
+    }
+    const review = await reviewFilm(
+      state({ render: sampleRender, animatic }),
+      {
+        stripAt: async (_film, _times, output) => output,
+        measureFilm: async () => clean,
+      },
+      videoDir,
+    )
+    expect(review.problems).toHaveLength(2)
+    expect(review.problems[0]).toContain('50%')
+  })
+
+  it('includes the mark in chronological evidence from each delivered chapter', async () => {
+    const taken: [string, readonly number[], string][] = []
     const video = state({ render: sampleRender })
     const review = await reviewFilm(
       video,
       {
-        stripAt: async (film, times, output) => (
-          taken.push([film, times.at(-1) ?? 0, output]),
-          output
-        ),
+        stripAt: async (film, times, output) => (taken.push([film, times, output]), output),
         measureFilm: async () => clean,
       },
       videoDir,
     )
     const root = videoDirOf(video.request.videoId, videoDir)
     const marks = sampleAnimatic().films[0]?.timeline.chapters.map((c) => c.mark)
-    expect(taken.filter(([film]) => film.endsWith('pt-BR.mp4')).map(([, at]) => at)).toEqual(marks)
+    const shots = taken.filter(([film]) => film.endsWith('pt-BR.mp4'))
+    expect(shots).toHaveLength(marks.length)
+    shots.forEach(([, times], i) => {
+      expect(times).toEqual([...times].sort((a, b) => a - b))
+      expect(times.some((t) => Math.abs(t - marks[i]) < 0.001)).toBe(true)
+      expect(review.films[0].frames[i].times).toEqual(times)
+    })
     expect(taken[0]?.[0]).toBe(join(root, 'acme-pt-BR.mp4'))
     expect(review.films[0]?.frames[0]?.file).toBe('review-pt-BR-1.jpg')
     expect(review.problems).toEqual([])

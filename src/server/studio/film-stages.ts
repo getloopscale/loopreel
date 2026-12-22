@@ -19,7 +19,6 @@ import type {
   VideoState,
 } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
-import { MissingStoryboardPartError } from './animatic'
 import { type ComposeScore, scoreOf } from './score'
 
 /** The tools the last stages call, real unless a test swaps one. */
@@ -61,7 +60,8 @@ export class MissingFilmPartError extends Error {
 
 function filmsOf(state: VideoState): FilmPlan[] {
   const films = state.animatic?.films
-  if (!films?.length) throw new MissingStoryboardPartError(state.request.videoId, 'an animatic')
+  if (!films?.length)
+    throw new MissingFilmPartError(state.request.videoId, 'film production', 'an animatic')
   return films
 }
 
@@ -202,9 +202,7 @@ export async function render(
 }
 
 /**
- * Review: a strip of four frames of each delivered film per chapter (just in, a third, two thirds,
- * its mark), the pictures the film gate is judged on so its motion is seen, the problems the contact sheets found and those of the mechanical floor: black or
- * frozen picture, loudness, and how much of the film shows the product.
+ * Review the delivered frames in time order, with the storyboard and delivery measurements.
  */
 export async function reviewFilm(
   state: VideoState,
@@ -223,17 +221,26 @@ export async function reviewFilm(
         `the ${film.language} film`,
       )
     const frames = []
-    for (const [chapter, { start, end, mark }] of film.timeline.chapters.entries()) {
+    for (const [chapter, { start, end, mark, reveal }] of film.timeline.chapters.entries()) {
       const file = `review-${film.language}-${chapter + 1}.jpg`
-      await tools.stripAt(
-        join(root, delivered.file),
-        stripTimes(start, end, mark),
-        join(root, file),
+      const actions = film.scenes[chapter].primitives.flatMap((p) => {
+        if (p.kind === 'cursor' && p.clickAt !== undefined) return [p.clickAt]
+        if (p.kind === 'edit') return [p.at + p.selectFor + p.duration / 2]
+        if (p.kind === 'typing' || p.kind === 'scroll') return [p.at + p.duration / 2]
+        if (p.kind === 'image' && p.leave !== undefined) return [p.leave - 0.1]
+        return []
+      })
+      const times = stripTimes(
+        start,
+        end,
+        mark,
+        actions.length ? start + Math.max(...actions) : reveal,
       )
-      frames.push({ chapter, at: mark, file })
+      await tools.stripAt(join(root, delivered.file), times, join(root, file))
+      frames.push({ chapter, at: mark, file, times })
     }
     films.push({ language: film.language, frames })
-    const share = productShare(film.timeline, (i) => film.sheet.stills[i]?.product === true)
+    const share = productShare(film.timeline, film.sheet)
     const measured = await tools.measureFilm(join(root, delivered.file))
     floor.push(...floorProblems(measured, share).map((p) => `${film.language}: ${p}`))
   }

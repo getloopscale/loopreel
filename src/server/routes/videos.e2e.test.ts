@@ -2,7 +2,13 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startTestServer, type TestServer } from 'loopzero/testing'
+import {
+  createTestJobQueue,
+  startTestServer,
+  type TestJobQueue,
+  type TestServer,
+} from 'loopzero/testing'
+import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { startFakeElevenLabs } from '../../../test/fake-elevenlabs'
@@ -13,8 +19,7 @@ import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-sta
 /**
  * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.
  * The bots talk to a fake model over HTTP: the strategist and the scriptwriter submit the samples,
- * and the creative director approves. The later stages are still pending, so this proves the
- * plumbing, not a film.
+ * and the creative director approves. Chrome and FFmpeg produce and check both films.
  */
 let server: TestServer
 let workflowDir: string
@@ -24,11 +29,15 @@ let voice: Awaited<ReturnType<typeof startFakeElevenLabs>>
 /** The spend ledger's database; CI runs a Postgres service on the same address. */
 const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://loopgtm:loopgtm@localhost:54330/loopreel_test'
+const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL })
+let queue: TestJobQueue
 const FLAKY = 'Flaky Queue'
 let flakyWorks = false
 
 beforeAll(async () => {
   workflowDir = await mkdtemp(join(tmpdir(), 'loopreel-e2e-'))
+  // Another worker can take this run's jobs but cannot see this run's workflow files.
+  queue = await createTestJobQueue({ pool, jobs: [] })
   model = await startFakeModel((call) => {
     // The strategist cannot write the brief of the flaky product until a test lets it.
     if (call.tools.includes('submit_brief') && call.lastMessage.includes(FLAKY) && !flakyWorks) {
@@ -44,15 +53,27 @@ beforeAll(async () => {
     if (call.tools.includes('submit_screens')) {
       const screen = {
         name: 'queue',
+        purpose: 'product',
         shows: 'the approval queue',
-        html: '<h1 data-name="title" style="font-size: 48px; margin: 48px">{{title}}</h1>',
+        html: '<main style="padding:48px;background:var(--surface)"><h1 data-name="title" style="font-size:48px">{{title}}</h1><div style="height:400px;background:repeating-linear-gradient(var(--raised) 0 46px,var(--accent) 46px 48px)"></div></main>',
         texts: { title: { 'en-US': 'Drafts to review', 'pt-BR': 'Rascunhos para revisar' } },
       }
       return { tool: 'submit_screens', arguments: { screens: [screen] } }
     }
     if (call.tools.includes('submit_scenes')) {
       const scenes = sampleScript.beats.map((beat) => ({
-        primitives: [{ kind: 'label', text: beat.beat, x: 120, y: 540, size: 96, at: 0.2 }],
+        primitives: [
+          {
+            kind: 'image',
+            asset: 'screen-queue.png',
+            x: 320,
+            y: 300,
+            width: 1280,
+            height: 640,
+            at: 0,
+          },
+          { kind: 'label', text: beat.beat, x: 320, y: 130, size: 80, at: 0.2 },
+        ],
       }))
       return { tool: 'submit_scenes', arguments: { scenes } }
     }
@@ -72,6 +93,7 @@ beforeAll(async () => {
       ELEVENLABS_API_KEY: 'fake-key',
       ELEVENLABS_BASE_URL: `${voice.url}/v1`,
       DATABASE_URL: TEST_DATABASE_URL,
+      LOOPREEL_TEST_JOB_TABLE: queue.tableName,
       // The fake model speaks Ollama's API, whose provider takes no images.
       LOOPREEL_GATE_PICTURES: 'off',
       LLM_MODEL: 'ollama/fake',
@@ -83,6 +105,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await server?.close()
+  await queue?.close()
+  await pool.end()
   await model?.close()
   await voice?.close()
   await rm(workflowDir, { recursive: true, force: true })
@@ -205,6 +229,7 @@ describe('video API', { timeout: 60_000 }, () => {
       expect(film.status).toBe(200)
       expect(film.headers.get('content-type')).toBe('video/mp4')
       expect(films[0].frames).toHaveLength(sampleScript.beats.length)
+      expect(films[0].frames[0].times).toHaveLength(4)
       expect(voice.spoken).toContain(sampleScript.beats[0]?.voiceover['pt-BR'])
       expect(voice.composed.map((track) => track.prompt)).toContain(sampleArtPlan.music)
     },

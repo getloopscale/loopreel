@@ -366,6 +366,18 @@ describe('cameraAt', () => {
   const frame = { width: 1920, height: 1080 }
   const into = [{ at: 1, duration: 1, zoom: 2, x: 960, y: 540 }]
 
+  it('keeps a point fixed when both ends of a zoom put it on the same pixel', () => {
+    const move = [{ at: 0, duration: 1, zoom: 2, x: 720, y: 540 }]
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const { zoom, tx } = cameraAt(move, t, frame)
+      expect(480 * zoom + tx).toBeCloseTo(480, 1)
+    }
+  })
+
+  it('covers equal zoom ratios on either side of the midpoint', () => {
+    expect(cameraAt(into, 1.5, frame).zoom).toBeCloseTo(Math.sqrt(2), 5)
+  })
+
   it('stays wide until the first move', () => {
     expect(cameraAt(into, 0.5, frame)).toEqual({ zoom: 1, tx: 0, ty: 0 })
   })

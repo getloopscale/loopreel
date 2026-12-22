@@ -25,6 +25,7 @@ const state = (): VideoState => ({
 
 const queue = (title: string) => ({
   name: 'queue-before',
+  purpose: 'product',
   shows: 'the queue with one draft waiting',
   html: '<h1 data-name="title" style="font-size: 48px">{{title}}</h1>',
   texts: { title: { 'en-US': title, 'pt-BR': `${title} (pt)` } },
@@ -42,6 +43,21 @@ const titleStyle = {
 }
 
 describe('buildScreens', () => {
+  it('keeps a wordmark out of the product footage in both languages', async () => {
+    const files: string[] = []
+    const run: RunBot = async ({ schema }) =>
+      schema.parse({
+        screens: [{ ...queue('Acme'), name: 'logo', purpose: 'card' }],
+      })
+    const drawScreen: DrawScreen = async (_spec, _ratio, _background, output) => {
+      files.push(output.split('/').pop() ?? '')
+      return { elements: {}, styles: {}, problems: [] }
+    }
+    const built = await buildScreens({ run, drawScreen, videoDir: tmpdir() }, state(), ctx)
+    expect(built.screens[0].file).toBe('card-logo.png')
+    expect(files).toEqual(['card-logo.png', 'card-logo--pt-br.png'])
+  })
+
   it('draws each screen in both languages and returns where its elements land', async () => {
     const drawn: [string, string][] = []
     const run: RunBot = async (input) =>

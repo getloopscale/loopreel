@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- Open a film's review frames and select a timestamp to inspect that moment in the player (#13)
+
 - A scene can scroll a list of a product screen on camera: the screen builder marks the list, drawing a screen also draws all its rows to a still of their own, and the rows move up inside the list until the row the shot needs rests near its top, while the header and the rest of the screen hold still, in each language (#10)
 - A scene can edit a field of a product screen on camera: the field's text shows selected, then the new text is typed in its place in the type, size and colours the screen measured for that field, wrapping inside it, in each language. Drawing a screen now records how each named element sets its text (#10)
 - A camera move can name the screen elements a shot must show and how close it comes (medium, close or detail). The engine works out the zoom and the centre that keep those elements whole inside a clear margin, separately for the English and the Portuguese screens, and sends back a move that names an element the scene does not place (#10)
@@ -39,6 +41,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- If a delivery check fails, the film waits for your decision even with autopilot on (#13)
+
 - A film reuses a score already composed for its product when one is close to its length, at most 5% shorter, which the sound stage stretches to the film, or up to 30% longer, which it trims, kept in `_scores` among the videos, instead of paying for new music on every order, also when a storyboard revision rewrites the music prompt (#10)
 - A close-up moves in only until the panel the words named fills the frame, whole, and the creative director judges such a close-up as framing rather than clipping (#10)
 - A film with no narrator holds each line 1.5 s past its reading for a close-up: the words leave and the camera moves in on the element they named, and the gate gets a still of the words before they leave besides the close-up (#10)
@@ -53,6 +57,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A zoom keeps a fixed point steady, and the camera waits for field edits and scrolling to finish before it drifts (#13)
+- Review frames follow playback order and include the settled view of each chapter in both languages (#13)
+- Product time now counts visible frames in the composition. Extra storyboard stills, decorative panels and assets marked as title cards no longer add time (#13)
+
+- A product's kept score is reused for a film up to a third longer than it, played again from its start with a crossfade to cover the rest; a 48 s film asked for new music with the credits run out, and the whole video failed (#10)
 - A camera move in the Portuguese film keeps the shot of the English one: its centre moves only as far as the element it sits in moves, instead of sliding along a translated sentence that grows, which cut the start of an edited field out of a close-up (#10)
 - The stills a gate judges are drawn at the film's own size; at half of it, the creative director misread small screen text and sent back storyboards for words it saw run together that were spaced on screen (#10)
 - The still of a scrolling list paints the rows below the bottom of the screen; every box around the list clipped them at the screen's height, so the film scrolled into a blank list (#10)
