@@ -1,9 +1,4 @@
-/**
- * What a gate judges instead of a whole film: one still per chapter, at the moment its picture is
- * complete, and the problems that can be measured without anyone's taste: squeezed lines, texts
- * overlapping or past the margin, a screen too small, words lost in an empty frame. A bot or the owner looks
- * at a dozen stills; the chapter that fails is the only one made again.
- */
+/** The storyboard uses stills for layout and every frame for product visibility. */
 import type { Ratio } from '../../shared/scene'
 import { contactSheet, type Timeline } from '../../shared/timeline'
 import { productShareProblem } from './floor'
@@ -27,12 +22,14 @@ export async function contactSheetOf(
   dir: string,
   timeline: Timeline,
   ratio: Ratio,
-): Promise<{ stills: SheetStill[]; problems: SheetProblem[] }> {
+): Promise<{ stills: SheetStill[]; problems: SheetProblem[]; productSeconds?: number[] }> {
   const marks = contactSheet(timeline)
-  const { stills, fit } = await stillsAt(
+  const { stills, fit, productSeconds } = await stillsAt(
     dir,
     marks.map((mark) => mark.at),
-    { ratio, scale: 0.5 },
+    // At the film's own size: at half of it, a reviewer misread 24 px screen text, seeing words
+    // run together that were spaced on screen.
+    { ratio, scale: 1, quality: 92, timeline },
   )
   const squeezed = fit
     .filter((line) => line.scale < MIN_FIT_SCALE)
@@ -51,9 +48,10 @@ export async function contactSheetOf(
     file: stills[i].file,
     product: showsProduct(stills[i].placed, ratio),
   }))
-  const share = productShareProblem(
-    timeline,
-    (chapter) => sheetStills.find((still) => still.chapter === chapter)?.product ?? false,
-  )
-  return { stills: sheetStills, problems: [...squeezed, ...laidOut, ...(share ? [share] : [])] }
+  const share = productShareProblem(timeline, { stills: sheetStills, productSeconds })
+  return {
+    stills: sheetStills,
+    productSeconds,
+    problems: [...squeezed, ...laidOut, ...(share ? [share] : [])],
+  }
 }

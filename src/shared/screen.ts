@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fieldStyleSchema } from './scene'
 
 /**
  * A screen of the product as the screen builder writes it: markup and styles only, rebuilt with
@@ -34,6 +35,7 @@ const screenText = z.object({
 export const screenSpecSchema = z
   .object({
     name: screenNameSchema,
+    purpose: z.enum(['product', 'card']),
     /** What the screen shows and in which state, such as "the review queue with one draft approved". */
     shows: z.string().trim().min(1).max(300),
     /**
@@ -80,8 +82,24 @@ export const fillScreen = (spec: ScreenSpec, language: 'en-US' | 'pt-BR'): strin
   spec.html.replace(PLACEHOLDER, (_, key: string) => escapeHtml(spec.texts[key]?.[language] ?? ''))
 
 /** The still of a screen in one language: `screen-<name>.png`, `screen-<name>--pt-br.png`. */
-export const screenFileOf = (name: string, language: 'en-US' | 'pt-BR') =>
-  language === 'en-US' ? `screen-${name}.png` : `screen-${name}--pt-br.png`
+export const screenFileOf = (
+  name: string,
+  language: 'en-US' | 'pt-BR',
+  purpose: ScreenSpec['purpose'] = 'product',
+) => `${purpose === 'card' ? 'card' : 'screen'}-${name}${language === 'pt-BR' ? '--pt-br' : ''}.png`
+
+/**
+ * The still of everything a scrolling list of a screen holds, above and below its fold: the
+ * screen's still for `language` with `--scroll-<element>` before its extension.
+ */
+export const scrollFileOf = (screen: string, element: string, language: 'en-US' | 'pt-BR') =>
+  screenFileOf(screen, language).replace(/\.png$/, `--scroll-${element}.png`)
+
+/** A list of a screen that scrolls: how tall its content is, in film px, in each language. */
+export const scrollSchema = z.object({
+  contentHeight: z.number().positive(),
+  portugueseContentHeight: z.number().positive().optional(),
+})
 
 /** A box in the film's design frame, where the element sits when the screen fills the safe area. */
 export const boxSchema = z.object({
@@ -101,6 +119,15 @@ export const builtScreenSchema = z.object({
   /** The box the still fills when placed as built: the safe area of the film. */
   box: boxSchema,
   elements: z.record(z.string(), boxSchema),
+  /**
+   * Where the named elements land in the Portuguese still, which the Portuguese film aims at.
+   * Absent in a video built before it was kept: that film aims at the English boxes.
+   */
+  portugueseElements: z.record(z.string(), boxSchema).optional(),
+  /** How each named element sets its text, for an edit typed into it; absent in older videos. */
+  styles: z.record(z.string(), fieldStyleSchema).optional(),
+  /** The lists of the screen that scroll, by element name; absent when none does. */
+  scrolls: z.record(z.string(), scrollSchema).optional(),
   /** The words on the screen in each language: the one source for any text that repeats them. */
   texts: z.record(z.string(), screenText).default({}),
 })
@@ -115,8 +142,10 @@ export type BuiltScreens = z.infer<typeof builtScreensSchema>
 
 /** The asset a scene of `language` shows in place of an English screen still; others stay. */
 export function localizedAsset(asset: string, language: 'en-US' | 'pt-BR'): string {
-  const screen = /^screen-([a-z][a-z0-9-]*?)\.png$/.exec(asset)
-  return screen && !asset.endsWith('--pt-br.png') ? screenFileOf(screen[1] ?? '', language) : asset
+  const screen = /^(screen|card)-([a-z][a-z0-9-]*?)\.png$/.exec(asset)
+  return screen && !asset.endsWith('--pt-br.png')
+    ? screenFileOf(screen[2], language, screen[1] === 'card' ? 'card' : 'product')
+    : asset
 }
 
 /** Whitespace and case do not make two texts different words. */

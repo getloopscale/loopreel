@@ -29,10 +29,28 @@ export async function frameAt(film: string, at: number, output: string): Promise
   return output
 }
 
-/** The four moments of a shot a strip shows: just in, a third, two thirds, and its mark. */
-export function stripTimes(start: number, end: number, mark: number): number[] {
-  const t = (k: number) => Math.round((start + (end - start) * k) * 1000) / 1000
-  return [t(0.08), t(1 / 3), t(2 / 3), Math.min(mark, end - 0.05)]
+/** Keep the result, the action leading up to it and a late view if the result lands early. */
+export function stripTimes(start: number, end: number, mark: number, action?: number): number[] {
+  const t = (k: number) => start + (end - start) * k
+  const times: number[] = []
+  const candidates = [
+    mark,
+    action,
+    t(0.08),
+    mark <= t(2 / 3) ? end - 0.1 : undefined,
+    t(1 / 3),
+    t(2 / 3),
+    t(0.5),
+    t(0.85),
+    t(0.2),
+  ]
+  for (const at of candidates) {
+    if (at === undefined || at < start || at >= end) continue
+    const sample = Math.round(Math.min(at, end - 0.05) * 1000) / 1000
+    if (times.every((time) => Math.abs(time - sample) >= 0.05)) times.push(sample)
+    if (times.length === 4) break
+  }
+  return times.sort((a, b) => a - b)
 }
 
 /**

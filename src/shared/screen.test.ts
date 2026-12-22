@@ -4,6 +4,7 @@ import { fillScreen, localizedAsset, screenFileOf, screenSpecSchema } from './sc
 
 const spec = {
   name: 'queue',
+  purpose: 'product' as const,
   shows: 'the queue',
   html: '<h1 data-name="title">{{title}}</h1><p>{{count}}</p>',
   texts: {
@@ -13,6 +14,11 @@ const spec = {
 }
 
 describe('screenSpecSchema', () => {
+  it('requires a choice between a product interface and a title card', () => {
+    expect(screenSpecSchema.safeParse({ ...spec, purpose: undefined }).success).toBe(false)
+    expect(localizedAsset('card-logo.png', 'pt-BR')).toBe('card-logo--pt-br.png')
+  })
+
   it('accepts markup whose every placeholder has its texts', () => {
     expect(screenSpecSchema.safeParse(spec).success).toBe(true)
   })

@@ -11,6 +11,17 @@ import { stripAt, stripTimes } from './frames'
 const run = promisify(execFile)
 
 describe('stripTimes', () => {
+  it('preserves an early mark without sending the reviewer backwards in time', () => {
+    const times = stripTimes(0, 7.4, 0.86)
+    expect(times).toContain(0.86)
+    expect(times).toEqual([...new Set(times)].sort((a, b) => a - b))
+    expect(times.at(-1)).toBeGreaterThan(7)
+  })
+
+  it('uses four distinct moments even when the mark lands at two thirds', () => {
+    expect(new Set(stripTimes(10, 16, 14)).size).toBe(4)
+  })
+
   it('takes a shot just in, at a third, at two thirds and at its mark', () => {
     expect(stripTimes(10, 16, 15)).toEqual([10.48, 12, 14, 15])
   })

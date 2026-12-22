@@ -18,9 +18,10 @@ You pick one of four kinds of video when you ask for one:
 | Tutorial | How to do one thing in the product, step by step, with the screens in the order a user meets them and the narration explaining each step.         |
 | Short    | A vertical 9:16 video for TikTok, Reels, YouTube Shorts and X, 15 to 60 seconds long, built around a single idea.                                 |
 
-Every video comes out in Brazilian Portuguese and in American English. The screens are the
-product's own components filled with made-up data, never a customer's. The product's brand kit
-decides the look, and a faint logo of the product sits on each frame.
+Each order produces a Brazilian Portuguese MP4 and an American English MP4. You can choose a
+voice-over or tell the story in words on screen over music. The screen builder reconstructs the
+interface in HTML and CSS from the brief, using fictional data. Check the screens against your
+product before publishing, especially if the brief leaves out parts of the interface.
 
 A video may play up how it feels to use the product, never the facts. Every number on screen traces
 back to a source, and a price appears only when the product's owner has set one.
@@ -30,19 +31,24 @@ screen and generated images in place of the real screens are out of scope.
 
 ## Status
 
-Early. A video can be ordered, followed and reviewed through the API, and it moves through the
-stages of a studio: brief, script, art direction, screens, narration, animatic, composition, sound,
-render and a final review. Today the strategist writes the brief and the scriptwriter writes the
-script with the voice-over in both languages; the later stages do not build anything yet. The video
-engine that renders the films runs today inside [LoopGTM](https://github.com/getloopscale/loopgtm),
-where it makes the launch films for LoopScale products, and moves here next.
+Order a video at `/videos` or through the API. The studio writes the script, builds the scenes and
+renders both films. Open a film's review frames to jump to the moments the director saw. Watch
+the transitions with sound before you publish. Four samples per chapter can miss a short glitch.
 
 The work stops at four gates: the brief, the script, the storyboard and the final film. With the
 autopilot on, which is the default, a creative director bot decides each gate: it approves, sends
 the stage back with notes, or rejects the video. A stage can come back three times; the review after
-that is always the owner's.
+that is always the owner's. A failed delivery check also sends the film to you, even on autopilot.
+
+LoopReel measures how long a product screen is visible in the browser composition. It checks
+the delivered MP4 separately for black frames, freezes and audio levels. The screen builder
+classifies each asset as a working interface or a title card. A mislabeled card can skew the count.
 
 ## Getting started
+
+Rendering needs Google Chrome, FFmpeg and ffprobe. Set `CHROME_PATH` if Chrome is installed
+outside `/usr/bin/google-chrome`. For music and speech, set `ELEVENLABS_API_KEY` and point
+`DATABASE_URL` at PostgreSQL. The studio records spending there before it calls a paid service.
 
 ```bash
 npm install
@@ -72,8 +78,9 @@ curl -X POST http://localhost:3000/api/videos \
 | `POST /api/videos/:id/reviews` | Your review of the gate it waits at: `{"decision":"approve"}`, `{"decision":"revise","notes":"..."}` or `{"decision":"reject"}`.        |
 
 The routes are open while LoopReel has no sign-in, so LoopZero only serves them on a local address.
-The job queue and the record of who decided each gate live in memory: a restart forgets a review
-that waits for you.
+The server saves workflow checkpoints in `.data/workflows` and video files in `.data/videos`.
+PostgreSQL holds the job queue when configured. Otherwise the queue lives in memory. The studio
+keeps pending review requests in memory and reopens them from suspended workflows after a restart.
 
 ## Commands
 

@@ -5,10 +5,10 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import puppeteer from 'puppeteer-core'
+import puppeteer, { type Page } from 'puppeteer-core'
 import { z } from 'zod'
 
-import { DESIGN_FRAME, type Ratio } from '../../shared/scene'
+import { DESIGN_FRAME, type FieldStyle, type Ratio } from '../../shared/scene'
 import { boxSchema, type Box } from '../../shared/screen'
 import { DEFAULT_BRAND, paletteOf, type Brand } from '../../shared/brand'
 import { chromeBarOf } from './compose'
@@ -75,12 +75,91 @@ body { font-family: var(--sans); color: var(--ink); background: var(--surface); 
 
 const measuredSchema = z.object({
   overflow: z.object({ width: z.number(), height: z.number() }),
-  elements: z.array(z.object({ name: z.string(), box: boxSchema })),
+  elements: z.array(
+    z.object({
+      name: z.string(),
+      box: boxSchema,
+      style: z.object({
+        background: z.string(),
+        color: z.string(),
+        fontFamily: z.string(),
+        fontSize: z.number(),
+        fontWeight: z.number(),
+        lineHeight: z.number(),
+        paddingX: z.number(),
+        paddingY: z.number(),
+      }),
+    }),
+  ),
   small: z.array(z.object({ text: z.string(), size: z.number() })),
 })
 
 /** A drawn screen: where its named elements land in the film, and what is wrong with it. */
-export type DrawnScreen = { elements: Record<string, Box>; problems: string[] }
+export type DrawnScreen = {
+  elements: Record<string, Box>
+  /**
+   * The lists marked `data-scroll`, by element name: the still of all their rows, written next to
+   * the screen's still, and how tall that content is in film px.
+   */
+  scrolls?: Record<string, { file: string; contentHeight: number }>
+  /** How each named element sets its text, in film px. */
+  styles: Record<string, FieldStyle>
+  problems: string[]
+}
+
+/** A list element name that can be part of a file name. */
+const SCROLL_NAME = /^[a-z][a-z0-9-]{0,24}$/
+
+/**
+ * Draws, for each list marked `data-scroll` on the page, all its rows at their own width: the
+ * list is let out to the height of its content and drawn alone, next to `output`.
+ */
+async function drawScrolls(
+  page: Page,
+  output: string,
+  scale: number,
+): Promise<Record<string, { file: string; contentHeight: number }> | undefined> {
+  const names = z
+    .array(z.string())
+    .parse(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('[data-scroll][data-name]')).map(
+          (el) => el.dataset.name ?? '',
+        ),
+      ),
+    )
+    .filter((name) => SCROLL_NAME.test(name))
+  if (names.length === 0) return undefined
+  const found: Record<string, { file: string; contentHeight: number }> = {}
+  for (const name of names) {
+    const rect = z
+      .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+      .parse(
+        await page.evaluate((wanted) => {
+          const el = document.querySelector<HTMLElement>(`[data-scroll][data-name="${wanted}"]`)
+          if (!el) return { x: 0, y: 0, width: 0, height: 0 }
+          const tall = el.scrollHeight
+          el.style.height = `${tall}px`
+          el.style.maxHeight = 'none'
+          el.style.overflow = 'visible'
+          // Every box around the list clips at the screen's height; let them all out, so the rows
+          // below the fold are laid out and painted too.
+          for (let up = el.parentElement; up; up = up.parentElement) {
+            up.style.overflow = 'visible'
+            up.style.maxHeight = 'none'
+            if (up === document.body || up === document.documentElement) up.style.height = 'auto'
+          }
+          const r = el.getBoundingClientRect()
+          return { x: r.x, y: r.y, width: r.width, height: tall }
+        }, name),
+      )
+    if (rect.width < 1 || rect.height < 1) continue
+    const file = output.replace(/\.png$/, `--scroll-${name}.png`)
+    await page.screenshot({ path: file, type: 'png', clip: rect, captureBeyondViewport: true })
+    found[name] = { file, contentHeight: Math.round(rect.height * scale) }
+  }
+  return found
+}
 
 /**
  * Draws the markup of a screen, its texts filled, laid out at {@link screenLayoutOf} and drawn to
@@ -126,9 +205,31 @@ export async function drawScreen(
         const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-name]')).map(
           (el) => {
             const r = el.getBoundingClientRect()
+            const style = getComputedStyle(el)
+            // The colour behind the text: the first ancestor that paints one.
+            let background = 'rgba(0, 0, 0, 0)'
+            for (let at: HTMLElement | null = el; at; at = at.parentElement) {
+              const paint = getComputedStyle(at).backgroundColor
+              if (paint !== 'rgba(0, 0, 0, 0)' && paint !== 'transparent') {
+                background = paint
+                break
+              }
+            }
+            const size = parseFloat(style.fontSize)
+            const line = parseFloat(style.lineHeight)
             return {
               name: el.dataset.name ?? '',
               box: { x: r.x, y: r.y, width: r.width, height: r.height },
+              style: {
+                background,
+                color: style.color,
+                fontFamily: style.fontFamily,
+                fontSize: size,
+                fontWeight: Number(style.fontWeight) || 400,
+                lineHeight: Number.isFinite(line) ? line : size * 1.2,
+                paddingX: parseFloat(style.paddingLeft) || 0,
+                paddingY: parseFloat(style.paddingTop) || 0,
+              },
             }
           },
         )
@@ -154,6 +255,7 @@ export async function drawScreen(
       }, SCREEN_MIN_TEXT_PX),
     )
     await page.screenshot({ path: output, type: 'png' })
+    const scrolls = await drawScrolls(page, output, box.width / layout.width)
 
     const problems: string[] = []
     if (measured.overflow.width > layout.width + 1 || measured.overflow.height > layout.height + 1)
@@ -166,7 +268,8 @@ export async function drawScreen(
       )
     const scale = box.width / layout.width
     const elements: Record<string, Box> = {}
-    for (const { name, box: b } of measured.elements) {
+    const styles: Record<string, FieldStyle> = {}
+    for (const { name, box: b, style } of measured.elements) {
       if (b.width < 1 || b.height < 1) {
         problems.push(`the element "${name}" is not visible`)
         continue
@@ -177,8 +280,15 @@ export async function drawScreen(
         width: Math.round(b.width * scale),
         height: Math.round(b.height * scale),
       }
+      styles[name] = {
+        ...style,
+        fontSize: style.fontSize * scale,
+        lineHeight: style.lineHeight * scale,
+        paddingX: style.paddingX * scale,
+        paddingY: style.paddingY * scale,
+      }
     }
-    return { elements, problems }
+    return { elements, styles, problems, ...(scrolls ? { scrolls } : {}) }
   } catch (error) {
     throw new RenderError(`could not draw the screen "${screen.name}"`, { cause: error })
   } finally {

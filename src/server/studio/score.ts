@@ -3,7 +3,7 @@
  * the art director's prompt, paid for under ElevenLabs' monthly cap and kept with the video's files
  * so a film rendered again does not pay for it twice.
  */
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
@@ -11,7 +11,7 @@ import {
   MediaGenerationFailure,
 } from 'loopzero-sdk-tools/media-generation'
 
-import { videoDirOf, writeWhole } from '../video-files'
+import { VIDEO_DIR, videoDirOf, writeWhole } from '../video-files'
 import { paidCall, spendLedger } from '../spend'
 import { narrationSettings } from './narration'
 
@@ -111,28 +111,89 @@ export const SCORE_FILE = 'score.mp3'
 const SCORE_ORDER = 'score.json'
 
 /**
+ * Where the scores of each product are kept between its films: a folder among the videos, whose
+ * name no video id takes. Kept under the videos' root, so a run on a scratch root keeps its own.
+ */
+const scoreLibraryIn = (videoRoot: string) => join(videoRoot, '_scores')
+
+/** How much longer than the film a kept score may be: the sound stage trims and fades it. */
+const LONGEST_REUSE = 1.3
+
+/**
+ * How short of the film a kept score may be: the sound stage plays it again from its start for
+ * the rest, which a short return to the opening carries; a film much longer gets its own score.
+ */
+const SHORTEST_REUSE = 0.75
+
+const productDirOf = (library: string, product: string) =>
+  join(
+    library,
+    product
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'product',
+  )
+
+const readIfThere = (file: string) =>
+  readFile(file).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  })
+
+/**
+ * A score kept for `product` close to `seconds`: at most a little shorter, which the sound stage
+ * stretches, or not much longer, which it trims; the closest one, so a film reuses its product's
+ * music instead of paying for new music.
+ */
+async function keptScore(dir: string, seconds: number): Promise<Uint8Array | undefined> {
+  const names = await readdir(dir).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    throw error
+  })
+  const lengths = names
+    .map((name) => /^score-(\d+)s\.mp3$/.exec(name)?.[1])
+    .map(Number)
+    .filter((length) => length >= seconds * SHORTEST_REUSE && length <= seconds * LONGEST_REUSE)
+    // The closest to the film first: the least stretched, played again or trimmed.
+    .sort((a, b) => Math.abs(a - seconds) - Math.abs(b - seconds))
+  const shortest = lengths[0]
+  return shortest === undefined ? undefined : readIfThere(join(dir, `score-${shortest}s.mp3`))
+}
+
+/**
  * The score of a video at `seconds` long, as the path of its file. The track is composed once per
- * prompt and length: a film rendered again with the same art direction reuses it.
+ * prompt and length: a film rendered again with the same art direction reuses it. A product keeps
+ * its scores in `library`, and a later film of the same product, such as a new attempt at the same
+ * order or a revision that rewrites the music prompt, reuses one close in length instead of
+ * composing again: every track is paid for under the monthly cap, and the product keeps one sound
+ * across its films.
  */
 export async function scoreOf(
-  deps: { compose: ComposeScore; videoDir?: string },
-  video: { videoId: string; prompt: string; seconds: number },
+  deps: { compose: ComposeScore; videoDir?: string; library?: string },
+  video: { videoId: string; product: string; prompt: string; seconds: number },
   signal?: AbortSignal,
 ): Promise<string> {
   const seconds = Math.min(SCORE_SECONDS.max, Math.max(SCORE_SECONDS.min, Math.ceil(video.seconds)))
   const dir = videoDirOf(video.videoId, deps.videoDir)
   const file = join(dir, SCORE_FILE)
   const order = JSON.stringify({ prompt: video.prompt, seconds })
-  const kept = await readFile(join(dir, SCORE_ORDER), 'utf8').catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined
-    throw error
-  })
-  if (kept === order) return file
-  const audio = await deps.compose(video.prompt, seconds, signal).catch((error: unknown) => {
-    const prompt = promptAfterRefusal(error, seconds)
-    if (prompt === undefined) throw error
-    return deps.compose(prompt, seconds, signal)
-  })
+  const kept = await readIfThere(join(dir, SCORE_ORDER))
+  if (kept?.toString('utf8') === order) return file
+  const library = productDirOf(
+    deps.library ?? scoreLibraryIn(deps.videoDir ?? VIDEO_DIR),
+    video.product,
+  )
+  // Every storyboard revision rewrites the music prompt, so a changed prompt is no reason to pay
+  // for new music: a kept score close enough in length is reused all the same.
+  const reused = await keptScore(library, seconds)
+  const audio =
+    reused ??
+    (await deps.compose(video.prompt, seconds, signal).catch((error: unknown) => {
+      const prompt = promptAfterRefusal(error, seconds)
+      if (prompt === undefined) throw error
+      return deps.compose(prompt, seconds, signal)
+    }))
+  if (!reused) await writeWhole(join(library, `score-${seconds}s.mp3`), Buffer.from(audio))
   await writeWhole(file, Buffer.from(audio))
   await writeWhole(join(dir, SCORE_ORDER), Buffer.from(order))
   return file

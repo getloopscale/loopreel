@@ -154,8 +154,114 @@ const fitAttributes = (id: string, p: { maxWidth?: number; align: keyof typeof O
     ? `class="fit"`
     : `class="fit" id="${id}f" data-max-width="${p.maxWidth}" style="transform-origin:${ORIGIN[p.align]} center"`
 
-function build(p: Primitive, id: string, start: number, chapterEnd: number): Built {
+/** An edit that reached the renderer without the field it types into placed on a screen. */
+export class UnplacedEditError extends Error {
+  constructor(field: string) {
+    super(`the edit of the field "${field}" has no box and style; aim it at a placed screen first`)
+    this.name = 'UnplacedEditError'
+  }
+}
+
+/** A measured CSS colour, or transparent: nothing else reaches a style attribute. */
+const cssColor = (value: string) =>
+  /^rgba?\([0-9.,\s%]+\)$/.test(value) ? value : 'rgba(0, 0, 0, 0)'
+/** A measured font stack with only the characters a family name needs. */
+const cssFamily = (value: string) => value.replace(/[^A-Za-z0-9 ,'"-]/g, '').replace(/"/g, "'")
+
+/** A scroll that reached the renderer without the list it moves placed on a screen. */
+export class UnplacedScrollError extends Error {
+  constructor(list: string) {
+    super(`the scroll of the list "${list}" has no box or still; aim it at a placed screen first`)
+    this.name = 'UnplacedScrollError'
+  }
+}
+
+function buildScroll(p: Extract<Primitive, { kind: 'scroll' }>, id: string, start: number): Built {
+  const { box, file, offset } = p
+  if (!box || !file || offset === undefined) throw new UnplacedScrollError(p.list)
+  return {
+    // The still of all the list's rows sits exactly over the list, so nothing shows until it
+    // moves; only the rows move, inside the list's own bounds.
+    html: `<div class="prim scroll" id="${id}" style="left:${round(box.x)}px;top:${round(box.y)}px;width:${round(box.width)}px;height:${round(box.height)}px"><img id="${id}i" src="assets/${file}" alt="" /></div>`,
+    tracks: [
+      fadeTrack(id, start, FRAME_SECONDS, 0, 1),
+      {
+        target: `${id}i`,
+        start,
+        duration: p.duration,
+        keyframes: frames(stepsFor(p.duration), (x) => ({
+          transform: `translateY(${round(-offset * smooth(x))}px)`,
+        })),
+      },
+    ],
+    texts: [],
+  }
+}
+
+function buildEdit(p: Extract<Primitive, { kind: 'edit' }>, id: string, start: number): Built {
+  const { box, style } = p
+  if (!box || !style) throw new UnplacedEditError(p.field)
+  const typed = start + p.selectFor
+  const text = [
+    `padding:${round(style.paddingY)}px ${round(style.paddingX)}px`,
+    `font-family:${cssFamily(style.fontFamily)}`,
+    `font-size:${round(style.fontSize)}px`,
+    `font-weight:${style.fontWeight}`,
+    `line-height:${round(style.lineHeight)}px`,
+    `color:${cssColor(style.color)}`,
+  ].join(';')
+  return {
+    // The field's own text stays on the still under a selection, then the field is painted over
+    // in its own colour and the new text is typed in its own type, wrapping inside the field.
+    html: `<div class="prim edit" id="${id}" style="left:${round(box.x)}px;top:${round(box.y)}px;width:${round(box.width)}px;height:${round(box.height)}px"><div class="edit-select" id="${id}s"></div><div class="edit-fill" id="${id}f" style="background:${cssColor(style.background)}"></div><div class="edit-text" style="${text}"><span id="${id}t"></span><span class="edit-caret" id="${id}c" style="background:${cssColor(style.color)}"></span></div></div>`,
+    tracks: [
+      fadeTrack(`${id}s`, start, 0.15, 0, 0.4),
+      fadeTrack(`${id}f`, typed, 1 / 30, 0, 1),
+      fadeTrack(`${id}c`, typed, 1 / 30, 0, 1),
+    ],
+    texts: [{ target: `${id}t`, start: typed, duration: p.duration, text: p.text }],
+  }
+}
+
+/** One frame of the film: a swap of screen states happens within it. */
+const FRAME_SECONDS = 1 / 30
+
+/**
+ * The images of a scene that swap one screen state for another: each pair shares a box, and one
+ * comes in at the instant the other leaves. Indexes of the outgoing and the incoming image.
+ */
+function swapsOf(primitives: readonly Primitive[]): { out: Set<number>; in: Set<number> } {
+  const out = new Set<number>()
+  const incoming = new Set<number>()
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.5
+  primitives.forEach((a, i) => {
+    if (a.kind !== 'image' || a.leave === undefined) return
+    const leave = a.leave
+    primitives.forEach((b, j) => {
+      if (b.kind !== 'image' || j === i) return
+      const shared =
+        same(a.x, b.x) && same(a.y, b.y) && same(a.width, b.width) && same(a.height, b.height)
+      if (shared && Math.abs(b.at - leave) < 0.05) {
+        out.add(i)
+        incoming.add(j)
+      }
+    })
+  })
+  return { out, in: incoming }
+}
+
+function build(
+  p: Primitive,
+  id: string,
+  start: number,
+  chapterEnd: number,
+  swappedIn = false,
+): Built {
   switch (p.kind) {
+    case 'edit':
+      return buildEdit(p, id, start)
+    case 'scroll':
+      return buildScroll(p, id, start)
     case 'words': {
       const words = p.text.split(/\s+/)
       const rise = 1.28 * 0.53 * p.size
@@ -284,7 +390,9 @@ function build(p: Primitive, id: string, start: number, chapterEnd: number): Bui
       return {
         html: imageHtml(p, id),
         tracks: [
-          riseTrack(id, start, 65, 0.05),
+          // A new state of the screen already on show replaces it in place, so only what changed
+          // moves; a screen that comes in on its own rises into place.
+          swappedIn ? fadeTrack(id, start, FRAME_SECONDS, 0, 1) : riseTrack(id, start, 65, 0.05),
           {
             target: `${id}i`,
             start,
@@ -340,22 +448,29 @@ export function cameraAt(
   t: number,
   frame: { width: number; height: number },
 ): CameraState {
-  let from = { zoom: 1, x: frame.width / 2, y: frame.height / 2 }
-  let now = from
+  let from = { zoom: 1, tx: 0, ty: 0 }
   for (const move of moves) {
     if (t <= move.at) break
-    const k = smooth(Math.min(1, (t - move.at) / move.duration))
-    const mix = (a: number, b: number) => a + (b - a) * k
-    now = { zoom: mix(from.zoom, move.zoom), x: mix(from.x, move.x), y: mix(from.y, move.y) }
-    from = { zoom: move.zoom, x: move.x, y: move.y }
+    const offset = (point: number, size: number) =>
+      Math.min(0, Math.max(size * (1 - move.zoom), size / 2 - move.zoom * point))
+    const to = {
+      zoom: move.zoom,
+      tx: offset(move.x, frame.width),
+      ty: offset(move.y, frame.height),
+    }
+    if (t >= move.at + move.duration) {
+      from = to
+      continue
+    }
+    // Equal ratios feel like equal steps. Interpolate the two projected views with the
+    // same weight so a point that belongs on one pixel at both ends stays there throughout.
+    const k = smooth((t - move.at) / move.duration)
+    const logRatio = Math.log(to.zoom / from.zoom)
+    const weight = logRatio === 0 ? k : Math.expm1(k * logRatio) / Math.expm1(logRatio)
+    const mix = (a: number, b: number) => a + (b - a) * weight
+    return { zoom: mix(from.zoom, to.zoom), tx: mix(from.tx, to.tx), ty: mix(from.ty, to.ty) }
   }
-  const clamp = (offset: number, size: number) =>
-    Math.min(0, Math.max(size - now.zoom * size, offset))
-  return {
-    zoom: round(now.zoom),
-    tx: round(clamp(frame.width / 2 - now.zoom * now.x, frame.width)),
-    ty: round(clamp(frame.height / 2 - now.zoom * now.y, frame.height)),
-  }
+  return from
 }
 
 function cameraTrack(
@@ -418,8 +533,8 @@ export const RUNTIME = `(() => {
     renderAt,
     ready: () => document.fonts.ready.then(fitLines),
     fitReport: () => fitted.map((el) => ({ id: el.id, scale: Number(el.dataset.fitScale || 1) })),
-    layoutAt: () => {
-      const clip = clips.find((c) => c.style.visibility === 'visible');
+    layoutAt: (chapter, screensOnly = false) => {
+      const clip = chapter === undefined ? clips.find((c) => c.style.visibility === 'visible') : clips[chapter];
       if (!clip) return [];
       // Boxes are given in the scene's own coordinates, as if the camera were wide.
       const cam = clip.querySelector('.camera');
@@ -431,8 +546,10 @@ export const RUNTIME = `(() => {
         return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
       };
       const placed = [];
-      for (const el of clip.querySelectorAll('.prim')) {
-        let opacity = 1;
+      for (const el of clip.querySelectorAll(screensOnly ? '.prim.image' : '.prim')) {
+        const screen = el.classList.contains('image') && el.querySelector('img[src^="assets/screen-"]');
+        if (screensOnly && !screen) continue;
+        let opacity = Number(getComputedStyle(clip).opacity);
         for (let n = el; n && n !== clip; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
         if (opacity < 0.5) continue;
         const kind = el.classList.contains('line') ? 'text'
@@ -443,9 +560,12 @@ export const RUNTIME = `(() => {
         const box = unzoom(seen);
         const view = { x: seen.x, y: seen.y, width: seen.width, height: seen.height };
         if (box.width < 1 || box.height < 1) continue;
-        const text = kind === 'text' ? el.textContent.trim() : '';
+        const edited = el.classList.contains('edit') ? el.querySelector('.edit-text') : null;
+        const text = kind === 'text' ? el.textContent.trim() : edited ? edited.textContent.trim() : '';
         if (kind === 'text' && text === '') continue;
-        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(text ? { text } : {}) });
+        // A field edited on camera: its typed text must fit inside the field it replaces.
+        const overflows = edited ? edited.scrollHeight > edited.clientHeight + 1 || edited.scrollWidth > edited.clientWidth + 1 : false;
+        placed.push({ id: el.id, kind, x: box.x, y: box.y, width: box.width, height: box.height, view, ...(screen ? { product: true } : {}), ...(text ? { text } : {}), ...(overflows ? { overflows } : {}) });
       }
       return placed;
     },
@@ -490,6 +610,13 @@ ${(['dark', 'light'] as const)
 .fit { display: inline-block; }
 .mask { display: inline-block; overflow: hidden; padding-bottom: 0.18em; margin-bottom: -0.18em; vertical-align: top; }
 .word { display: inline-block; }
+.edit { overflow: hidden; }
+.scroll { overflow: hidden; }
+.scroll img { display: block; width: 100%; height: auto; }
+.edit-select, .edit-fill { position: absolute; inset: 0; opacity: 0; }
+.edit-select { background: var(--accent); }
+.edit-text { position: absolute; inset: 0; overflow-wrap: anywhere; }
+.edit-caret { display: inline-block; width: 0.08em; height: 1em; margin-left: 2px; vertical-align: -0.12em; opacity: 0; }
 .caret { display: inline-block; width: 0.06em; height: 0.95em; margin-left: 4px; vertical-align: -0.1em; background: var(--accent); }
 .panel { background: var(--raised); border: 1.4px solid var(--outline); box-shadow: 0 18px 36px rgba(0, 0, 0, 0.32); }
 .cursor { left: 0; top: 0; }
@@ -530,14 +657,37 @@ export function composeFilm(
     const id = `c${i}`
     const intro = transitionTrack(id, chapter.transition, chapter.start, frame)
     if (intro) tracks.push(intro)
-    const parts = scenes[i].primitives.map((primitive, j) => {
+    const swaps = swapsOf(scenes[i].primitives)
+    // An edit belongs to the screen state it was typed on: when that state swaps for the next,
+    // the next still already shows the new text, so the edit goes on the same frame.
+    const primitives = scenes[i].primitives.map((primitive, j) => {
+      if (primitive.kind !== 'edit' || !primitive.box) return primitive
+      const field = primitive.box
+      const swappedAt = scenes[i].primitives.flatMap((image, k) =>
+        swaps.out.has(k) &&
+        image.kind === 'image' &&
+        image.leave !== undefined &&
+        image.leave > primitive.at &&
+        field.x >= image.x &&
+        field.y >= image.y &&
+        field.x + field.width <= image.x + image.width &&
+        field.y + field.height <= image.y + image.height
+          ? [image.leave]
+          : [],
+      )[0]
+      if (swappedAt === undefined || (primitive.leave ?? Infinity) <= swappedAt) return primitive
+      swaps.out.add(j)
+      return { ...primitive, leave: swappedAt }
+    })
+    const parts = primitives.map((primitive, j) => {
       const pid = `${id}p${j}`
       const start = chapter.start + primitive.at
-      const built = build(primitive, pid, start, clipEnd)
+      const built = build(primitive, pid, start, clipEnd, swaps.in.has(j))
       tracks.push(...built.tracks)
       texts.push(...built.texts)
       if (primitive.leave === undefined) return built.html
-      tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, LEAVE_SECONDS, 1, 0))
+      const fade = swaps.out.has(j) ? FRAME_SECONDS : LEAVE_SECONDS
+      tracks.push(fadeTrack(`${pid}l`, chapter.start + primitive.leave, fade, 1, 0))
       return `<div class="leave" id="${pid}l">${built.html}</div>`
     })
     // A shot left still after it settles keeps breathing, so no picture freezes on screen.

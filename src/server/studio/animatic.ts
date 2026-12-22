@@ -6,9 +6,9 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { z } from 'zod'
 
 import {
+  cameraMoveSchema,
   DESIGN_FRAME,
   primitiveSchema,
-  sceneSchema,
   type Primitive,
   type Ratio,
   type Scene,
@@ -22,15 +22,19 @@ import {
   type VideoRequest,
 } from '../../shared/video'
 import { cameraAt, composeFilm } from '../film/compose'
-import { chapterTimes, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
+import { chapterTimes, doneAt, fillToLength, timelineOf, type PlannedChapter } from '../film/plan'
 import { writeComposition } from '../film/render'
 import { keepsScreenWords, localizedAsset, screenQuoteOf } from '../../shared/screen'
 import { contactSheetOf, type SheetProblem } from '../film/sheet'
 import type { Animatic, FilmPlan, VideoState } from '../pipeline/make-video'
 import { videoDirOf } from '../video-files'
-import { MissingScriptError } from './art-direction'
+import { MissingScriptError } from './stage-errors'
 import { asData, notesInForce, type RunBot } from './stages'
 import { CLOSE_UP_SECONDS } from './narration'
+import { followElements } from './follow-elements'
+import { placeEdits, unknownEditFields } from './edit-fields'
+import { placeScrolls, unknownScrolls, type ScrollingScreen } from './scroll-lists'
+import { aimCamera, unknownFrameNames } from './frame-camera'
 import { CLOSE_UP_FRAMING, judgedBy } from './team'
 import { type PlacedScreen, typingOffField } from './typing-fields'
 
@@ -67,12 +71,92 @@ const isText = (p: Primitive): p is TextPrimitive => TEXT_KINDS.has(p.kind)
  */
 export const minTextPx = (ratio: Ratio): number => (ratio === '9:16' ? 44 : 32)
 
+/**
+ * A camera move as the motion designer gives it: the elements the shot must show (`frame`), which
+ * the engine aims at, or a point and a zoom of its own.
+ */
+const aimedMoveSchema = cameraMoveSchema
+  .partial({ zoom: true, x: true, y: true })
+  .refine(
+    (m) =>
+      m.frame !== undefined || (m.zoom !== undefined && m.x !== undefined && m.y !== undefined),
+    {
+      message:
+        'a camera move gives "frame", the elements the shot must show, or "zoom", "x" and "y"',
+    },
+  )
+type AimedMove = z.infer<typeof aimedMoveSchema>
+
+/** The moves of a scene, in order, each after the one before has ended. */
+const aimedCameraSchema = z
+  .array(aimedMoveSchema)
+  .max(4)
+  .refine(
+    (moves) =>
+      moves.every(
+        (m, i) => i === 0 || m.at >= (moves[i - 1]?.at ?? 0) + (moves[i - 1]?.duration ?? 0),
+      ),
+    { message: 'camera moves run in order, each after the one before has ended' },
+  )
+  .optional()
+
+/**
+ * The scenes the motion designer submitted, as the film plays them: a framed move starts at the
+ * wide shot and is aimed at its elements as the English stills draw them.
+ */
+function scenesOf(
+  submitted: readonly { camera?: AimedMove[]; primitives: Primitive[] }[],
+  background: Scene['background'],
+  screens: readonly ScrollingScreen[],
+  ratio: Ratio,
+): Scene[] {
+  const { width, height } = DESIGN_FRAME[ratio]
+  const scenes: Scene[] = submitted.map((scene) => ({
+    background,
+    primitives: scene.primitives,
+    ...(scene.camera
+      ? { camera: scene.camera.map((move) => ({ zoom: 1, x: width / 2, y: height / 2, ...move })) }
+      : {}),
+  }))
+  return placeScrolls(
+    placeEdits(aimCamera(scenes, screens, ratio, 'en-US'), screens, 'en-US'),
+    screens,
+    'en-US',
+  )
+}
+
+/**
+ * The panels that sit wholly inside a product screen while it shows: a mask that hides part of
+ * the screen or fakes a state the screens already draw. Each by its index, with the screen's asset.
+ */
+function panelsOverScreens(
+  primitives: readonly Primitive[],
+  screens: readonly { file: string }[],
+): { panel: number; asset: string }[] {
+  const shows = (p: { at: number; leave?: number }) => [p.at, p.leave ?? Infinity] as const
+  const found: { panel: number; asset: string }[] = []
+  primitives.forEach((panel, i) => {
+    if (panel.kind !== 'panel') return
+    const [from, to] = shows(panel)
+    const under = primitives.find((image) => {
+      if (image.kind !== 'image' || !screens.some((s) => s.file === image.asset)) return false
+      const [start, end] = shows(image)
+      const together = from < end && start < to
+      const inside =
+        panel.x >= image.x &&
+        panel.y >= image.y &&
+        panel.x + panel.width <= image.x + image.width &&
+        panel.y + panel.height <= image.y + image.height
+      return together && inside
+    })
+    if (under?.kind === 'image') found.push({ panel: i, asset: under.asset })
+  })
+  return found
+}
+
 /** The latest instant, from the chapter's start, a primitive still moves. */
 function lastMoveOf(p: Primitive): number {
-  const ends = [p.at, p.leave ?? 0]
-  if (p.kind === 'typing' || p.kind === 'cursor') ends.push(p.at + p.duration)
-  if (p.kind === 'cursor' && p.clickAt !== undefined) ends.push(p.clickAt)
-  return Math.max(...ends)
+  return Math.max(doneAt(p), p.leave ?? 0)
 }
 
 /**
@@ -84,14 +168,24 @@ export function motionSchema(
   limits: readonly number[],
   assets: readonly string[],
   ratio: Ratio,
-  screens: readonly PlacedScreen[] = [],
+  screens: readonly (PlacedScreen & {
+    name?: string
+    scrolls?: ScrollingScreen['scrolls']
+  })[] = [],
 ) {
   const frame = DESIGN_FRAME[ratio]
+  const localized: ScrollingScreen[] = screens.map(({ asset, box, elements, name, scrolls }) => ({
+    file: asset,
+    box,
+    elements,
+    name: name ?? asset,
+    ...(scrolls ? { scrolls } : {}),
+  }))
   return z
     .object({
       scenes: z.array(
         z.object({
-          camera: sceneSchema.shape.camera,
+          camera: aimedCameraSchema,
           primitives: z.array(primitiveSchema).min(1).max(24),
         }),
       ),
@@ -115,7 +209,47 @@ export function motionSchema(
         ),
       )
       scenes.forEach((scene, i) =>
+        panelsOverScreens(scene.primitives, localized).forEach(({ panel, asset }) =>
+          ctx.addIssue({
+            code: 'custom',
+            path: ['scenes', i, 'primitives', panel],
+            message: `scene ${i} primitive ${panel} lays a panel over the screen "${asset}"; a panel never hides or fakes part of a product screen. To show the screen change, place the still of the state that shows it in the same box at the instant of the change`,
+          }),
+        ),
+      )
+      scenes.forEach((scene, i) =>
+        unknownScrolls({ background: 'dark', primitives: scene.primitives }, localized).forEach(
+          (what) =>
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'primitives'],
+              message: `scene ${i} scrolls to ${what}, which no screen placed in the scene can scroll; scroll a list marked as scrolling under that screen's "scrolls", to a row listed under its "elements"`,
+            }),
+        ),
+      )
+      scenes.forEach((scene, i) =>
+        unknownEditFields({ background: 'dark', primitives: scene.primitives }, localized).forEach(
+          (field) =>
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'primitives'],
+              message: `scene ${i} edits the field "${field}", which no screen placed in the scene names; edit a field listed under that screen's "elements"`,
+            }),
+        ),
+      )
+      scenes.forEach((scene, i) =>
         (scene.camera ?? []).forEach((move, j) => {
+          const unknown = unknownFrameNames(
+            move,
+            { background: 'dark', primitives: scene.primitives },
+            localized,
+          )
+          if (unknown.length > 0)
+            ctx.addIssue({
+              code: 'custom',
+              path: ['scenes', i, 'camera', j, 'frame'],
+              message: `scene ${i} camera move ${j} frames ${unknown.map((n) => `"${n}"`).join(', ')}, which no screen placed in the scene names; frame elements listed under that screen's "elements"`,
+            })
           if (move.at + move.duration > limits[i])
             ctx.addIssue({
               code: 'custom',
@@ -135,7 +269,9 @@ export function motionSchema(
             )
           if (isText(p)) {
             // A line is read at the size it shows: a camera in close on a screen enlarges it.
-            const zoom = cameraAt(scene.camera ?? [], last, frame).zoom
+            // A framed move is judged where the engine will aim it.
+            const [aimed] = scenesOf([scene], 'dark', localized, ratio)
+            const zoom = cameraAt(aimed?.camera ?? [], last, frame).zoom
             const seen = p.size * zoom
             if (seen < minTextPx(ratio))
               issue(
@@ -148,6 +284,7 @@ export function motionSchema(
             issue(
               `scene ${i} primitive ${j} shows "${p.asset}", which is not a still of this video${assets.length ? `; use one of ${assets.join(', ')}` : '; it has none'}`,
             )
+          if (p.kind === 'edit' || p.kind === 'scroll') return
           const x = 'x' in p ? p.x : p.from.x
           const y = 'y' in p ? p.y : p.from.y
           if (x < 0 || x > frame.width || y < 0 || y > frame.height)
@@ -160,8 +297,12 @@ export function motionSchema(
 }
 
 /** The texts of the scenes, in order, for the translation to fill in. */
+/** A primitive whose text the viewer reads, and so is translated: a line, or a field edited on camera. */
+const isTranslated = (p: Primitive): p is TextPrimitive | Extract<Primitive, { kind: 'edit' }> =>
+  isText(p) || p.kind === 'edit'
+
 const textsOf = (scenes: readonly Scene[]) =>
-  scenes.map((scene) => scene.primitives.filter(isText).map((p) => p.text))
+  scenes.map((scene) => scene.primitives.filter(isTranslated).map((p) => p.text))
 
 /** The same scenes with their texts replaced, in order. */
 export function withTexts(
@@ -173,7 +314,7 @@ export function withTexts(
     return {
       ...scene,
       primitives: scene.primitives.map((p) =>
-        isText(p) ? { ...p, text: texts[i]?.[k++] ?? p.text } : p,
+        isTranslated(p) ? { ...p, text: texts[i]?.[k++] ?? p.text } : p,
       ),
     }
   })
@@ -256,9 +397,11 @@ const MOTION_TASK = (ratio: Ratio) => {
     '- "image": a still of this video in a box ("asset", "x", "y", "width", "height"), reframed from "from" to "to" ({ "zoom", "focusX", "focusY" }). An object still is 1100 x 1240, so give its box that shape.',
     'The screens of the product were rebuilt and drawn as stills, listed under "screens" with their box and where each named element lands. Show the product through them:',
     '- Place a screen as an "image" at exactly its box, in its window: "chrome" "browser" for a web app, with "title" its address (such as app.acme.io/queue), "app" for a desktop app, with "title" its name, "terminal" for a command line, with "title" the shell; the bar is drawn above the box and the stage shows around the window. Then the element coordinates hold: point the cursor at the centre of a button, underline under an element, put the check beside the result. Write on a screen only what the screen leaves empty for the action, and give every line laid over a screen a "leave" no later than the moment the next screen comes in over it.',
-    '- To type into a field, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
-    '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves. Pick the screen whose state matches the moment of the shot.',
-    '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "zoom", "x", "y" } that bring the whole scene to "zoom" (1 to 2.5) centred on the point (x, y), and stay there. Everything laid over a screen moves with it, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (zoom 1.6 to 2.5, over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading.',
+    '- To scroll a list of a screen, use "scroll" ({ "kind": "scroll", "list", "to", "at", "duration" }): "list" is one of the screen\'s "scrolls" and "to" the row the viewer must reach. The rows move up inside the list over "duration" (0.8 to 1.6 s) until that row rests near its top, while the header and the rest of the screen hold still. Scroll before the click on a row the first view does not show, and then hold for the viewer to read it.',
+    '- To show a field of a screen being edited, use "edit" ({ "kind": "edit", "field", "text", "at", "selectFor", "duration" }): "field" names the element of a placed screen, its current text shows selected for "selectFor" seconds (0.4 to 1), then "text" is typed in its place over "duration" in the field\'s own type, size and colours, and the caret stays after the last character. The engine places it on the field in each language, so it never spills out, overlaps the old text or loses contrast. Hold the finished line at least 1.5 s before the shot moves on.',
+    '- To type into a field with no text to replace, keep the line inside the field box: "size" at most the height of the field divided by 1.6, "y" at the top of the field plus half of (its height minus 1.15 times "size"), and "x" 24 px in from its left edge. A line outside every field, or taller than its field, comes back to you.',
+    '- To show a change, cut or let one screen state leave at the instant the next comes in at the same box, so only the change moves: the engine swaps them on one frame. Pick the screen whose state matches the moment of the shot, and never lay a panel over a screen to hide or reveal part of it.',
+    '- The screens are as dense as the real app, with small type. Show a screen wide for a moment so the viewer takes in the product, then move the camera in on the element the shot is about. A scene may have "camera", a list of moves { "at", "duration", "frame", "shot" }: "frame" names the elements of a placed screen the viewer must read whole (the field with its label, the title with its description, the button the pointer aims at), and "shot" says how close to come ("medium", "close" or "detail"). The engine works out the zoom and the centre that show those elements whole with a clear margin, in each language, so name every element the moment needs rather than one point of it. A move may give "zoom" (1 to 2.5), "x" and "y" instead, for a point no element names. Everything laid over a screen moves with the camera, so keep using the element coordinates. Push in on the field before typing, on the button before the press, on the result after it lands (over 0.8 to 1.5 s), at most two moves in a shot, and never while the viewer is reading. Vary the shots across the film: a wide look at the product, then medium, close and detail shots, never the same framing three shots in a row.',
     '- "image" reframing ("from"/"to") is for an object still; move the camera for a screen.',
     '- Draw a screen with panels and labels only when no built screen shows that place.',
     '- "color" is a role, never a hex: "ink" (text), "muted" (secondary text), "accent" (the one thing to see), "surface", "raised", "outline".',
@@ -382,11 +525,12 @@ export async function buildAnimatic(
               '## The screens of the product, drawn and ready to place',
               asData(
                 'screens',
-                screens.map(({ file, shows, box, elements }) => ({
+                screens.map(({ file, shows, box, elements, scrolls }) => ({
                   asset: file,
                   shows,
                   box,
                   elements,
+                  ...(scrolls ? { scrolls: Object.keys(scrolls) } : {}),
                 })),
               ),
             ]
@@ -419,7 +563,13 @@ export async function buildAnimatic(
         limits,
         assets,
         ratio,
-        screens.map(({ file, box, elements }) => ({ asset: file, box, elements })),
+        screens.map(({ file, box, elements, name, scrolls }) => ({
+          asset: file,
+          box,
+          elements,
+          name,
+          ...(scrolls ? { scrolls } : {}),
+        })),
       ),
       submitWith: 'submit_scenes',
       signal: ctx.signal,
@@ -427,75 +577,113 @@ export async function buildAnimatic(
 
   const root = videoDirOf(request.videoId, deps.videoDir)
   const sheetOf = deps.sheetOf ?? contactSheetOf
-  // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
-  let english: Scene[] = (await compose()).scenes.map((scene) => ({ background, ...scene }))
-  for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
-    const dir = join(root, 'film-en-US')
+  const measured = new Map<VideoLanguage, FilmPlan>()
+  /** Renders the scenes of one language and measures them on screen. */
+  const measure = async (language: VideoLanguage, scenes: Scene[]) => {
+    const previous = measured.get(language)
+    if (previous?.scenes === scenes) return previous
+    const timeline: Timeline = timelineOf(planned[language], scenes, FILM_FPS)
+    const dir = join(root, `film-${language}`)
+    // A revision may have fewer chapters: no still of the last round may be judged again.
     await rm(dir, { recursive: true, force: true })
-    const timeline = timelineOf(planned['en-US'], english, FILM_FPS)
-    await writeComposition(dir, composeFilm(timeline, english, ratio, brand), root)
-    const { problems } = await sheetOf(dir, timeline, ratio)
-    if (problems.length === 0) break
-    english = (await compose({ scenes: english, problems })).scenes.map((scene) => ({
-      background,
-      ...scene,
-    }))
+    await writeComposition(dir, composeFilm(timeline, scenes, ratio, brand), root)
+    const sheet = await sheetOf(dir, timeline, ratio)
+    const film = {
+      language,
+      scenes,
+      timeline,
+      sheet: {
+        ...sheet,
+        stills: sheet.stills.map((still) => ({ ...still, file: relative(root, still.file) })),
+      },
+    }
+    measured.set(language, film)
+    return film
   }
-  const translated = await deps.run({
-    handle: 'motion',
-    task: TRANSLATE_TASK,
-    message: [
-      'Language: Brazilian Portuguese (pt-BR)',
-      '## The texts of each scene, in English',
-      asData('texts', textsOf(english)),
-      '## The voice-over of each shot in Portuguese',
-      asData(
-        'voiceover',
-        (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
+  // The motion designer sees its scenes measured on screen and fixes them before anyone reviews.
+  let english: Scene[] = scenesOf((await compose()).scenes, background, screens, ratio)
+  for (let fix = 1; fix <= LAYOUT_FIXES; fix++) {
+    const { problems } = (await measure('en-US', english)).sheet
+    if (problems.length === 0) break
+    english = scenesOf(
+      (await compose({ scenes: english, problems })).scenes,
+      background,
+      screens,
+      ratio,
+    )
+  }
+  const portugueseOf = async (english: Scene[]): Promise<Scene[]> => {
+    const translated = await deps.run({
+      handle: 'motion',
+      task: TRANSLATE_TASK,
+      message: [
+        'Language: Brazilian Portuguese (pt-BR)',
+        '## The texts of each scene, in English',
+        asData('texts', textsOf(english)),
+        '## The voice-over of each shot in Portuguese',
+        asData(
+          'voiceover',
+          (script?.beats ?? []).map((beat) => beat.voiceover['pt-BR']),
+        ),
+        ...(screenTexts.length > 0
+          ? [
+              '## The words on the screens of the product, in both languages',
+              "A text that repeats words a screen shows takes the screen's Portuguese for them, character for character, so the film never shows one sentence two ways.",
+              asData('screen-texts', screenTexts),
+            ]
+          : []),
+      ].join('\n\n'),
+      schema: translationSchema(english, screenTexts),
+      submitWith: 'submit_texts',
+      signal: ctx.signal,
+    })
+    // Points on the English stills move to where the Portuguese stills draw their elements, and a
+    // framed shot is aimed again at its elements as the Portuguese stills draw them.
+    const aimed = aimCamera(
+      followElements(
+        withLockedLines(
+          english,
+          withTexts(english, translated.texts),
+          (script?.beats ?? []).map((beat) => beat.voiceover),
+        ),
+        screens,
       ),
-      ...(screenTexts.length > 0
-        ? [
-            '## The words on the screens of the product, in both languages',
-            "A text that repeats words a screen shows takes the screen's Portuguese for them, character for character, so the film never shows one sentence two ways.",
-            asData('screen-texts', screenTexts),
-          ]
-        : []),
-    ].join('\n\n'),
-    schema: translationSchema(english, screenTexts),
-    submitWith: 'submit_texts',
-    signal: ctx.signal,
-  })
-  const scenes: Record<VideoLanguage, Scene[]> = {
-    'en-US': english,
-    'pt-BR': withLockedLines(
-      english,
-      withTexts(english, translated.texts),
-      (script?.beats ?? []).map((beat) => beat.voiceover),
-    ).map((scene) => ({
+      screens,
+      ratio,
+      'pt-BR',
+    )
+    return placeScrolls(placeEdits(aimed, screens, 'pt-BR'), screens, 'pt-BR').map((scene) => ({
       ...scene,
       primitives: scene.primitives.map((p) =>
         p.kind === 'image' ? { ...p, asset: localizedAsset(p.asset, 'pt-BR') } : p,
       ),
-    })),
+    }))
   }
 
-  const films: FilmPlan[] = []
-  for (const language of VIDEO_LANGUAGES) {
-    const timeline: Timeline = timelineOf(planned[language], scenes[language], FILM_FPS)
-    const dir = join(root, `film-${language}`)
-    // A revision may have fewer chapters: no still of the last round may be judged again.
-    await rm(dir, { recursive: true, force: true })
-    await writeComposition(dir, composeFilm(timeline, scenes[language], ratio, brand), root)
-    const sheet = await sheetOf(dir, timeline, ratio)
-    films.push({
-      language,
-      timeline,
-      scenes: scenes[language],
-      sheet: {
-        stills: sheet.stills.map((still) => ({ ...still, file: relative(root, still.file) })),
-        problems: sheet.problems,
-      },
-    })
+  // The layout check measures the Portuguese film too: a longer line is squeezed or cut there
+  // alone. The motion designer fixes it in the English scenes once, before anyone reviews.
+  let portuguese = await portugueseOf(english)
+  const measuredPortuguese = (await measure('pt-BR', portuguese)).sheet
+  if (measuredPortuguese.problems.length > 0) {
+    english = scenesOf(
+      (
+        await compose({
+          scenes: english,
+          problems: measuredPortuguese.problems.map((p) => ({
+            ...p,
+            problem: `in the Portuguese film, ${p.problem}`,
+          })),
+        })
+      ).scenes,
+      background,
+      screens,
+      ratio,
+    )
+    portuguese = await portugueseOf(english)
   }
+  const scenes: Record<VideoLanguage, Scene[]> = { 'en-US': english, 'pt-BR': portuguese }
+
+  const films: FilmPlan[] = []
+  for (const language of VIDEO_LANGUAGES) films.push(await measure(language, scenes[language]))
   return { ratio, films }
 }

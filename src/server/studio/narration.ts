@@ -13,7 +13,7 @@ import { narrationOf, type VideoLanguage } from '../../shared/video'
 import type { NarrationResult, VideoState } from '../pipeline/make-video'
 import { capOf, spendLedger } from '../spend'
 import { videoDirOf, writeWhole } from '../video-files'
-import { MissingScriptError } from './art-direction'
+import { MissingScriptError } from './stage-errors'
 
 /**
  * ElevenLabs' list price for text to speech, read on elevenlabs.io/pricing/api on 2026-12-14 (the

@@ -11,15 +11,10 @@ import {
 import type { VideoState } from '../pipeline/make-video'
 import { videoDirOf, writeWhole } from '../video-files'
 import type { ObjectBrief } from './object-design'
+import { MissingScriptError } from './stage-errors'
 import { asData, notesInForce, type RunBot } from './stages'
 
-/** A stage that works from the locked script ran without one: the steps ran out of order. */
-export class MissingScriptError extends Error {
-  constructor(videoId: string, stage = 'art direction') {
-    super(`video ${videoId} reached the ${stage} without a script`)
-    this.name = 'MissingScriptError'
-  }
-}
+export { MissingScriptError }
 
 /** Designs and renders one object, returning its PNG; `makeSceneObject` in the app. */
 export type RenderObject = (brief: ObjectBrief, signal?: AbortSignal) => Promise<Buffer>

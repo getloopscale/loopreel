@@ -98,7 +98,7 @@ export const askStudioBot: AskBot<StudioBot> = async (handle, message, context) 
   const images =
     process.env.LOOPREEL_GATE_PICTURES === 'off'
       ? []
-      : await gateImages(context.scope, context.gate)
+      : await gateImages(context.scope, context.gate, undefined, context.subject.pictures)
   const gate = approvalGateSchema.safeParse(context.gate)
   if (!gate.success) {
     const { runner, apiKey } = await botRunner(handle, undefined, 1)

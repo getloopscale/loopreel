@@ -43,7 +43,7 @@ describe('productShare', () => {
       ],
     }
 
-    expect(productShare(timeline, (i) => i === 1)).toBeCloseTo(0.7)
+    expect(productShare(timeline, { stills: [{ chapter: 1, product: true }] })).toBeCloseTo(0.7)
   })
 })
 
@@ -92,17 +92,30 @@ describe('productShareProblem', () => {
       { start: 20, end: 28 },
     ],
   }
-  const shows = (chapter: number) => chapter === 0 || chapter === 2
+  const sheet = {
+    stills: [
+      { chapter: 0, product: true },
+      { chapter: 2, product: true },
+    ],
+  }
 
   it('names the longest chapter without the product when the film shows it too little', () => {
-    expect(productShareProblem(timeline, shows)).toEqual({
+    expect(productShareProblem(timeline, sheet)).toEqual({
       chapter: 3,
       problem:
-        'the product is on screen 50% of the film, below 70%; this scene holds words alone for 8.0 s, the longest such stretch: show a screen of the product in it and set the line on or beside it',
+        'the product is on screen 50% of the film, below 70%. This scene spends 8.0 s without a visible product screen. Show the workflow earlier or hold the result longer.',
     })
   })
 
   it('has nothing to say when the product holds the screen long enough', () => {
-    expect(productShareProblem(timeline, (chapter) => chapter !== 1)).toBeUndefined()
+    expect(
+      productShareProblem(timeline, { ...sheet, productSeconds: [10, 0, 4, 8] }),
+    ).toBeUndefined()
+  })
+
+  it('targets the largest time loss even when every chapter shows the product briefly', () => {
+    const measured = { ...sheet, productSeconds: [1, 5, 4, 7] }
+    expect(productShare(timeline, measured)).toBeCloseTo(17 / 28)
+    expect(productShareProblem(timeline, measured)?.chapter).toBe(0)
   })
 })

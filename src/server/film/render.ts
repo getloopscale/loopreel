@@ -13,8 +13,9 @@ import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
 import { assetNameSchema, DESIGN_FRAME, type Ratio } from '../../shared/scene'
+import { chapterFrames, type Timeline } from '../../shared/timeline'
 import type { Composition } from './compose'
-import { placedSchema, type Placed } from './layout'
+import { placedSchema, showsProduct, type Placed } from './layout'
 
 const run = promisify(execFile)
 
@@ -72,6 +73,7 @@ export async function writeComposition(dir: string, composition: Composition, as
 
 export type StillOptions = {
   ratio: Ratio
+  timeline?: Timeline
   /** The output height over the design height: 0.5 gives a 540p still of a 16:9 film. */
   scale?: number
   quality?: number
@@ -91,8 +93,8 @@ const fitReportSchema = z.array(z.object({ id: z.string(), scale: z.number() }))
 export async function stillsAt(
   dir: string,
   times: readonly number[],
-  { ratio, scale = 1, quality = 85 }: StillOptions,
-): Promise<{ stills: Still[]; fit: FitReport }> {
+  { ratio, scale = 1, quality = 85, timeline }: StillOptions,
+): Promise<{ stills: Still[]; fit: FitReport; productSeconds?: number[] }> {
   const frame = DESIGN_FRAME[ratio]
   const browser = await puppeteer.launch({
     executablePath: CHROME,
@@ -125,7 +127,30 @@ export async function stillsAt(
     const fit = fitReportSchema.parse(
       await page.evaluate(() => Reflect.get(window, '__loopreel').fitReport()),
     )
-    return { stills, fit }
+    if (!timeline) return { stills, fit }
+    // Seek in the same page that drew the stills. A chapter crosses the browser boundary
+    // once, with only its visible screen boxes, without encoding or saving extra pictures.
+    const productSeconds = []
+    for (const chapter of timeline.chapters.keys()) {
+      const frames = await page.evaluate(
+        ({ chapter, first, end, fps }) => {
+          const film = Reflect.get(window, '__loopreel')
+          const boxes: unknown[] = []
+          for (let i = first; i < end; i++) {
+            film.renderAt(i / fps)
+            boxes.push(film.layoutAt(chapter, true))
+          }
+          return boxes
+        },
+        { chapter, ...chapterFrames(timeline, chapter), fps: timeline.fps },
+      )
+      const visible = z
+        .array(z.array(placedSchema))
+        .parse(frames)
+        .filter((boxes) => showsProduct(boxes, ratio))
+      productSeconds.push(visible.length / timeline.fps)
+    }
+    return { stills, fit, productSeconds }
   } finally {
     await browser.close()
   }

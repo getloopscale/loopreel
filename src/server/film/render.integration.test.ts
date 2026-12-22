@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +13,8 @@ import { contactSheet, timelineSchema } from '../../shared/timeline'
 import { composeFilm } from './compose'
 import { CHROME, probeFilm, renderFilm, stillsAt, writeComposition } from './render'
 import { contactSheetOf } from './sheet'
+
+const run = promisify(execFile)
 
 /** Two chapters in the shape of the LoopScale film's studio scene: ask, type, click, done. */
 const timeline = timelineSchema.parse({
@@ -94,6 +98,45 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('stillsAt', { timeout: 120_000 }, () => {
+  it('credits only the frames where a product screen is visible, even with two stills', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'loopreel-coverage-'))
+    const scene = sceneSchema.parse({
+      primitives: [
+        { kind: 'panel', x: 140, y: 100, width: 1600, height: 800, at: 0 },
+        {
+          kind: 'image',
+          asset: 'screen-inbox.png',
+          x: 160,
+          y: 120,
+          width: 1600,
+          height: 800,
+          at: 2,
+        },
+      ],
+    })
+    const plan = timelineSchema.parse({
+      fps: 30,
+      duration: 4,
+      takes: [],
+      chapters: [{ title: 'Inbox', start: 0, end: 4, transition: 'cut', reveal: 1, mark: 3.6 }],
+    })
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=blue:s=160x80',
+      '-frames:v',
+      '1',
+      join(folder, 'screen-inbox.png'),
+    ])
+    await writeComposition(folder, composeFilm(plan, [scene], '16:9'), folder)
+    const sheet = await contactSheetOf(folder, plan, '16:9')
+    expect(sheet.stills.map((s) => s.product)).toEqual([false, true])
+    expect(sheet.problems.some((p) => p.problem.includes('46% of the film'))).toBe(true)
+  })
+
   it('draws the same frame whatever was drawn before it', async () => {
     const marks = contactSheet(timeline).map((mark) => mark.at)
     const { stills } = await stillsAt(dir, [marks[1], 0.5, marks[0], marks[1]], {
@@ -171,6 +214,50 @@ describe('stillsAt', { timeout: 120_000 }, () => {
     }
   })
 
+  it('reports an edit whose typed text runs past its field, and not one that fits', async () => {
+    const edited = await mkdtemp(join(tmpdir(), 'loopreel-edit-'))
+    const one = timelineSchema.parse({
+      fps: 30,
+      duration: 3,
+      chapters: [{ title: 'Field', start: 0, end: 3, transition: 'cut', mark: 2.5 }],
+      takes: [],
+    })
+    const style = {
+      background: 'rgb(18, 20, 22)',
+      color: 'rgb(240, 240, 240)',
+      fontFamily: 'sans-serif',
+      fontSize: 28,
+      fontWeight: 400,
+      lineHeight: 36,
+      paddingX: 12,
+      paddingY: 10,
+    }
+    const edit = (text: string, y: number) => ({
+      kind: 'edit',
+      field: 'fixed',
+      text,
+      at: 0,
+      selectFor: 0.3,
+      duration: 1,
+      box: { x: 400, y, width: 500, height: 56 },
+      style,
+    })
+    const field = sceneSchema.parse({
+      primitives: [
+        edit('Fits.', 200),
+        edit('CSV exports now include only rows with the selected status filter applied.', 500),
+      ],
+    })
+    await writeComposition(edited, composeFilm(one, [field], '16:9'))
+
+    const { stills } = await stillsAt(edited, [2.5], { ratio: '16:9', scale: 0.25 })
+
+    const overflowing = stills[0]?.placed.filter((b) => b.overflows).map((b) => b.text)
+    expect(overflowing).toEqual([
+      'CSV exports now include only rows with the selected status filter applied.',
+    ])
+  })
+
   it('sets a typed line with its top at y and its line 1.15 times its size tall', async () => {
     const typed = await mkdtemp(join(tmpdir(), 'loopreel-typed-'))
     const one = timelineSchema.parse({
@@ -246,17 +333,32 @@ describe('renderFilm', { timeout: 300_000 }, () => {
 })
 
 describe('contactSheetOf', { timeout: 120_000 }, () => {
+  it('draws its stills at the size of the film, so a reviewer reads small screen text', async () => {
+    const { stills } = await contactSheetOf(dir, timeline, '16:9')
+
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      stills[0]?.file ?? '',
+    ])
+    expect(stdout.trim()).toBe('1920,1080')
+  })
+
   it('gives one still per chapter and flags the squeezed line in the first', async () => {
     const { stills, problems } = await contactSheetOf(dir, timeline, '16:9')
     expect(stills.map((still) => [still.chapter, still.at])).toEqual([
       [0, 1.9],
       [1, 3.6],
     ])
-    expect(stills.map((still) => still.product)).toEqual([true, false])
+    expect(stills.map((still) => still.product)).toEqual([false, false])
     expect(problems).toHaveLength(2)
     expect(problems[0].chapter).toBe(0)
     expect(problems[0].problem).toMatch(/^a line is narrowed to \d+% of its width to fit/)
-    // Half the film is words alone, under the share the floor asks for.
-    expect(problems[1].problem).toMatch(/^the product is on screen 50% of the film, below 70%/)
+    // The first chapter has a decorative panel. Neither chapter contains a product screen.
+    expect(problems[1].problem).toMatch(/^the product is on screen 0% of the film, below 70%/)
   })
 })

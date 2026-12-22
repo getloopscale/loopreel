@@ -82,13 +82,21 @@ export async function measureFilm(
   return measure
 }
 
-/**
- * The share of the film's time that shows the product: each chapter counts whole when its still
- * shows a screen of the product.
- */
-export function productShare(timeline: ChapterSpans, shows: (chapter: number) => boolean): number {
+type Coverage = {
+  productSeconds?: readonly number[]
+  stills: readonly { chapter: number; product: boolean }[]
+}
+
+function visibleSeconds(sheet: Coverage, chapter: number, length: number) {
+  const measured = sheet.productSeconds?.[chapter]
+  if (measured !== undefined) return Math.min(length, measured)
+  // Old checkpoints have one or two stills per chapter, in time order.
+  return sheet.stills.find((s) => s.chapter === chapter)?.product ? length : 0
+}
+
+export function productShare(timeline: ChapterSpans, sheet: Coverage): number {
   const shown = timeline.chapters.reduce(
-    (sum, chapter, i) => (shows(i) ? sum + (chapter.end - chapter.start) : sum),
+    (sum, chapter, i) => sum + visibleSeconds(sheet, i, chapter.end - chapter.start),
     0,
   )
   return timeline.duration > 0 ? shown / timeline.duration : 0
@@ -103,23 +111,25 @@ const seconds = (s: number) => `${s.toFixed(1)} s`
 
 /**
  * The share check made before the render, on the storyboard: when the product holds the screen
- * less than {@link PRODUCT_SHARE_MIN} of the film, the problem lands on the longest chapter that
- * shows words alone, the one whose change moves the share most.
+ * less than {@link PRODUCT_SHARE_MIN} of the film, flag the chapter with the most time to recover.
  */
 export function productShareProblem(
   timeline: ChapterSpans,
-  shows: (chapter: number) => boolean,
+  sheet: Coverage,
 ): { chapter: number; problem: string } | undefined {
-  const share = productShare(timeline, shows)
+  const share = productShare(timeline, sheet)
   if (share >= PRODUCT_SHARE_MIN) return undefined
   const longest = timeline.chapters
-    .map((chapter, i) => ({ i, length: chapter.end - chapter.start }))
-    .filter(({ i }) => !shows(i))
+    .map(({ start, end }, i) => ({
+      i,
+      length: end - start - visibleSeconds(sheet, i, end - start),
+    }))
+    .filter(({ length }) => length > 0)
     .sort((a, b) => b.length - a.length)[0]
   if (!longest) return undefined
   return {
     chapter: longest.i,
-    problem: `the product is on screen ${Math.round(share * 100)}% of the film, below ${Math.round(PRODUCT_SHARE_MIN * 100)}%; this scene holds words alone for ${seconds(longest.length)}, the longest such stretch: show a screen of the product in it and set the line on or beside it`,
+    problem: `the product is on screen ${Math.round(share * 100)}% of the film, below ${Math.round(PRODUCT_SHARE_MIN * 100)}%. This scene spends ${seconds(longest.length)} without a visible product screen. Show the workflow earlier or hold the result longer.`,
   }
 }
 

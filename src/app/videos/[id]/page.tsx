@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Badge, Button, Textarea } from 'loopzero-ui'
 import { Link, Metadata } from 'loopzero/client'
 import { useParams } from 'react-router'
@@ -42,9 +42,13 @@ export default function VideoPage() {
               <h1 className="font-semibold text-xl tracking-tight">{video.request.productName}</h1>
               <p className="text-muted-foreground text-sm">
                 {KIND_LABEL[video.request.kind]} ·{' '}
-                {video.request.autopilot
-                  ? 'the creative director reviews'
-                  : 'you review every gate'}
+                {status.data?.status === 'waiting' &&
+                status.data.gate === 'approve-film' &&
+                video.problems.length > 0
+                  ? 'A delivery check failed. This film needs your review.'
+                  : video.request.autopilot
+                    ? 'the creative director reviews'
+                    : 'you review every gate'}
               </p>
             </div>
             {status.data && <StateBadge state={status.data} />}
@@ -170,6 +174,71 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number] }) {
+  const player = useRef<HTMLVideoElement>(null)
+  const language = LANGUAGE_LABEL[film.language] ?? film.language
+  function inspect(at: number) {
+    const video = player.current
+    if (!video) return
+    if (!video.paused) video.pause()
+    video.currentTime = at
+    video.focus()
+  }
+  return (
+    <figure className="flex min-w-0 flex-col gap-2">
+      <video
+        ref={player}
+        aria-label={language}
+        controls
+        preload="metadata"
+        src={film.url}
+        className="w-full rounded-lg bg-black"
+      />
+      <div className="flex items-center justify-between text-muted-foreground text-xs">
+        <span>
+          {language} · {film.seconds.toFixed(1)} s
+        </span>
+        <a href={film.url} download className="hover:text-foreground">
+          Download
+        </a>
+      </div>
+      {film.frames.length > 0 && (
+        <details className="rounded-lg border border-border/60 text-sm">
+          <summary className="cursor-pointer p-3 font-medium">Review frames in {language}</summary>
+          <ol className="flex max-h-96 flex-col gap-4 overflow-y-auto p-3 pt-0">
+            {film.frames.map((frame) => (
+              <li key={frame.chapter} className="flex flex-col gap-2">
+                <a href={frame.url} target="_blank" rel="noreferrer">
+                  <img
+                    loading="lazy"
+                    src={frame.url}
+                    alt={`Chapter ${frame.chapter + 1} in ${language}`}
+                    className="w-full rounded-md"
+                  />
+                </a>
+                <div className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
+                  <span className="mr-auto">Chapter {frame.chapter + 1}</span>
+                  {(frame.times ?? [frame.at]).map((at) => (
+                    <button
+                      type="button"
+                      key={at}
+                      onClick={() => inspect(at)}
+                      className="rounded bg-muted px-2 py-2 hover:underline"
+                      aria-label={`${language}, chapter ${frame.chapter + 1}, ${at} s`}
+                    >
+                      {at.toFixed(2)} s
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </figure>
+  )
+}
+
 /** Everything made so far, the latest work first. */
 function Material({ video }: { video: VideoMaterial }) {
   const vertical = video.storyboard?.ratio === '9:16'
@@ -179,22 +248,7 @@ function Material({ video }: { video: VideoMaterial }) {
         <Panel title="Films">
           <div className={`grid gap-4 ${vertical ? 'sm:grid-cols-3' : 'md:grid-cols-2'}`}>
             {video.films.map((film) => (
-              <figure key={film.language} className="flex flex-col gap-2">
-                <video
-                  controls
-                  preload="metadata"
-                  src={film.url}
-                  className="w-full rounded-lg bg-black"
-                />
-                <figcaption className="flex items-center justify-between text-muted-foreground text-xs">
-                  <span>
-                    {LANGUAGE_LABEL[film.language] ?? film.language} · {film.seconds.toFixed(1)} s
-                  </span>
-                  <a href={film.url} download className="hover:text-foreground">
-                    Download
-                  </a>
-                </figcaption>
-              </figure>
+              <FilmPlayer key={film.language} film={film} />
             ))}
           </div>
           {video.problems.length > 0 && <Problems items={video.problems} />}
@@ -215,17 +269,19 @@ function Material({ video }: { video: VideoMaterial }) {
                   <li key={still.file} className="flex flex-col gap-1">
                     <img
                       src={still.url}
-                      alt={`Chapter ${still.chapter}: ${still.title}`}
+                      alt={`Chapter ${still.chapter + 1}: ${still.title}`}
                       className="w-full rounded-md border border-border/60"
                     />
                     <span className="truncate text-muted-foreground text-xs">
-                      {still.chapter}. {still.title} · {still.at.toFixed(1)} s
+                      {still.chapter + 1}. {still.title} · {still.at.toFixed(1)} s
                     </span>
                   </li>
                 ))}
               </ol>
               {film.problems.length > 0 && (
-                <Problems items={film.problems.map((p) => `Chapter ${p.chapter}: ${p.problem}`)} />
+                <Problems
+                  items={film.problems.map((p) => `Chapter ${p.chapter + 1}: ${p.problem}`)}
+                />
               )}
             </div>
           ))}

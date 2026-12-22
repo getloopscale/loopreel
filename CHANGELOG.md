@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- Open a film's review frames and select a timestamp to inspect that moment in the player (#13)
+
+- A scene can scroll a list of a product screen on camera: the screen builder marks the list, drawing a screen also draws all its rows to a still of their own, and the rows move up inside the list until the row the shot needs rests near its top, while the header and the rest of the screen hold still, in each language (#10)
+- A scene can edit a field of a product screen on camera: the field's text shows selected, then the new text is typed in its place in the type, size and colours the screen measured for that field, wrapping inside it, in each language. Drawing a screen now records how each named element sets its text (#10)
+- A camera move can name the screen elements a shot must show and how close it comes (medium, close or detail). The engine works out the zoom and the centre that keep those elements whole inside a clear margin, separately for the English and the Portuguese screens, and sends back a move that names an element the scene does not place (#10)
 - An order chooses how the film tells its story and where it plays. With no narrator, the script is written as words to read, the film sets them on screen and holds each line long enough to be read, and the sound is the score alone. The format is landscape 16:9 for YouTube, a site or a demo, or vertical 9:16 for Shorts, Reels and TikTok, where the screens are built as the phone app; a short is vertical unless the order says otherwise (#10)
 - A screen can sit in a window, a browser with its address, a desktop app or a terminal, with its bar above the screen and a soft shadow on the stage. The screen's box is centred with room for the bar, so the stage shows around it; a wide film lays a screen out as a 1280 px desktop app, a vertical one as a 390 px phone app (#10)
 - Each film takes its product's look: the art director picks the accent colour, an optional tint and the stage texture (plain, grain, paper, waves or grid) from the request, and the film derives every colour from them, keeping the accent readable on dark and light stages; screens are drawn in the same colours (#10)
@@ -36,6 +41,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- If a delivery check fails, the film waits for your decision even with autopilot on (#13)
+
+- A film reuses a score already composed for its product when one is close to its length, at most 5% shorter, which the sound stage stretches to the film, or up to 30% longer, which it trims, kept in `_scores` among the videos, instead of paying for new music on every order, also when a storyboard revision rewrites the music prompt (#10)
 - A close-up moves in only until the panel the words named fills the frame, whole, and the creative director judges such a close-up as framing rather than clipping (#10)
 - A film with no narrator holds each line 1.5 s past its reading for a close-up: the words leave and the camera moves in on the element they named, and the gate gets a still of the words before they leave besides the close-up (#10)
 - The strategist, the scriptwriter and the motion designer now work from the criteria the creative director judges their gate by, so a script is written to the bar it is judged against rather than learning it one round at a time (#10)
@@ -49,6 +57,21 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A zoom keeps a fixed point steady, and the camera waits for field edits and scrolling to finish before it drifts (#13)
+- Review frames follow playback order and include the settled view of each chapter in both languages (#13)
+- Product time now counts visible frames in the composition. Extra storyboard stills, decorative panels and assets marked as title cards no longer add time (#13)
+
+- A product's kept score is reused for a film up to a third longer than it, played again from its start with a crossfade to cover the rest; a 48 s film asked for new music with the credits run out, and the whole video failed (#10)
+- A camera move in the Portuguese film keeps the shot of the English one: its centre moves only as far as the element it sits in moves, instead of sliding along a translated sentence that grows, which cut the start of an edited field out of a close-up (#10)
+- The stills a gate judges are drawn at the film's own size; at half of it, the creative director misread small screen text and sent back storyboards for words it saw run together that were spaced on screen (#10)
+- The still of a scrolling list paints the rows below the bottom of the screen; every box around the list clipped them at the screen's height, so the film scrolled into a blank list (#10)
+- An edited field leaves the screen on the frame its screen swaps to the next state, so the typed line and the new still never show the same sentence twice (#10)
+- The layout check measures the text typed into an edited field and sends the motion designer an edit that runs past its field, before the creative director sees it (#10)
+- A film with music alone reaches the -16 LUFS it is mastered to. A score whose peaks sit far over its loudness lost part of the master gain to the limiter and came out near -18.5 LUFS; the master now measures and aims its gain until it lands within 0.3 LU (#10)
+- A screen that changes state swaps to the next still on one frame instead of rising in over the old one, and a panel laid over a product screen to hide or reveal part of it goes back to the motion designer, so the film never shows two states of the screen at once (#10)
+- The creative director reviews a film told in words on screen without its timed narration lines, which read like recorded takes; it kept asking to remove audio that never plays (#10)
+- The layout check measures the Portuguese film as well as the English one, and the motion designer fixes a line squeezed, cut or overlapping only in Portuguese before the storyboard is reviewed; a typed or labelled line on a screen element gets the width that element has in Portuguese (#10)
+- The Portuguese film aims its cursor, typing, underlines, checks and camera at where the Portuguese screen draws each named element, so a phrase that runs longer in Portuguese is still the one selected and edited; both films used the English positions, and the screens had to hold every element at one size in both languages (#10)
 - The creative director decides a gate through a tool that checks its decision, so a reply cut short or missing its outcome goes back to the director to correct; such replies used to hand the gate to the owner and stop the autopilot (#10)
 - A film whose score prompt the music model refuses as against its terms gets a score from the prompt the model suggests, or from a plain prompt when it suggests none, instead of failing at the storyboard (#10)
 - A film's sound reaches -16 LUFS and stays under -1.5 dBTP once encoded, also with a score that starts loud and fades or hits hard; it was mastered in one pass that left such films near -18 LUFS and AAC pushed their peak over 0 dBTP (#10)

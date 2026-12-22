@@ -252,6 +252,54 @@ describe('motionSchema camera', () => {
   })
 })
 
+describe('motionSchema framed camera', () => {
+  const screens = [
+    {
+      asset: 'screen-queue.png',
+      box: { x: 120, y: 120, width: 1680, height: 840 },
+      elements: { approve: { x: 900, y: 500, width: 200, height: 40 } },
+    },
+  ]
+  const image = {
+    kind: 'image' as const,
+    asset: 'screen-queue.png',
+    x: 120,
+    y: 120,
+    width: 1680,
+    height: 840,
+    at: 0,
+  }
+
+  it('sends back a framed move naming an element no placed screen has', () => {
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ camera: [{ at: 0.5, duration: 1, frame: ['publish'] }], primitives: [image] }],
+    })
+
+    expect(issues(result)).toContain(
+      'scene 0 camera move 0 frames "publish", which no screen placed in the scene names; frame elements listed under that screen\'s "elements"',
+    )
+  })
+
+  it('sends back a panel laid over a product screen', () => {
+    const mask = { kind: 'panel' as const, x: 400, y: 600, width: 600, height: 80, at: 0, leave: 1 }
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ primitives: [image, mask] }],
+    })
+
+    expect(issues(result)).toContain(
+      'scene 0 primitive 1 lays a panel over the screen "screen-queue.png"; a panel never hides or fakes part of a product screen. To show the screen change, place the still of the state that shows it in the same box at the instant of the change',
+    )
+  })
+
+  it('takes a framed move with no zoom or point of its own', () => {
+    const result = motionSchema([3], ['screen-queue.png'], '16:9', screens).safeParse({
+      scenes: [{ camera: [{ at: 0.5, duration: 1, frame: ['approve'] }], primitives: [image] }],
+    })
+
+    expect(issues(result)).toEqual([])
+  })
+})
+
 describe('buildAnimatic', () => {
   const state = (): VideoState => ({
     request: {
@@ -277,21 +325,27 @@ describe('buildAnimatic', () => {
         })
       return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
     }
-    const sheetOf: SheetOf = async (dir, timeline) => ({
-      stills: timeline.chapters.map((chapter, i) => ({
-        chapter: i,
-        title: chapter.title,
-        at: chapter.mark,
-        file: join(dir, `still-${i + 1}.jpg`),
-        product: false,
-      })),
-      problems: [],
-    })
+    const measured: string[] = []
+    const sheetOf: SheetOf = async (dir, timeline) => {
+      measured.push(dir)
+      return {
+        productSeconds: timeline.chapters.map(() => 0),
+        stills: timeline.chapters.map((chapter, i) => ({
+          chapter: i,
+          title: chapter.title,
+          at: chapter.mark,
+          file: join(dir, `still-${i + 1}.jpg`),
+          product: false,
+        })),
+        problems: [],
+      }
+    }
     const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
     const video = state()
     const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
 
     expect(asked).toEqual(['submit_scenes', 'submit_texts'])
+    expect(measured).toHaveLength(2)
     expect(animatic.ratio).toBe('16:9')
     expect(animatic.films.map((film) => film.language)).toEqual(['pt-BR', 'en-US'])
     const [pt, en] = animatic.films
@@ -429,6 +483,42 @@ describe('buildAnimatic', () => {
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
   })
 
+  it('gives the motion designer what the layout check measured in the Portuguese film, then uses the fix', async () => {
+    const messages: string[] = []
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map((beat) => [`pt ${beat.beat}`]) })
+      messages.push(input.message)
+      return input.schema.parse({
+        scenes: sampleScript.beats.map((beat) => ({
+          primitives: [label(messages.length === 1 ? 'wide' : beat.beat, 0.2)],
+        })),
+      })
+    }
+    let portugueseMeasured = 0
+    const sheetOf: SheetOf = async (dir) => {
+      const portuguese = dir.endsWith('film-pt-BR')
+      if (portuguese) portugueseMeasured++
+      return {
+        stills: [],
+        problems:
+          portuguese && portugueseMeasured === 1
+            ? [{ chapter: 0, problem: 'a line is narrowed to 78% of its width to fit' }]
+            : [],
+      }
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, state(), ctx)
+
+    expect(messages).toHaveLength(2)
+    expect(messages[1]).toContain(
+      'scene 0: in the Portuguese film, a line is narrowed to 78% of its width to fit',
+    )
+    const english = animatic.films.find((film) => film.language === 'en-US')
+    expect(english?.scenes[0]?.primitives[0]).toMatchObject({ text: 'hook' })
+  })
+
   it('gives the motion designer the film notes with its English scenes when the film is sent back', async () => {
     const messages: string[] = []
     const run: RunBot = async (input) => {
@@ -517,5 +607,119 @@ describe('buildAnimatic', () => {
       asset: 'screen-queue--pt-br.png',
     })
     expect(animatic.films[1]?.scenes[0]?.primitives[0]).toMatchObject({ asset: 'screen-queue.png' })
+  })
+
+  it("aims the Portuguese film's cursor at the element where the Portuguese screen draws it", async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+            {
+              kind: 'cursor',
+              from: { x: 1500, y: 900 },
+              to: { x: 500, y: 520 },
+              at: 0.2,
+              duration: 0.6,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: { phrase: { x: 400, y: 500, width: 200, height: 40 } },
+            portugueseElements: { phrase: { x: 460, y: 520, width: 300, height: 40 } },
+            texts: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    const cursorIn = (language: string) =>
+      animatic.films.find((film) => film.language === language)?.scenes[0]?.primitives[1]
+    expect(cursorIn('pt-BR')).toMatchObject({ to: { x: 610, y: 540 } })
+    expect(cursorIn('en-US')).toMatchObject({ to: { x: 500, y: 520 } })
+  })
+
+  it('aims a framed camera move at its elements as each language draws them', async () => {
+    const run: RunBot = async (input) => {
+      if (input.submitWith === 'submit_texts')
+        return input.schema.parse({ texts: sampleScript.beats.map(() => []) })
+      return input.schema.parse({
+        scenes: sampleScript.beats.map(() => ({
+          camera: [{ at: 0.2, duration: 0.8, frame: ['approve'], shot: 'medium' }],
+          primitives: [
+            {
+              kind: 'image',
+              asset: 'screen-queue.png',
+              x: 120,
+              y: 120,
+              width: 1680,
+              height: 840,
+              at: 0,
+            },
+          ],
+        })),
+      })
+    }
+    const sheetOf: SheetOf = async () => ({ stills: [], problems: [] })
+    const video: VideoState = {
+      ...state(),
+      screens: {
+        stage: 'screens',
+        built: true,
+        screens: [
+          {
+            name: 'queue',
+            shows: 'the queue',
+            file: 'screen-queue.png',
+            box: { x: 120, y: 120, width: 1680, height: 840 },
+            elements: { approve: { x: 900, y: 500, width: 200, height: 40 } },
+            portugueseElements: { approve: { x: 960, y: 520, width: 300, height: 40 } },
+            texts: {},
+          },
+        ],
+      },
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-animatic-'))
+    const root = join(videoDir, video.request.videoId)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'screen-queue.png'), 'en')
+    await writeFile(join(root, 'screen-queue--pt-br.png'), 'pt')
+
+    const animatic = await buildAnimatic({ run, videoDir, sheetOf }, video, ctx)
+
+    const moveIn = (language: string) =>
+      animatic.films.find((film) => film.language === language)?.scenes[0]?.camera?.[0]
+    expect(moveIn('en-US')).toMatchObject({ zoom: 1.4, x: 1000, y: 520 })
+    expect(moveIn('pt-BR')).toMatchObject({ zoom: 1.4, x: 1110, y: 540 })
   })
 })

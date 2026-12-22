@@ -25,8 +25,13 @@ describe('scoreOf', () => {
     const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
 
     const file = await scoreOf(
-      { compose, videoDir },
-      { videoId: 'v1', prompt: 'Chamber electronica, felt piano.', seconds: 45 },
+      { compose, videoDir, library: await mkdtemp(join(tmpdir(), 'loopreel-scores-')) },
+      {
+        videoId: 'v1',
+        product: 'Shipnote',
+        prompt: 'Chamber electronica, felt piano.',
+        seconds: 45,
+      },
     )
 
     expect(asked).toEqual(['Chamber electronica, felt piano.', NEUTRAL_SCORE_PROMPT(45)])
@@ -51,8 +56,13 @@ describe('scoreOf', () => {
     const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
 
     await scoreOf(
-      { compose, videoDir },
-      { videoId: 'v1', prompt: 'Chamber electronica, felt piano.', seconds: 45 },
+      { compose, videoDir, library: await mkdtemp(join(tmpdir(), 'loopreel-scores-')) },
+      {
+        videoId: 'v1',
+        product: 'Shipnote',
+        prompt: 'Chamber electronica, felt piano.',
+        seconds: 45,
+      },
     )
 
     expect(asked).toEqual([
@@ -68,7 +78,117 @@ describe('scoreOf', () => {
     const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
 
     await expect(
-      scoreOf({ compose, videoDir }, { videoId: 'v1', prompt: 'Piano.', seconds: 45 }),
+      scoreOf(
+        { compose, videoDir, library: await mkdtemp(join(tmpdir(), 'loopreel-scores-')) },
+        { videoId: 'v1', product: 'Shipnote', prompt: 'Piano.', seconds: 45 },
+      ),
     ).rejects.toThrow(MediaGenerationFailure)
+  })
+
+  it('reuses the score composed for an earlier film of the same product', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([7, 7])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Shipnote', prompt: 'Warm keys.', seconds: 45 },
+    )
+    const file = await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Shipnote', prompt: 'Soft pads.', seconds: 43 },
+    )
+
+    expect(asked).toEqual(['Warm keys.'])
+    expect([...(await readFile(file))]).toEqual([7, 7])
+  })
+
+  it('composes again for a film longer than any score kept for its product', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([1])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Shipnote', prompt: 'Warm keys.', seconds: 30 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Shipnote', prompt: 'Soft pads.', seconds: 60 },
+    )
+
+    expect(asked).toEqual(['Warm keys.', 'Soft pads.'])
+  })
+
+  it('does not reuse the score of another product', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([1])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Shipnote', prompt: 'Warm keys.', seconds: 45 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Ledgerly', prompt: 'Soft pads.', seconds: 45 },
+    )
+
+    expect(asked).toEqual(['Warm keys.', 'Soft pads.'])
+  })
+
+  it('reuses a kept score a little shorter than the film, which the sound stage stretches', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([5])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Shipnote', prompt: 'Warm keys.', seconds: 45 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Shipnote', prompt: 'Soft pads.', seconds: 46.2 },
+    )
+
+    expect(asked).toEqual(['Warm keys.'])
+  })
+
+  it('reuses a kept score too short to stretch to the film, which the sound stage plays again', async () => {
+    const asked: string[] = []
+    const compose: ComposeScore = async (prompt) => {
+      asked.push(prompt)
+      return new Uint8Array([5])
+    }
+    const videoDir = await mkdtemp(join(tmpdir(), 'loopreel-score-'))
+    const library = await mkdtemp(join(tmpdir(), 'loopreel-scores-'))
+
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v1', product: 'Ledgerly', prompt: 'Warm keys.', seconds: 45 },
+    )
+    await scoreOf(
+      { compose, videoDir, library },
+      { videoId: 'v2', product: 'Ledgerly', prompt: 'Soft pads.', seconds: 48 },
+    )
+
+    // A 48 s Ledgerly film asked for new music with credits run out, and the run failed.
+    expect(asked).toEqual(['Warm keys.'])
   })
 })

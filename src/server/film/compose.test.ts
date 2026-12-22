@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { brandSchema } from '../../shared/brand'
 import { sceneSchema, type Scene } from '../../shared/scene'
 import { timelineSchema } from '../../shared/timeline'
-import { cameraAt, composeFilm, escapeHtml, SceneCountError } from './compose'
+import {
+  cameraAt,
+  composeFilm,
+  escapeHtml,
+  SceneCountError,
+  UnplacedEditError,
+  UnplacedScrollError,
+} from './compose'
 
 const timeline = timelineSchema.parse({
   fps: 30,
@@ -120,6 +127,75 @@ describe('composeFilm', () => {
     )
   })
 
+  it('types an edit into its field in the colours the screen measured', () => {
+    const edit = {
+      kind: 'edit',
+      field: 'fixed',
+      text: 'Exports keep the column order.',
+      at: 0.5,
+      selectFor: 0.6,
+      duration: 1.2,
+      box: { x: 300, y: 400, width: 800, height: 60 },
+      style: {
+        background: 'rgb(18, 20, 22)',
+        color: 'rgb(240, 240, 240)',
+        fontFamily: '"Hanken Grotesk", sans-serif',
+        fontSize: 28,
+        fontWeight: 400,
+        lineHeight: 36,
+        paddingX: 14,
+        paddingY: 12,
+      },
+    }
+
+    const { html, texts } = composeFilm(timeline, [scene([edit]), scene([])], '16:9')
+
+    expect(html).toContain('background:rgb(18, 20, 22)')
+    expect(html).toContain('color:rgb(240, 240, 240)')
+    expect(texts[0]).toMatchObject({
+      text: 'Exports keep the column order.',
+      start: 1.1,
+      duration: 1.2,
+    })
+  })
+
+  it('scrolls the rows of a list up by its offset, inside the list', () => {
+    const scroll = {
+      kind: 'scroll',
+      list: 'prs',
+      to: 'row-9',
+      at: 0.5,
+      duration: 1,
+      box: { x: 100, y: 200, width: 800, height: 300 },
+      file: 'screen-prs--scroll-prs.png',
+      contentHeight: 440,
+      offset: 140,
+    }
+
+    const { html, tracks } = composeFilm(timeline, [scene([scroll]), scene([])], '16:9')
+
+    expect(html).toContain('src="assets/screen-prs--scroll-prs.png"')
+    const rows = tracks.find((track) => track.target === 'c0p0i')
+    expect(rows).toMatchObject({ start: 0.5, duration: 1 })
+    expect(rows?.keyframes.at(-1)?.transform).toBe('translateY(-140px)')
+  })
+
+  it('refuses a scroll no screen placed', () => {
+    const scroll = { kind: 'scroll', list: 'prs', to: 'row-9', at: 0, duration: 1 }
+
+    expect(() => composeFilm(timeline, [scene([scroll]), scene([])], '16:9')).toThrow(
+      UnplacedScrollError,
+    )
+  })
+
+  it('refuses an edit no screen placed', () => {
+    const edit = { kind: 'edit', field: 'fixed', text: 'New line', at: 0, duration: 1 }
+
+    expect(() => composeFilm(timeline, [scene([edit]), scene([])], '16:9')).toThrow(
+      UnplacedEditError,
+    )
+  })
+
   it('writes a typed line as text, not as markup', () => {
     const { html, texts } = composeFilm(
       timeline,
@@ -196,6 +272,77 @@ describe('composeFilm', () => {
   })
 })
 
+describe('composeFilm screen swaps', () => {
+  const still = (asset: string, at: number, leave?: number) => ({
+    kind: 'image',
+    asset,
+    x: 320,
+    y: 340,
+    width: 1280,
+    height: 640,
+    at,
+    ...(leave === undefined ? {} : { leave }),
+  })
+
+  it('swaps one screen state for the next at once, where they share a box', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-list.png', 0, 1.2), still('screen-open.png', 1.2)]), scene([])],
+      '16:9',
+    )
+
+    const leave = tracks.find((track) => track.target === 'c0p0l')
+    expect(leave?.duration).toBeLessThanOrEqual(1 / 30)
+    // The incoming state does not rise: it is there, in place, on the frame the old one goes.
+    const swap = tracks.find((track) => track.target === 'c0p1')
+    expect(swap).toMatchObject({ start: 1.2 })
+    expect(swap?.duration).toBeLessThanOrEqual(1 / 30)
+    expect(swap?.keyframes.some((k) => 'transform' in k)).toBe(false)
+  })
+
+  it('takes an edit off the screen on the frame its screen swaps to the next state', () => {
+    const edit = {
+      kind: 'edit',
+      field: 'fixed',
+      text: 'Exports keep the column order.',
+      at: 0.2,
+      duration: 0.6,
+      box: { x: 400, y: 600, width: 600, height: 60 },
+      style: {
+        background: 'rgb(18, 20, 22)',
+        color: 'rgb(240, 240, 240)',
+        fontFamily: 'sans-serif',
+        fontSize: 28,
+        fontWeight: 400,
+        lineHeight: 36,
+        paddingX: 12,
+        paddingY: 10,
+      },
+    }
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-draft.png', 0, 1.2), edit, still('screen-after.png', 1.2)]), scene([])],
+      '16:9',
+    )
+
+    const leave = tracks.find((track) => track.target === 'c0p1l')
+    expect(leave).toMatchObject({ start: 1.2 })
+    expect(leave?.duration).toBeLessThanOrEqual(1 / 30)
+  })
+
+  it('still lets a screen that comes in on its own rise into place', () => {
+    const { tracks } = composeFilm(
+      timeline,
+      [scene([still('screen-list.png', 0.5)]), scene([])],
+      '16:9',
+    )
+
+    expect(tracks.find((track) => track.target === 'c0p0')?.keyframes[0]).toMatchObject({
+      opacity: 0,
+    })
+  })
+})
+
 describe('sceneSchema', () => {
   it('refuses an asset that is a path', () => {
     const result = sceneSchema.safeParse({
@@ -218,6 +365,18 @@ describe('escapeHtml', () => {
 describe('cameraAt', () => {
   const frame = { width: 1920, height: 1080 }
   const into = [{ at: 1, duration: 1, zoom: 2, x: 960, y: 540 }]
+
+  it('keeps a point fixed when both ends of a zoom put it on the same pixel', () => {
+    const move = [{ at: 0, duration: 1, zoom: 2, x: 720, y: 540 }]
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const { zoom, tx } = cameraAt(move, t, frame)
+      expect(480 * zoom + tx).toBeCloseTo(480, 1)
+    }
+  })
+
+  it('covers equal zoom ratios on either side of the midpoint', () => {
+    expect(cameraAt(into, 1.5, frame).zoom).toBeCloseTo(Math.sqrt(2), 5)
+  })
 
   it('stays wide until the first move', () => {
     expect(cameraAt(into, 0.5, frame)).toEqual({ zoom: 1, tx: 0, ty: 0 })

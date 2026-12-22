@@ -83,6 +83,35 @@ const checkSchema = z.object({
   ...timing,
 })
 
+/** How a field of a built screen sets its text, in film px, measured when the screen was drawn. */
+export const fieldStyleSchema = z.object({
+  background: z.string(),
+  color: z.string(),
+  fontFamily: z.string(),
+  fontSize: z.number().positive(),
+  fontWeight: z.number(),
+  lineHeight: z.number().positive(),
+  paddingX: z.number().min(0),
+  paddingY: z.number().min(0),
+})
+export type FieldStyle = z.infer<typeof fieldStyleSchema>
+
+/**
+ * A text field of a placed screen edited on camera: its text is selected for `selectFor` seconds,
+ * then `text` is typed in its place over `duration`, in the field's own type and colours, and the
+ * caret stays after the last character. The engine fills `box` and `style` from the screen.
+ */
+const editSchema = z.object({
+  kind: z.literal('edit'),
+  field: z.string().min(1),
+  text: textBase.text,
+  selectFor: z.number().min(0).max(2).default(0.6),
+  duration,
+  box: z.object({ x: coordinate, y: coordinate, width: size, height: size }).optional(),
+  style: fieldStyleSchema.optional(),
+  ...timing,
+})
+
 /** A raised panel that rises into place, under the primitives that sit on it. */
 const panelSchema = z.object({
   kind: z.literal('panel'),
@@ -133,6 +162,23 @@ const imageSchema = z.object({
   ...timing,
 })
 
+/**
+ * A list of a placed screen scrolled on camera: from `at`, over `duration`, its rows move up until
+ * the row named `to` sits near the top of the list, while the rest of the screen holds still. The
+ * engine fills `box`, `file`, `contentHeight` and `offset` from the screen.
+ */
+const scrollSchema = z.object({
+  kind: z.literal('scroll'),
+  list: z.string().min(1),
+  to: z.string().min(1),
+  duration: z.number().min(0.4).max(3),
+  box: z.object({ x: coordinate, y: coordinate, width: size, height: size }).optional(),
+  file: assetNameSchema.optional(),
+  contentHeight: size.optional(),
+  offset: z.number().min(0).max(8000).optional(),
+  ...timing,
+})
+
 export const primitiveSchema = z.discriminatedUnion('kind', [
   wordsSchema,
   typingSchema,
@@ -142,6 +188,8 @@ export const primitiveSchema = z.discriminatedUnion('kind', [
   checkSchema,
   panelSchema,
   imageSchema,
+  editSchema,
+  scrollSchema,
 ])
 export type Primitive = z.infer<typeof primitiveSchema>
 
@@ -157,6 +205,13 @@ export const cameraMoveSchema = z.object({
   zoom: z.number().min(1).max(2.5),
   x: coordinate,
   y: coordinate,
+  /**
+   * The named screen elements the shot must show whole. When given, the engine works out `zoom`,
+   * `x` and `y` from where those elements land in each language, so a close-up never cuts them.
+   */
+  frame: z.array(z.string().min(1)).min(1).max(6).optional(),
+  /** How close a framed shot comes: the engine zooms in this far, or less if the elements need it. */
+  shot: z.enum(['medium', 'close', 'detail']).optional(),
 })
 export type CameraMove = z.infer<typeof cameraMoveSchema>
 
