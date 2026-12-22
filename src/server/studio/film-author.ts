@@ -8,6 +8,7 @@
  * will draw it.
  */
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { access, appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -248,11 +249,31 @@ export function filmAuthorTools(dir: string, limits: FilmLimits): CustomTool[] {
   })
   return [
     createReadFileTool({ projectRoot: dir, lineNumbers: true }),
-    createWriteFileTool({ projectRoot: dir }),
-    createEditFileTool({ projectRoot: dir }),
+    withFileState(createWriteFileTool({ projectRoot: dir }), dir),
+    withFileState(createEditFileTool({ projectRoot: dir }), dir),
     look,
     check,
   ]
+}
+
+/**
+ * `tool` whose result also names the size and hash of the file it changed. A run of edits that
+ * each answer "ok" reads to LoopZero's loop detector as calls that change nothing, and it stops
+ * the round in the middle of real work.
+ */
+export function withFileState(tool: CustomTool, dir: string): CustomTool {
+  return {
+    ...tool,
+    handler: async (input, ctx) => {
+      const result = await tool.handler(input, ctx)
+      const path = typeof input.path === 'string' ? input.path : undefined
+      if (typeof result !== 'string' || !path) return result
+      const bytes = await readFile(resolve(dir, path)).catch(() => undefined)
+      if (!bytes) return result
+      const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12)
+      return `${result}\n${path} is now ${bytes.length} bytes, sha256 ${hash}.`
+    },
+  }
 }
 
 /** What the film author hands back with the finished page. */
@@ -295,6 +316,15 @@ export const ROUND_TURNS = 16
  * not report a cost per call, so the work is bounded by rounds, turns and time rather than dollars.
  */
 export const AUTHOR_MINUTES = 150
+
+/**
+ * The note left for a round that ended without `submit_round`: what the author last said is
+ * usually what it was about to do, so the next round can pick it up.
+ */
+export function unsubmittedRound(round: number, lastWords: string): string {
+  const said = lastWords ? `\n\nYour last words in it were: ${lastWords}` : ''
+  return `\n## Round ${round}\n\nThe round ended before you submitted it: it ran out of turns, or a turn had no tool call. Check what changed in your files.${said}\n`
+}
 
 /** The author used every round without submitting a finished film. */
 export class FilmNotFinishedError extends Error {
@@ -356,10 +386,7 @@ export async function authorFilm(input: {
       })
     } catch (error) {
       if (!(error instanceof BotDidNotSubmitError)) throw error
-      await appendFile(
-        notes,
-        `\n## Round ${round}\n\nThe round ended before you submitted it: it ran out of turns, or a turn had no tool call. Check what changed in your files.\n`,
-      )
+      await appendFile(notes, unsubmittedRound(round, error.lastWords))
       continue
     }
     if (submitted.status === 'done') return authoredFilmSchema.parse(submitted)

@@ -198,8 +198,13 @@ const LAST_WORDS = 600
  */
 export class BotDidNotSubmitError extends Error {
   override name = 'BotDidNotSubmitError'
+  /** The end of what the bot said instead of submitting; empty when it said nothing. */
+  readonly lastWords: string
   constructor(handle: StudioBot, submitWith: string, lastWords: string, cause: unknown) {
-    const said = lastWords.trim() ? lastWords.trim().slice(-LAST_WORDS) : '(nothing)'
-    super(`${handle} ended without calling ${submitWith}; it said: ${said}`, { cause })
+    const said = lastWords.trim().slice(-LAST_WORDS)
+    super(`${handle} ended without calling ${submitWith}; it said: ${said || '(nothing)'}`, {
+      cause,
+    })
+    this.lastWords = said
   }
 }

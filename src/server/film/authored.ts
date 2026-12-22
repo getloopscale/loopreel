@@ -350,3 +350,95 @@ const COUNT_FILTERED = `[...document.querySelectorAll('*')].filter((e) => { cons
 
 /** A style sheet that wins over the page's own, plus the SVG filter attributes removed. */
 const STRIP_FILTERS = `(() => { if (!document.getElementById('loopreel-no-filters')) { const style = document.createElement('style'); style.id = 'loopreel-no-filters'; style.textContent = '*{filter:none!important;backdrop-filter:none!important}'; document.head.appendChild(style) } document.querySelectorAll('[filter]').forEach((e) => e.removeAttribute('filter')); return 0 })()`
+
+export type AuthoredMeasure = {
+  seconds: number
+  /** Share of the film where nothing on screen moves, sampled five times a second. */
+  stillShare: number
+  /** The longest stretch where nothing moves, in seconds. */
+  longestStill: number
+  /**
+   * Runs of frames with nothing on them, at least 0.1 s long, away from the ends: a fade from and to
+   * black in the first and last {@link FADE_SECONDS} is not one.
+   */
+  blackRuns: number
+}
+
+/** Mean difference between two samples, on a 0 to 255 scale, below which the frame is still. */
+const STILL_DIFFERENCE = 0.05
+const SAMPLES_PER_SECOND = 5
+/** How long the fade from and to black at either end of a film may last. */
+export const FADE_SECONDS = 0.7
+
+/**
+ * Measures how a rendered film moves: the picture sampled five times a second at 320x180 in grey,
+ * each sample compared with the one before. The same measure was taken on Anthropic's launch films,
+ * whose still share runs from 3 to 19 % with no still stretch longer than 1.4 s.
+ */
+export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure> {
+  const probe = await run('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format=duration',
+    '-of',
+    'csv=p=0',
+    file,
+  ])
+  const motion = await run(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-nostats',
+      '-nostdin',
+      '-i',
+      file,
+      '-an',
+      '-vf',
+      `fps=${SAMPLES_PER_SECOND},scale=320:180,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-`,
+      '-f',
+      'null',
+      '-',
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
+  )
+  const differences = [...motion.stdout.matchAll(/YAVG=([\d.]+)/g)]
+    .map((m) => Number(m[1]))
+    .slice(1)
+  if (differences.length === 0)
+    throw new AuthoredFilmError(file, 'gave no motion samples to measure')
+  let longest = 0
+  let current = 0
+  for (const difference of differences) {
+    current = difference < STILL_DIFFERENCE ? current + 1 : 0
+    longest = Math.max(longest, current)
+  }
+  const black = await run(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-nostats',
+      '-nostdin',
+      '-i',
+      file,
+      '-an',
+      '-vf',
+      'blackdetect=d=0.1:pix_th=0.1:pic_th=0.999',
+      '-f',
+      'null',
+      '-',
+    ],
+    { maxBuffer: 64 * 1024 * 1024 },
+  )
+  const seconds = Number(probe.stdout.trim())
+  const runs = [...black.stderr.matchAll(/black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)/g)]
+  const blackRuns = runs.filter(
+    (m) => Number(m[1]) > FADE_SECONDS && Number(m[2]) < seconds - FADE_SECONDS,
+  ).length
+  return {
+    seconds,
+    stillShare: differences.filter((d) => d < STILL_DIFFERENCE).length / differences.length,
+    longestStill: longest / SAMPLES_PER_SECOND,
+    blackRuns,
+  }
+}

@@ -1,7 +1,7 @@
 import { createResultCapture } from 'loopzero-agents'
 import { describe, expect, it } from 'vitest'
 
-import { roundSchema } from './film-author'
+import { roundSchema, unsubmittedRound } from './film-author'
 
 const submitRound = () =>
   createResultCapture(roundSchema, { name: 'submit_round', stopOnSubmit: true }).tool
@@ -21,5 +21,17 @@ describe('the end of a round of film work', () => {
     await expect(
       submitRound().handler({ status: 'continue', next: 'look at 20 to 24 s' }),
     ).resolves.toBe('ok')
+  })
+})
+
+describe('the note for a round that was not submitted', () => {
+  it('keeps what the author was about to do', () => {
+    expect(unsubmittedRound(4, 'Now I fix the title at 12 s.')).toMatch(
+      /## Round 4[\s\S]*Your last words in it were: Now I fix the title at 12 s\./,
+    )
+  })
+
+  it('says only that the round ended when the author said nothing', () => {
+    expect(unsubmittedRound(2, '')).not.toMatch(/last words/)
   })
 })

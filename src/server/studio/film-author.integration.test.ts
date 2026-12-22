@@ -86,3 +86,22 @@ describe('the film author folder', () => {
     })
   }, 120_000)
 })
+
+describe('a file tool of the film author', () => {
+  it('answers each change with the new size and hash of the file', async () => {
+    const dir = await startedFolder()
+    const edit = filmAuthorTools(dir, LIMITS).find((tool) => tool.name === 'edit_file')
+    const first = await edit?.handler({
+      path: FILM_PAGE,
+      old_string: 'DUR = 40',
+      new_string: 'DUR = 41',
+    })
+    const second = await edit?.handler({
+      path: FILM_PAGE,
+      old_string: 'DUR = 41',
+      new_string: 'DUR = 42',
+    })
+    expect(String(first)).toMatch(/index\.html is now \d+ bytes, sha256 [0-9a-f]{12}\./)
+    expect(second).not.toBe(first)
+  })
+})

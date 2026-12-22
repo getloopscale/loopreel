@@ -6,7 +6,13 @@ import { promisify } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { AuthoredFilmError, openAuthoredFilm, paintCost, renderAuthoredFilm } from './authored'
+import {
+  AuthoredFilmError,
+  measureAuthoredFilm,
+  openAuthoredFilm,
+  paintCost,
+  renderAuthoredFilm,
+} from './authored'
 
 const run = promisify(execFile)
 
@@ -118,5 +124,35 @@ describe('an authored film', () => {
     expect(costly.filteredElements).toBe(1)
     expect(cheap.msPerFrame).toBeGreaterThan(0)
     expect(costly.msPerFrameWithoutFilters).toBeGreaterThan(0)
+  }, 300_000)
+
+  it('measures a film that keeps moving as never still', async () => {
+    const dir = await filmDir(page({ duration: 3 }))
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    const measure = await measureAuthoredFilm(output)
+    expect(measure).toMatchObject({ stillShare: 0, longestStill: 0, blackRuns: 0 })
+    expect(measure.seconds).toBeCloseTo(3, 1)
+  }, 300_000)
+
+  it('measures a film whose picture never changes as still throughout', async () => {
+    const dir = await filmDir(page({ duration: 3 }).replace("+ 'px'; };", "* 0 + 'px'; };"))
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    const measure = await measureAuthoredFilm(output)
+    expect(measure.stillShare).toBe(1)
+    expect(measure.longestStill).toBeGreaterThanOrEqual(2.6)
+  }, 300_000)
+
+  it('counts a black stretch inside the film but not a fade at its ends', async () => {
+    const dark = (from: number, to: number) => `(t >= ${from} && t < ${to})`
+    const html = page({ duration: 4 }).replace(
+      'window.seek = t => {',
+      `window.seek = t => { document.body.style.visibility = (${dark(0, 0.4)} || ${dark(1.5, 2.1)}) ? 'hidden' : 'visible';`,
+    )
+    const dir = await filmDir(html.replace('background:#101010', 'background:#000'))
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    expect((await measureAuthoredFilm(output)).blackRuns).toBe(1)
   }, 300_000)
 })
