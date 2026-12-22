@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- An order can have its film made by the film author: after the script is approved, the author writes the whole film as one page in words on screen, a still of each beat goes to the storyboard gate, and the film stage renders both languages, scores them with ACE-Step, mixes them and checks overlapping lines, small text, the product's share of the screen, still time, black frames and loudness before the film gate. The order form's "Made by" choice picks it; the storyboard crew stays the default (#16)
 - Open a film's review frames and select a timestamp to inspect that moment in the player (#13)
 
 - A scene can scroll a list of a product screen on camera: the screen builder marks the list, drawing a screen also draws all its rows to a still of their own, and the rows move up inside the list until the row the shot needs rests near its top, while the header and the rest of the screen hold still, in each language (#10)

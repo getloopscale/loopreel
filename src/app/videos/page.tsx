@@ -4,11 +4,13 @@ import { Link, Metadata } from 'loopzero/client'
 import { useNavigate } from 'react-router'
 
 import {
+  filmMethodSchema,
   formatOf,
   narrationSchema,
   VIDEO_KINDS,
   videoFormatSchema,
   videoKindSchema,
+  type FilmMethod,
   type Narration,
   type VideoFormat,
   type VideoKind,
@@ -74,8 +76,11 @@ function OrderForm() {
   const navigate = useNavigate()
   const [productName, setProductName] = useState('')
   const [kind, setKind] = useState<VideoKind>('launch')
+  const [method, setMethod] = useState<FilmMethod>('storyboard')
   const [narration, setNarration] = useState<Narration>('voice')
   const [format, setFormat] = useState<VideoFormat>('landscape')
+  // The film author writes in words on screen, at 16:9.
+  const byAuthor = method === 'author'
   const [brief, setBrief] = useState('')
   const [autopilot, setAutopilot] = useState(true)
   const [sending, setSending] = useState(false)
@@ -91,8 +96,9 @@ function OrderForm() {
         kind,
         brief,
         autopilot,
-        narration,
-        format,
+        method,
+        narration: byAuthor ? 'none' : narration,
+        format: byAuthor ? 'landscape' : format,
       })
       void navigate(`/videos/${videoId}`)
     } catch (caught) {
@@ -140,11 +146,23 @@ function OrderForm() {
           </select>
         </label>
       </div>
+      <label className="flex flex-col gap-1.5 text-sm">
+        Made by
+        <select
+          value={method}
+          onChange={(event) => setMethod(filmMethodSchema.parse(event.target.value))}
+          className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+        >
+          <option value="storyboard">The storyboard crew: art, screens, narration, animatic</option>
+          <option value="author">The film author: one page, words on screen</option>
+        </select>
+      </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm">
           Story told by
           <select
-            value={narration}
+            disabled={byAuthor}
+            value={byAuthor ? 'none' : narration}
             onChange={(event) => setNarration(narrationSchema.parse(event.target.value))}
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
@@ -155,7 +173,8 @@ function OrderForm() {
         <label className="flex flex-col gap-1.5 text-sm">
           Format
           <select
-            value={format}
+            disabled={byAuthor}
+            value={byAuthor ? 'landscape' : format}
             onChange={(event) => setFormat(videoFormatSchema.parse(event.target.value))}
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
