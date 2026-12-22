@@ -21,6 +21,7 @@ import type { SpendLedger } from 'loopzero-sdk-budget'
 import { z } from 'zod'
 
 import { MODAL_GPU_USD, modalSandboxUsd, paidCall } from '../spend'
+import { LOUDNESS } from './voice-track'
 
 const run = promisify(execFile)
 
@@ -150,10 +151,9 @@ export async function generateScores(
   )
 }
 
-/** Integrated loudness a film's mix is brought to (online video delivery, -17 to -15 LUFS). */
-export const TARGET_LUFS = -16
-/** The highest true peak a mix may reach, in dBTP. */
-export const TRUE_PEAK_MAX = -1.5
+/** The mix is brought to the same loudness as the narrated films. */
+export const TARGET_LUFS = LOUDNESS.integrated
+export const TRUE_PEAK_MAX = LOUDNESS.truePeak
 /**
  * astats' flat factor above which a track is audibly clipped. Calibrated on the first three
  * ACE-Step tracks: the one heard as distorted measured 16.6, the two kept 0 and 5.4.
