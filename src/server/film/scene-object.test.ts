@@ -1,13 +1,9 @@
-import type {
-  ModalClientLike,
-  ModalSandbox,
-  ModalSandboxCreateParams,
-} from 'loopzero-sandbox-modal'
 import { createMemorySpendLedger, SpendCapExceededError } from 'loopzero-sdk-budget'
 import { describe, expect, it } from 'vitest'
 
 import lamp from '../../../assets/film/blender/example-lamp.json'
 import { sceneObjectSchema } from '../../shared/scene-object'
+import { fakeModal } from './fake-modal'
 import { BLENDER_SANDBOX, pngSize, renderSceneObject } from './scene-object'
 
 /** The first bytes of a PNG of the given size: signature and IHDR. */
@@ -19,79 +15,6 @@ function pngHead(width: number, height: number) {
   head.writeUInt32BE(width, 16)
   head.writeUInt32BE(height, 20)
   return head
-}
-
-async function* lines(text: string) {
-  if (text) yield text
-}
-
-/**
- * A Modal client whose one sandbox keeps files in memory and answers the Blender command with
- * `blender`. It records what the stage asked Modal for.
- */
-function fakeModal(blender: (files: Map<string, Uint8Array>) => { code: number; stderr?: string }) {
-  const seen: {
-    commands: string[][]
-    params?: ModalSandboxCreateParams
-    dockerfile: string[]
-    terminated: boolean
-  } = {
-    commands: [],
-    dockerfile: [],
-    terminated: false,
-  }
-  const files = new Map<string, Uint8Array>()
-  const sandbox: ModalSandbox = {
-    sandboxId: 'sb-test',
-    filesystem: {
-      writeBytes: async (data, path) => void files.set(path, data),
-      readBytes: async (path) => {
-        const data = files.get(path)
-        if (!data) throw new Error(`no such file ${path}`)
-        return data
-      },
-    },
-    poll: async () => (seen.terminated ? 0 : null),
-    exec: async (command) => {
-      seen.commands.push(command)
-      const answer = command.join(' ').includes('/opt/blender/blender')
-        ? blender(files)
-        : { code: 0 }
-      return {
-        stdout: lines(''),
-        stderr: lines(answer.stderr ?? ''),
-        wait: async () => answer.code,
-      }
-    },
-    terminate: async () => {
-      seen.terminated = true
-    },
-  }
-  const image = {
-    dockerfileCommands(commands: string[]) {
-      seen.dockerfile.push(...commands)
-      return image
-    },
-  }
-  const client: ModalClientLike = {
-    apps: { fromName: async () => ({}) },
-    images: { fromRegistry: () => image },
-    secrets: { fromName: async () => ({}) },
-    volumes: { fromName: async () => ({}) },
-    sandboxes: {
-      create: async (_app, _image, params) => {
-        seen.params = params
-        return sandbox
-      },
-      fromId: async () => sandbox,
-    },
-    functions: {
-      fromName: async () => {
-        throw new Error('not used')
-      },
-    },
-  }
-  return { client, seen, files }
 }
 
 const object = sceneObjectSchema.parse(lamp)
@@ -143,7 +66,7 @@ describe('pngSize', () => {
 
 describe('renderSceneObject', () => {
   it('renders in a sandbox with no network and ends it afterwards', async () => {
-    const modal = fakeModal((files) => {
+    const modal = fakeModal('/opt/blender/blender', (files) => {
       files.set('/work/object.png', pngHead(1100, 1240))
       return { code: 0 }
     })
@@ -157,7 +80,7 @@ describe('renderSceneObject', () => {
   })
 
   it("hands Blender the description it validated and LoopReel's own builder", async () => {
-    const modal = fakeModal((files) => {
+    const modal = fakeModal('/opt/blender/blender', (files) => {
       files.set('/work/object.png', pngHead(1100, 1240))
       return { code: 0 }
     })
@@ -176,7 +99,10 @@ describe('renderSceneObject', () => {
   })
 
   it("names Blender's error and still ends the sandbox", async () => {
-    const modal = fakeModal(() => ({ code: 2, stderr: "object.py: part 3 is a 'cone'" }))
+    const modal = fakeModal('/opt/blender/blender', () => ({
+      code: 2,
+      stderr: "object.py: part 3 is a 'cone'",
+    }))
     await expect(
       renderSceneObject(object, { client: modal.client, ledger: createMemorySpendLedger() }),
     ).rejects.toThrow("Blender exited with 2:\nobject.py: part 3 is a 'cone'")
@@ -184,7 +110,7 @@ describe('renderSceneObject', () => {
   })
 
   it('refuses a still of the wrong size', async () => {
-    const modal = fakeModal((files) => {
+    const modal = fakeModal('/opt/blender/blender', (files) => {
       files.set('/work/object.png', pngHead(550, 620))
       return { code: 0 }
     })
@@ -196,7 +122,7 @@ describe('renderSceneObject', () => {
   it('refuses before any sandbox exists when the month has no room left', async () => {
     const ledger = createMemorySpendLedger()
     await ledger.reserve({ key: 'modal', costUsd: 19.8 }, { capUsd: 20, period: 'utc-month' })
-    const modal = fakeModal(() => ({ code: 0 }))
+    const modal = fakeModal('/opt/blender/blender', () => ({ code: 0 }))
     await expect(renderSceneObject(object, { client: modal.client, ledger })).rejects.toThrow(
       SpendCapExceededError,
     )
@@ -205,7 +131,7 @@ describe('renderSceneObject', () => {
 
   it('records what the sandbox ran, not its whole lifetime', async () => {
     const ledger = createMemorySpendLedger()
-    const modal = fakeModal((files) => {
+    const modal = fakeModal('/opt/blender/blender', (files) => {
       files.set('/work/object.png', pngHead(1100, 1240))
       return { code: 0 }
     })
@@ -218,7 +144,10 @@ describe('renderSceneObject', () => {
 
   it('records the time a failed render ran', async () => {
     const ledger = createMemorySpendLedger()
-    const modal = fakeModal(() => ({ code: 1, stderr: 'Segmentation fault' }))
+    const modal = fakeModal('/opt/blender/blender', () => ({
+      code: 1,
+      stderr: 'Segmentation fault',
+    }))
     // A clock that moves 30 s each time it is read: the render failed 30 s after it started.
     let ms = 0
     const now = () => (ms += 30_000)

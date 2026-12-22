@@ -105,6 +105,9 @@ async function settle(
  */
 export const MODAL_SANDBOX_USD = { perCoreSecond: 0.00003942, perGibSecond: 0.00000667 }
 
+/** Modal's GPU prices per second, read from modal.com/pricing on 2026-12-22. */
+export const MODAL_GPU_USD = { L4: 0.000206 } as const
+
 /** What a Modal sandbox of `cpu` cores and `memoryMiB` costs for `seconds`. */
 export function modalSandboxUsd(seconds: number, cpu: number, memoryMiB: number): number {
   const perSecond =
