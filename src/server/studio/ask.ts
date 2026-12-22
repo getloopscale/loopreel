@@ -8,7 +8,7 @@ import {
   createResultCapture,
   NoResultSubmittedError,
 } from 'loopzero-agents'
-import { Provider } from 'loopzero-sdk'
+import { Provider, type CustomTool } from 'loopzero-sdk'
 import { resolveProvider } from 'loopzero/server/agent'
 import type { AskBot } from 'loopzero-team'
 import { z } from 'zod'
@@ -137,6 +137,17 @@ export async function runStudioBot<T>(input: {
   schema: z.ZodType<T>
   /** The name of the tool the bot submits with, such as `submit_brief`. */
   submitWith: string
+  /** Tools the bot works with before it submits, such as the film author's file tools. */
+  tools?: CustomTool[]
+  /** Model turns the bot may take; a bot that works with tools needs many. Default 4. */
+  turns?: number
+  /** The most the whole run may cost, in US dollars. Default: one answer's budget. */
+  budgetUsd?: number
+  /**
+   * Checks a submission the schema accepted against the world, such as rendering the film it
+   * points at. Every problem it returns sends the submission back to the bot to fix.
+   */
+  beforeSubmit?: (submission: unknown) => Promise<string[]>
   signal?: AbortSignal
 }): Promise<T> {
   const capture = createResultCapture(input.schema, {
@@ -144,11 +155,13 @@ export async function runStudioBot<T>(input: {
     stopOnSubmit: true,
   })
   const task = `${input.task}\n\nFinish by calling ${input.submitWith} with your work.`
-  const { runner, apiKey } = await botRunner(input.handle, task, 4)
+  const { runner, apiKey } = await botRunner(input.handle, task, input.turns ?? 4)
   const run = await runner.run(input.message, {
     apiKey,
-    budget: BUDGET_PER_ANSWER_USD,
-    sdkTools: [capture.tool],
+    budget: input.budgetUsd ?? BUDGET_PER_ANSWER_USD,
+    sdkTools: [...(input.tools ?? []), gated(capture.tool, input.beforeSubmit)],
+    // A long run meets the odd 5xx or rate limit; a round that fails to start is asked again.
+    ...(input.tools?.length ? { retry: { retries: 3, initialDelayMs: 5_000 } } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   })
   try {
@@ -156,6 +169,23 @@ export async function runStudioBot<T>(input: {
   } catch (error) {
     if (!(error instanceof NoResultSubmittedError)) throw error
     throw new BotDidNotSubmitError(input.handle, input.submitWith, run.response, error)
+  }
+}
+
+/** `tool` refusing a call while `check` still finds problems, with the problems as the reason. */
+export function gated(
+  tool: CustomTool,
+  check: ((submission: unknown) => Promise<string[]>) | undefined,
+): CustomTool {
+  if (!check) return tool
+  return {
+    ...tool,
+    handler: async (input, ctx) => {
+      const problems = await check(input)
+      if (problems.length > 0)
+        throw new Error(`Not submitted; fix these first:\n- ${problems.join('\n- ')}`)
+      return tool.handler(input, ctx)
+    },
   }
 }
 

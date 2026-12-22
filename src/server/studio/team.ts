@@ -187,6 +187,15 @@ export const studio = defineTeam({
       ),
     },
     {
+      handle: 'film-author',
+      name: 'Film author',
+      role: 'Writes the whole film as one page and fixes it frame by frame',
+      instructions: specialist(
+        'film author',
+        'You write the whole film as one HTML page, camera, motion and type included, and you look at your own frames and fix them until the film holds.',
+      ),
+    },
+    {
       handle: 'sound',
       name: 'Sound designer',
       role: 'Mixes music, effects and voice',

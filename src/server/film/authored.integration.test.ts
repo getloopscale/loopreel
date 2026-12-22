@@ -1,0 +1,122 @@
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+import { describe, expect, it } from 'vitest'
+
+import { AuthoredFilmError, openAuthoredFilm, paintCost, renderAuthoredFilm } from './authored'
+
+const run = promisify(execFile)
+
+/**
+ * A film written the way the film author writes one: a page that draws any instant from `t`
+ * alone, declares itself in `window.FILM` and says when it is ready. A square crosses the frame
+ * and its label shows the language the page was opened in.
+ */
+function page(options: { duration?: number; ready?: boolean; fetches?: boolean } = {}): string {
+  const { duration = 2, ready = true, fetches = false } = options
+  return `<!DOCTYPE html><html><body style="margin:0;background:#101010">
+<div id="box" style="position:absolute;top:440px;width:200px;height:200px;background:#ff6a3d"></div>
+<div id="lang" style="position:absolute;top:40px;left:40px;color:#fff;font:40px sans-serif"></div>
+<script>
+const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
+document.getElementById('lang').textContent = lang;
+window.FILM = { duration: ${duration}, fps: 60 };
+window.seek = t => { document.getElementById('box').style.left = (t / ${duration}) * 1720 + 'px'; };
+${fetches ? "fetch('https://example.com/beacon').catch(() => {});" : ''}
+${ready ? 'window.seek(0); window.READY = true;' : ''}
+</script></body></html>`
+}
+
+async function filmDir(html: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'authored-'))
+  await writeFile(join(dir, 'index.html'), html)
+  return dir
+}
+
+describe('an authored film', () => {
+  it('draws the same picture for an instant whatever was drawn before it', async () => {
+    const dir = await filmDir(page())
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      const direct = await film.frame(0.5)
+      await film.frame(1.8)
+      const after = await film.frame(0.5)
+      expect(after.equals(direct)).toBe(true)
+      expect((await film.frame(1.5)).equals(direct)).toBe(false)
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
+  it('opens in the language it is asked for', async () => {
+    const dir = await filmDir(page())
+    const english = await openAuthoredFilm(join(dir, 'index.html'), 'en-US')
+    const portuguese = await openAuthoredFilm(join(dir, 'index.html'), 'pt-BR')
+    try {
+      expect((await english.frame(1)).equals(await portuguese.frame(1))).toBe(false)
+    } finally {
+      await english.close()
+      await portuguese.close()
+    }
+  }, 120_000)
+
+  it('refuses a page that never says it is ready', async () => {
+    const dir = await filmDir(page({ ready: false }))
+    await expect(openAuthoredFilm(join(dir, 'index.html'), undefined, 2_000)).rejects.toThrow(
+      AuthoredFilmError,
+    )
+  }, 120_000)
+
+  it('refuses a page whose declared length is out of range', async () => {
+    const dir = await filmDir(page({ duration: 400 }))
+    await expect(openAuthoredFilm(join(dir, 'index.html'))).rejects.toThrow(/duration 400/)
+  }, 120_000)
+
+  it('reaches nothing outside its own folder', async () => {
+    const dir = await filmDir(page({ fetches: true }))
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      expect(film.blockedRequests()).toContain('https://example.com/beacon')
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
+  it('renders every frame at 60 fps, split across workers, with motion blur', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 2 })
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-count_frames',
+      '-show_entries',
+      'stream=width,height,r_frame_rate,nb_read_frames',
+      '-of',
+      'json',
+      output,
+    ])
+    const [stream] = JSON.parse(stdout).streams
+    expect(stream).toMatchObject({ width: 1920, height: 1080, r_frame_rate: '60/1' })
+    expect(Number(stream.nb_read_frames)).toBe(120)
+    expect((await readFile(output)).length).toBeGreaterThan(0)
+  }, 300_000)
+
+  it('times how long a frame takes to paint, with and without filters', async () => {
+    const plain = await filmDir(page())
+    const blurred = await filmDir(
+      page().replace('background:#ff6a3d"', 'background:#ff6a3d;filter:blur(40px)"'),
+    )
+    const cheap = await paintCost(join(plain, 'index.html'))
+    const costly = await paintCost(join(blurred, 'index.html'))
+    expect(cheap.filteredElements).toBe(0)
+    expect(costly.filteredElements).toBe(1)
+    expect(cheap.msPerFrame).toBeGreaterThan(0)
+    expect(costly.msPerFrameWithoutFilters).toBeGreaterThan(0)
+  }, 300_000)
+})
