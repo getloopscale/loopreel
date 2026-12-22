@@ -28,6 +28,15 @@ export const NARRATIONS = ['voice', 'none'] as const
 export const narrationSchema = z.enum(NARRATIONS)
 export type Narration = z.infer<typeof narrationSchema>
 
+/**
+ * How the film is made after the script is approved: "storyboard" by the art director, screen
+ * builder, narrator and animatic stages, or "author" by the film author, who writes the whole film
+ * as one page in words on screen and is scored and rendered from it. Unset, "storyboard".
+ */
+export const FILM_METHODS = ['storyboard', 'author'] as const
+export const filmMethodSchema = z.enum(FILM_METHODS)
+export type FilmMethod = z.infer<typeof filmMethodSchema>
+
 /** Every video ships in both languages. */
 export const VIDEO_LANGUAGES = ['pt-BR', 'en-US'] as const
 export const videoLanguageSchema = z.enum(VIDEO_LANGUAGES)
@@ -53,8 +62,13 @@ export const videoRequestSchema = z.object({
   autopilot: z.boolean().default(true),
   narration: narrationSchema.optional(),
   format: videoFormatSchema.optional(),
+  method: filmMethodSchema.optional(),
 })
 export type VideoRequest = z.infer<typeof videoRequestSchema>
+
+/** How the requested film is made: the method asked for, or the storyboard stages. */
+export const methodOf = (request: Pick<VideoRequest, 'method'>): FilmMethod =>
+  request.method ?? 'storyboard'
 
 /** Whether a requested film is narrated: unset, as in every video ordered before the choice, it is. */
 export const narrationOf = (request: Pick<VideoRequest, 'narration'>): Narration =>

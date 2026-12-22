@@ -22,6 +22,7 @@ import {
   gateDecisionSchema,
   scriptSchema,
   videoLanguageSchema,
+  methodOf,
   videoRequestSchema,
   type ApprovalGate,
   type Brief,
@@ -127,6 +128,28 @@ export const filmReviewSchema = z.object({
 })
 export type FilmReview = z.infer<typeof filmReviewSchema>
 
+/**
+ * A film written by the film author: its beats as the author submitted them, what the author left
+ * open, the folder of its page in the video's files, and a still of each beat in each language.
+ */
+export const authoredSchema = z.object({
+  title: z.string(),
+  beats: z.array(
+    z.object({ start: z.number().nonnegative(), end: z.number().positive(), text: z.string() }),
+  ),
+  open: z.array(z.string()),
+  dir: z.string(),
+  stills: z.array(
+    z.object({
+      language: videoLanguageSchema,
+      beat: z.number().int().nonnegative(),
+      at: z.number(),
+      file: z.string(),
+    }),
+  ),
+})
+export type Authored = z.infer<typeof authoredSchema>
+
 /** One answer a gate received, kept so the next stage can read the notes and the owner the history. */
 export const recordedDecisionSchema = z.intersection(
   gateDecisionSchema,
@@ -148,6 +171,8 @@ export const videoStateSchema = z.object({
   sound: soundSchema.optional(),
   render: renderResultSchema.optional(),
   review: filmReviewSchema.optional(),
+  /** The film author's film, when the request asked for the author's method. */
+  authored: authoredSchema.optional(),
   decisions: z.array(recordedDecisionSchema),
   /** Set when the video ends: the film was approved, or a gate rejected it. */
   outcome: z.enum(['approved', 'rejected']).optional(),
@@ -184,6 +209,27 @@ export interface VideoStages {
   render(state: VideoState, ctx: StepContext): Promise<RenderResult>
   /** Creative director: checks the film against the brief and the rules before the gate. */
   review(state: VideoState, ctx: StepContext): Promise<FilmReview>
+  /** Film author: writes the whole film as one page from the brief and the script. */
+  authorFilm?(state: VideoState, ctx: StepContext): Promise<Authored>
+  /** Renders the authored film in both languages, scores and mixes it, and checks it. */
+  finishAuthoredFilm?(
+    state: VideoState,
+    ctx: StepContext,
+  ): Promise<{ render: RenderResult; review: FilmReview }>
+}
+
+/** A video ordered by the author's method, on a studio that has no film author. */
+export class MissingFilmAuthorError extends Error {
+  constructor(videoId: string) {
+    super(`video ${videoId} asks for the author's method, but this studio has no film author`)
+    this.name = 'MissingFilmAuthorError'
+  }
+}
+
+function authorOf(stages: VideoStages, state: VideoState) {
+  const { authorFilm, finishAuthoredFilm } = stages
+  if (!authorFilm || !finishAuthoredFilm) throw new MissingFilmAuthorError(state.request.videoId)
+  return { authorFilm, finishAuthoredFilm }
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
@@ -317,6 +363,8 @@ export function createMakeVideoWorkflow(options: {
     'approve-storyboard': {
       id: 'build-storyboard',
       work: async (state, ctx) => {
+        if (methodOf(state.request) === 'author')
+          return { authored: await authorOf(stages, state).authorFilm(state, ctx) }
         const artDirection = await stages.directArt(state, ctx)
         const screens = await stages.buildScreens({ ...state, artDirection }, ctx)
         const narrations = await Promise.all(
@@ -335,6 +383,15 @@ export function createMakeVideoWorkflow(options: {
     'approve-film': {
       id: 'make-film',
       work: async (state, ctx) => {
+        if (methodOf(state.request) === 'author') {
+          const author = authorOf(stages, state)
+          const last = state.decisions.at(-1)
+          const sentBack = last?.gate === 'approve-film' && last.decision === 'revise'
+          const authored =
+            sentBack || !state.authored ? await author.authorFilm(state, ctx) : state.authored
+          const finished = await author.finishAuthoredFilm({ ...state, authored }, ctx)
+          return { authored, ...finished }
+        }
         // A film sent back is fixed in its scenes: rendering the same animatic again changes
         // nothing, so the motion designer gets the notes first.
         const last = state.decisions.at(-1)

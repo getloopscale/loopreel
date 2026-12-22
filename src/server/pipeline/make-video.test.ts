@@ -17,6 +17,7 @@ import {
 import {
   sampleAnimatic,
   sampleArtDirection,
+  sampleAuthored,
   sampleBrief,
   sampleComposition,
   sampleNarration,
@@ -55,6 +56,8 @@ function recordingStages() {
     designSound: recorded('sound', sampleSound),
     render: recorded('render', sampleRender),
     review: recorded('review', sampleReview),
+    authorFilm: recorded('author', sampleAuthored),
+    finishAuthoredFilm: recorded('finish-authored', { render: sampleRender, review: sampleReview }),
   }
   return { stages, calls, notesSeen }
 }
@@ -76,9 +79,9 @@ async function waitingAt(workflow: { listRuns: Workflow['listRuns'] }, runId: st
   return run?.status === 'suspended' ? run.currentStepId : undefined
 }
 
-async function started(stages: VideoStages) {
+async function started(stages: VideoStages, order: Partial<VideoRequest> = {}) {
   const workflow = createMakeVideoWorkflow({ stages, persistence: memory })
-  const input = request()
+  const input = { ...request(), ...order }
   await workflow.run(input, { runId: input.videoId })
   const runId = input.videoId
   const answer = (payload: GateDecision) => Workflow.resume({ workflow, runId, payload })
@@ -298,5 +301,57 @@ describe('make-video workflow', () => {
 
     expect(await waitingAt(restarted, input.videoId)).toBe('approve-script-r1')
     expect(calls).toEqual(['script'])
+  })
+})
+
+describe('make-video workflow, written by the film author', () => {
+  const byAuthor = { method: 'author' } as const
+
+  it('has the author write the film before the storyboard review, and nothing else', async () => {
+    const { stages, calls } = recordingStages()
+    const video = await started(stages, byAuthor)
+    await video.answer(approve)
+
+    await video.answer(approve)
+
+    expect(await video.at()).toBe('approve-storyboard-r1')
+    expect(calls.slice(2)).toEqual(['author'])
+  })
+
+  it('finishes the authored film for the film review', async () => {
+    const { stages, calls } = recordingStages()
+    const video = await started(stages, byAuthor)
+    for (let gate = 0; gate < 3; gate++) await video.answer(approve)
+
+    const done = await video.answer(approve)
+
+    const state = videoStateSchema.parse(done.output)
+    expect(calls.slice(-1)).toEqual(['finish-authored'])
+    expect(state.authored?.title).toBe(sampleAuthored.title)
+    expect(state.render).toEqual(sampleRender)
+    expect(state.outcome).toBe('approved')
+  })
+
+  it('hands the author the notes when the film is sent back, then finishes it again', async () => {
+    const { stages, calls, notesSeen } = recordingStages()
+    const video = await started(stages, byAuthor)
+    for (let gate = 0; gate < 3; gate++) await video.answer(approve)
+
+    await video.answer(revise('The second line covers the first.'))
+
+    expect(await video.at()).toBe('approve-film-r2')
+    expect(calls.slice(-2)).toEqual(['author', 'finish-authored'])
+    expect(notesSeen).toContain('author:The second line covers the first.')
+  })
+
+  it('fails clearly when the studio has no film author', async () => {
+    const { stages } = recordingStages()
+    const video = await started({ ...stages, authorFilm: undefined }, byAuthor)
+    await video.answer(approve)
+
+    const run = await video.answer(approve)
+
+    expect(run.status).toBe('failed')
+    expect(run.error?.name).toBe('MissingFilmAuthorError')
   })
 })

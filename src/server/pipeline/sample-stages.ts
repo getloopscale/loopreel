@@ -5,6 +5,7 @@ import { timelineOf } from '../film/plan.js'
 import {
   pendingStages,
   type Animatic,
+  type Authored,
   type CompositionResult,
   type FilmReview,
   type RenderResult,
@@ -155,6 +156,17 @@ export const sampleRender: RenderResult = {
 export const sampleReview: FilmReview = {
   films: VIDEO_LANGUAGES.map((language) => ({ language, frames: [] })),
   problems: [],
+}
+
+export const sampleAuthored: Authored = {
+  title: 'Acme Queue: nobody waits blind',
+  beats: [
+    { start: 0, end: 5, text: 'The pain: a queue nobody can see.' },
+    { start: 5, end: 20, text: 'The turn: the queue on one screen.' },
+  ],
+  open: [],
+  dir: 'authored',
+  stills: [],
 }
 
 export const sampleStages: VideoStages = {
