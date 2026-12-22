@@ -2,8 +2,8 @@ import type { ArtDirection, Brief, DirectedArt, Script, VideoLanguage } from '..
 import type { Scene } from '../../shared/scene.js'
 import { VIDEO_LANGUAGES } from '../../shared/video.js'
 import { timelineOf } from '../methods/storyboard/plan.js'
+import { pendingStages, type VideoStages } from './workflow.js'
 import {
-  pendingStages,
   type Animatic,
   type Authored,
   type CompositionResult,
@@ -11,8 +11,7 @@ import {
   type RenderResult,
   type SoundResult,
   type NarrationResult,
-  type VideoStages,
-} from './workflow.js'
+} from './state.js'
 
 /** A brief as the strategist returns it, for tests that need one without a model. */
 export const sampleBrief: Brief = {

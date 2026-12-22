@@ -3,17 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type { StepContext } from 'loopzero-sdk/workflow'
 import { describe, expect, it } from 'vitest'
 
-import type { RecordedDecision, VideoState } from './workflow.js'
+import type { RecordedDecision, VideoState } from './state.js'
 import { scriptSchema } from '../../shared/video.js'
 import { sampleBrief, sampleScript } from './sample-stages.js'
-import {
-  createStudioStages,
-  MissingBriefError,
-  notesInForce,
-  revisionNotes,
-  UNVOICED_SCRIPT,
-  type RunBot,
-} from './stages.js'
+import { createStudioStages, MissingBriefError, UNVOICED_SCRIPT } from './stages.js'
+import { notesInForce, revisionNotes, type RunBot } from '../studio/team/notes.js'
 import { GATE_CRITERIA } from '../studio/team/team.js'
 
 /** A bot runner that returns `answer` and keeps every task it was given. */

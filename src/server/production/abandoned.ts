@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { z } from 'zod'
 
-import { VIDEO_DIR, videoDirOf, writeWhole } from './video-files.js'
+import { VIDEO_DIR, videoDirOf, writeWhole } from '../platform/video-files.js'
 
 /** The file in a video's folder that says its job gave up on it. */
 export const ABANDONED_FILE = 'abandoned.json'

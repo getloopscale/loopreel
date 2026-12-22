@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { Scene } from '../../../shared/scene'
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import {
   sampleArtDirection,
   sampleBrief,
@@ -23,7 +23,7 @@ import {
   type SheetOf,
 } from './animatic'
 import { CLOSE_UP_FRAMING, GATE_CRITERIA } from '../../studio/team/team'
-import type { RunBot } from '../../production/stages'
+import type { RunBot } from '../../studio/team/notes'
 
 const ctx = { signal: new AbortController().signal }
 

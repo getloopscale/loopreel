@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { SpokenBatch } from 'loopzero-sdk-tools/voice'
 import { describe, expect, it } from 'vitest'
 
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import { sampleScript } from '../../production/sample-stages'
 import {
   DEFAULT_VOICE_ID,

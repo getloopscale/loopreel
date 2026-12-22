@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { VIDEO_LANGUAGES } from '../../shared/video'
-import type { VideoState } from './workflow'
+import type { VideoState } from './state'
 import { materialOf } from './review-material'
 import { sampleAuthored } from './sample-stages'
 

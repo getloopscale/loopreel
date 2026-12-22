@@ -20,11 +20,11 @@ import {
 import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
 import { floorProblems, measureFilm } from '../director/floor'
 import { mixScore } from '../composer/ace-step'
-import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/workflow'
-import { videoDirOf } from '../../production/video-files'
+import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
+import { videoDirOf } from '../../platform/video-files'
 import { checkFilm, FILM_PAGE, type AuthoredFilm, type FilmLimits } from './film-author'
 import type { ComposeScore } from '../composer/elevenlabs-score'
-import { notesInForce } from '../../production/stages'
+import { notesInForce } from '../team/notes'
 
 const run = promisify(execFile)
 

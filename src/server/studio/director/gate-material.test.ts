@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { gateImages, gatePictures, MAX_GATE_IMAGES, reviewPictures } from './gate-material'
 import { VIDEO_LANGUAGES } from '../../../shared/video'
 import { sampleAnimatic, sampleAuthored } from '../../production/sample-stages'
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 
 const videoId = '0b6c1f5e-8a1d-4c3e-9f3a-2d7b9e1c4a55'
 

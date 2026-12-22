@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 
 import { loudnessOf } from '../composer/ace-step'
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './stages'
 import { FILM_PAGE } from './film-author'
 

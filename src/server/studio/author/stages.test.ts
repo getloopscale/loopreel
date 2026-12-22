@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { describe, expect, it } from 'vitest'
 
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
 import { authorBriefOf } from './stages'
 

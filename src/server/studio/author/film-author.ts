@@ -21,7 +21,7 @@ import { z } from 'zod'
 import { authoredStills, openAuthoredFilm, paintCost } from '@loopreel/render'
 import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
 import { FILM_AUTHOR_CRAFT } from './craft'
-import { asData } from '../../production/stages'
+import { asData } from '../team/notes'
 import { CueError, cuesOf } from '../sound/cues'
 
 const run = promisify(execFile)

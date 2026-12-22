@@ -1,7 +1,7 @@
 import type { Workflow } from 'loopzero-sdk/workflow'
 
 import { VIDEO_LANGUAGES } from '../../shared/video'
-import { videoStateSchema, type Authored, type VideoState } from './workflow'
+import { videoStateSchema, type Authored, type VideoState } from './state'
 
 /** The URL of one of a video's files. */
 export const fileUrl = (videoId: string, file: string) => `/api/videos/${videoId}/files/${file}`

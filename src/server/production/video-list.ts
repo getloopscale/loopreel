@@ -5,7 +5,7 @@ import type { Workflow } from 'loopzero-sdk/workflow'
 import { z } from 'zod'
 
 import { videoRequestSchema, type VideoRequest, type VideoSummary } from '../../shared/video.js'
-import { VIDEO_DIR, videoDirOf, writeWhole } from './video-files.js'
+import { VIDEO_DIR, videoDirOf, writeWhole } from '../platform/video-files.js'
 import { videoStatus } from './video-status.js'
 
 /** The file in a video's folder that records its order. */

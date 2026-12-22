@@ -8,11 +8,11 @@ import {
   type DirectedArt,
   type Script,
 } from '../../../shared/video'
-import type { VideoState } from '../../production/workflow'
-import { videoDirOf, writeWhole } from '../../production/video-files'
+import type { VideoState } from '../../production/state'
+import { videoDirOf, writeWhole } from '../../platform/video-files'
 import type { ObjectBrief } from './object-design'
 import { MissingScriptError } from '../../studio/team/stage-errors'
-import { asData, notesInForce, type RunBot } from '../../production/stages'
+import { asData, notesInForce, type RunBot } from '../../studio/team/notes'
 
 export { MissingScriptError }
 

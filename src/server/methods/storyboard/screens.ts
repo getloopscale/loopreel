@@ -21,11 +21,11 @@ import {
   SCREEN_MIN_TEXT_PX,
   type DrawnScreen,
 } from './screen'
-import type { VideoState } from '../../production/workflow'
-import { videoDirOf } from '../../production/video-files'
+import type { VideoState } from '../../production/state'
+import { videoDirOf } from '../../platform/video-files'
 import { ratioOf } from './animatic'
 import { MissingScriptError } from '../../studio/team/stage-errors'
-import { asData, notesInForce, type RunBot } from '../../production/stages'
+import { asData, notesInForce, type RunBot } from '../../studio/team/notes'
 
 /** The most screens one film rebuilds; each state of a place is one screen. */
 export const MAX_SCREENS = 8

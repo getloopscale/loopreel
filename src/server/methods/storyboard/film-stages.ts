@@ -17,8 +17,8 @@ import type {
   RenderResult,
   SoundResult,
   VideoState,
-} from '../../production/workflow'
-import { videoDirOf } from '../../production/video-files'
+} from '../../production/state'
+import { videoDirOf } from '../../platform/video-files'
 import { type ComposeScore, scoreOf } from '../../studio/composer/elevenlabs-score'
 
 /** The tools the last stages call, real unless a test swaps one. */

@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 
 import { describe, expect, it } from 'vitest'
 
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import { sampleArtDirection, sampleScript } from '../../production/sample-stages'
 import { buildScreens, elementsMissingInPortuguese, type DrawScreen } from './screens'
-import type { RunBot } from '../../production/stages'
+import type { RunBot } from '../../studio/team/notes'
 
 const ctx = { signal: new AbortController().signal }
 

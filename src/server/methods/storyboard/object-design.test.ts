@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import lamp from '../../../../assets/film/blender/example-lamp.json'
 import { designedObjectSchema, designObject, type DesignedObject } from './object-design'
-import type { RunBot } from '../../production/stages'
+import type { RunBot } from '../../studio/team/notes'
 
 const floor: [number, number, number] = [0.66, 0.574, 0.47]
 const design = { ...lamp, floor }

@@ -13,8 +13,8 @@ import {
 import type { ModalClientLike } from 'loopzero-sandbox-modal'
 
 import { renderSceneObject, type SceneObjectRender } from './scene-object'
-import type { RunBot } from '../../production/stages'
-import { asData } from '../../production/stages'
+import type { RunBot } from '../../studio/team/notes'
+import { asData } from '../../studio/team/notes'
 
 /** How far from the axis the body of an object may reach and still sit inside the default frame. */
 export const FRAME_HALF_WIDTH = 1.7

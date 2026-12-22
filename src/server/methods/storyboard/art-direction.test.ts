@@ -6,11 +6,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { artDirectionSchema, type ArtDirection } from '../../../shared/video'
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import { sampleArtDirection, sampleArtPlan, sampleScript } from '../../production/sample-stages'
 import { directArt, MissingScriptError, type RenderObject } from './art-direction'
 import type { ObjectBrief } from './object-design'
-import type { RunBot } from '../../production/stages'
+import type { RunBot } from '../../studio/team/notes'
 
 const ctx = { signal: new AbortController().signal }
 

@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import { VIDEO_LANGUAGES, videoLanguageSchema, type ApprovalGate } from '../../../shared/video'
-import type { VideoState } from '../../production/workflow'
-import { videoDirOf } from '../../production/video-files'
+import type { VideoState } from '../../production/state'
+import { videoDirOf } from '../../platform/video-files'
 
 /** At most this many pictures go with one gate question. */
 export const MAX_GATE_IMAGES = 24

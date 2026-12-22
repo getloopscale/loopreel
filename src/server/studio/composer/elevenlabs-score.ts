@@ -11,7 +11,7 @@ import {
   MediaGenerationFailure,
 } from 'loopzero-sdk-tools/media-generation'
 
-import { VIDEO_DIR, videoDirOf, writeWhole } from '../../production/video-files'
+import { VIDEO_DIR, videoDirOf, writeWhole } from '../../platform/video-files'
 import { paidCall, spendLedger } from '../../platform/spend'
 import { narrationSettings } from '../narrator/narration'
 

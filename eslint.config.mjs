@@ -54,4 +54,24 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The bots sit under the production line that runs them: they read the state contract and
+    // nothing else of production/, so the workflow can change without touching a bot.
+    files: ['src/server/studio/**/*.ts', 'src/server/methods/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: 'production/(?!state$)',
+              message:
+                'A bot reads production/state only; the workflow imports the bots, not the reverse.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )

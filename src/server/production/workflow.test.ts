@@ -7,13 +7,8 @@ import { Workflow, type WorkflowPersistenceOptions } from 'loopzero-sdk/workflow
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { MAX_REVISIONS, type GateDecision, type VideoRequest } from '../../shared/video.js'
-import {
-  createMakeVideoWorkflow,
-  gateAt,
-  videoStateSchema,
-  type VideoStages,
-  type VideoState,
-} from './workflow.js'
+import { createMakeVideoWorkflow, type VideoStages } from './workflow.js'
+import { gateAt, videoStateSchema, type VideoState } from './state.js'
 import {
   sampleAnimatic,
   sampleArtDirection,

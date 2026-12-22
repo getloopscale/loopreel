@@ -10,8 +10,7 @@ import {
 import { z } from 'zod'
 
 import { gateDecisionSchema, type ApprovalGate, type GateDecision } from '../../../shared/video'
-import { gateAt, videoStateSchema } from '../../production/workflow'
-import { UnknownWaitingStepError } from '../../production/video-status'
+import { gateAt, UnknownWaitingStepError, videoStateSchema } from '../../production/state'
 import { reviewContext } from './review-context'
 import { reviewPictures } from './gate-material'
 import { studio, type StudioBot } from '../team/team'

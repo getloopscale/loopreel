@@ -5,7 +5,8 @@ import { createInMemoryTeamStore, type AskBot, type TeamStore } from 'loopzero-t
 import { describe, expect, it } from 'vitest'
 
 import { type GateDecision, type VideoRequest } from '../../../shared/video.js'
-import { createMakeVideoWorkflow, videoStateSchema } from '../../production/workflow.js'
+import { createMakeVideoWorkflow } from '../../production/workflow.js'
+import { videoStateSchema } from '../../production/state.js'
 import { sampleStages } from '../../production/sample-stages.js'
 import {
   createStudioRuntime,

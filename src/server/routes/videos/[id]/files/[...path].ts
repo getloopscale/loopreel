@@ -5,7 +5,7 @@ import { route } from 'loopzero/server/define'
 import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
-import { videoDirOf } from '../../../../production/video-files'
+import { videoDirOf } from '../../../../platform/video-files'
 
 /** What a video's files may be named: a file at the top or in one film folder, nothing else. */
 export const VIDEO_FILE =

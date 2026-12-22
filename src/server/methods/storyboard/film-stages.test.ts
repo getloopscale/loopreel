@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { FilmMeasure } from '../../studio/director/floor'
-import type { VideoState } from '../../production/workflow'
+import type { VideoState } from '../../production/state'
 import {
   sampleAnimatic,
   sampleNarration,
@@ -15,7 +15,7 @@ import {
   sampleScript,
   sampleSound,
 } from '../../production/sample-stages'
-import { videoDirOf } from '../../production/video-files'
+import { videoDirOf } from '../../platform/video-files'
 import {
   designSound,
   FILM_COMMENT,

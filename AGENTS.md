@@ -31,7 +31,7 @@ src/app/            frontend, the only half that reaches a browser
 src/server/         backend, never leaves the machine
   agents/           the chat agent, its tools, prompts, skills and hooks
   routes/ jobs/ crons/   thin entry points: HTTP, queued jobs, schedules
-  production/       the workflow of a video, its state, its files and the wiring of every stage
+  production/       the workflow of a video and the wiring of every stage; bots read only state.ts
   studio/           the bots, one folder per craft
     team/           what every bot shares: the model, the story method, the team brief
     director/       the creative director who judges each gate, and the film's mechanical floor
@@ -40,7 +40,7 @@ src/server/         backend, never leaves the machine
     sound/          the sound effects at the page's cues
     narrator/       the narration and its track
   methods/storyboard/   the older storyboard crew and its HyperFrames renderer
-  platform/         Modal and the spend ledger
+  platform/         Modal, the spend ledger and where each video's files are kept
 src/shared/         contracts both sides import
 .loopzero/          agent context read at runtime (no rebuild)
 ```

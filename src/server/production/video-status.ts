@@ -1,17 +1,11 @@
 import type { Workflow } from 'loopzero-sdk/workflow'
 
 import type { VideoRequest, VideoStatus } from '../../shared/video.js'
-import { VIDEO_DIR } from './video-files.js'
+import { VIDEO_DIR } from '../platform/video-files.js'
 import { abandonedOf } from './abandoned.js'
-import { gateAt, videoStateSchema } from './workflow.js'
+import { gateAt, UnknownWaitingStepError, videoStateSchema } from './state.js'
 
 /** A waiting step that is not a review: the workflow and this reader disagree about its shape. */
-export class UnknownWaitingStepError extends Error {
-  constructor(videoId: string, stepId: string) {
-    super(`video ${videoId} waits at step "${stepId}", which is not a gate review`)
-    this.name = 'UnknownWaitingStepError'
-  }
-}
 
 /** A run that is neither listed nor finished with an outcome: its history and its listing disagree. */
 export class UnfinishedRunError extends Error {

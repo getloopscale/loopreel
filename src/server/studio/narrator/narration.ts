@@ -10,9 +10,9 @@ import {
 } from 'loopzero-sdk-tools/voice'
 
 import { narrationOf, type VideoLanguage } from '../../../shared/video'
-import type { NarrationResult, VideoState } from '../../production/workflow'
+import type { NarrationResult, VideoState } from '../../production/state'
 import { capOf, spendLedger } from '../../platform/spend'
-import { videoDirOf, writeWhole } from '../../production/video-files'
+import { videoDirOf, writeWhole } from '../../platform/video-files'
 import { MissingScriptError } from '../team/stage-errors'
 
 /**
