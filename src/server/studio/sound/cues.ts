@@ -2,14 +2,11 @@
  * Sound cues: the instants a film page says something on screen makes a sound (a click, a
  * keystroke run, a card landing), and the effects track that plays the studio's sounds there.
  */
-import { execFile } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { promisify } from 'node:util'
 
+import { placeSounds } from 'loopzero-sdk-tools/media'
 import { z } from 'zod'
-
-const run = promisify(execFile)
 
 /** The sounds the studio keeps, each named for the action on screen that makes it. */
 export const SOUND_KINDS = [
@@ -63,8 +60,8 @@ export function cuesOf(declared: unknown, duration: number): Cue[] {
 }
 
 /**
- * Writes `output`, a 48 kHz mono WAV of `seconds`, silent except for each cue's sound starting at
- * its instant. `sounds` names the file of every kind the cues use.
+ * Writes `output`, a 48 kHz stereo WAV of `seconds`, silent except for each cue's sound starting
+ * at its instant. `sounds` names the file of every kind the cues use.
  */
 export async function effectsTrack({
   cues,
@@ -77,39 +74,12 @@ export async function effectsTrack({
   seconds: number
   output: string
 }): Promise<void> {
-  const inputs: string[] = []
-  const chains: string[] = []
-  for (const [index, cue] of cues.entries()) {
+  const placed = cues.map((cue, index) => {
     const file = sounds[cue.sound]
     if (!file) throw new CueError(`no sound file for "${cue.sound}" (cue ${index + 1})`)
-    inputs.push('-i', file)
-    const delay = Math.round(cue.t * 1000)
-    chains.push(
-      `[${index + 1}:a]aformat=sample_rates=48000:channel_layouts=mono,adelay=${delay}[c${index}]`,
-    )
-  }
-  const mix = cues.map((_, index) => `[c${index}]`).join('')
-  const filter = [
-    ...chains,
-    `[0:a]${mix}amix=inputs=${cues.length + 1}:normalize=0:duration=first[out]`,
-  ].join(';')
-  await run('ffmpeg', [
-    '-v',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    `anullsrc=r=48000:cl=mono:d=${seconds}`,
-    ...inputs,
-    '-filter_complex',
-    filter,
-    '-map',
-    '[out]',
-    '-t',
-    String(seconds),
-    output,
-  ])
+    return { file, at: cue.t }
+  })
+  await placeSounds({ sounds: placed, duration: seconds, output })
 }
 
 /** Where the studio keeps its sounds; `sounds.json` beside them says how each was made. */

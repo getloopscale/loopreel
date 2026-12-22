@@ -4,16 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { measureLoudness } from 'loopzero-sdk-tools/media'
 import { describe, expect, it } from 'vitest'
 
-import {
-  aceStepScore,
-  loudnessOf,
-  mixScore,
-  screenScore,
-  TARGET_LUFS,
-  TRUE_PEAK_MAX,
-} from './ace-step'
+import { aceStepScore, mixScore, screenScore, TARGET_LUFS, TRUE_PEAK_MAX } from './ace-step'
 
 const run = promisify(execFile)
 
@@ -98,9 +92,9 @@ describe('mixing a score under a film', () => {
 
     await mixScore({ film, score, output: out })
 
-    const loudness = await loudnessOf(out)
-    expect(Math.abs(loudness.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
-    expect(loudness.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+    const loudness = await measureLoudness(out)
+    expect(Math.abs(loudness.integratedLufs - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
+    expect(loudness.truePeakDbtp).toBeLessThanOrEqual(TRUE_PEAK_MAX)
     expect(loudness.seconds).toBeCloseTo(12, 1)
   }, 120_000)
 })
@@ -161,9 +155,9 @@ describe('mixing a score and sound effects under a film', () => {
       return Number(/Peak level dB: (-?[\d.]+)/.exec(stderr)?.[1])
     }
     expect((await peakAround(3.95)) - (await peakAround(7))).toBeGreaterThan(3)
-    const loudness = await loudnessOf(out)
-    expect(Math.abs(loudness.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
-    expect(loudness.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+    const loudness = await measureLoudness(out)
+    expect(Math.abs(loudness.integratedLufs - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
+    expect(loudness.truePeakDbtp).toBeLessThanOrEqual(TRUE_PEAK_MAX)
   }, 120_000)
 
   it('reaches the target when loud effects carry most of a quiet score', async () => {
@@ -203,8 +197,8 @@ describe('mixing a score and sound effects under a film', () => {
 
     const mixed = await mixScore({ film, score, effects, output: out })
 
-    expect(Math.abs(mixed.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
-    expect(mixed.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+    expect(Math.abs(mixed.integratedLufs - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
+    expect(mixed.truePeakDbtp).toBeLessThanOrEqual(TRUE_PEAK_MAX)
   }, 120_000)
 })
 

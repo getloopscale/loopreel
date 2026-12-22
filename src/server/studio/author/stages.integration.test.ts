@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { measureLoudness } from 'loopzero-sdk-tools/media'
 import { describe, expect, it } from 'vitest'
 
-import { loudnessOf } from '../composer/ace-step'
 import type { VideoState } from '../../production/state'
 import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './stages'
 import { FILM_PAGE } from './film-author'
@@ -109,10 +109,10 @@ describe('the film author method in the studio', () => {
     expect(review.problems).toEqual([])
     expect(render.films.map((f) => f.language)).toEqual(['pt-BR', 'en-US'])
     for (const delivered of render.films) {
-      const loudness = await loudnessOf(
+      const loudness = await measureLoudness(
         join(studio.videoDir, video.request.videoId, delivered.file),
       )
-      expect(Math.abs(loudness.integrated + 16)).toBeLessThanOrEqual(0.5)
+      expect(Math.abs(loudness.integratedLufs + 16)).toBeLessThanOrEqual(0.5)
       expect(delivered.seconds).toBeCloseTo(4, 1)
     }
     expect(review.films[1]?.frames.map((f) => f.file)).toEqual([

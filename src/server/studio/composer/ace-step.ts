@@ -18,6 +18,7 @@ import {
   withEphemeralModalSandbox,
 } from 'loopzero-sandbox-modal'
 import type { SpendLedger } from 'loopzero-sdk-budget'
+import { type LoudnessMeasure, measureLoudness, mixToLoudness } from 'loopzero-sdk-tools/media'
 import { z } from 'zod'
 
 import { MODAL_GPU_USD, modalSandboxUsd, paidCall } from '../../platform/spend'
@@ -182,15 +183,6 @@ export const CLIPPED_FLAT_FACTOR = 10
  */
 export const BUILD_MIN_LU = 1.5
 
-export type Loudness = {
-  seconds: number
-  integrated: number
-  truePeak: number
-  range: number
-  /** Short-term loudness every 100 ms. */
-  shortTerm: number[]
-}
-
 function numberAfter(text: string, label: RegExp, file: string): number {
   const match = [...text.matchAll(label)].at(-1)
   const value = Number(match?.[1])
@@ -199,26 +191,7 @@ function numberAfter(text: string, label: RegExp, file: string): number {
   return value
 }
 
-/** Loudness of the audio in `file` (EBU R 128), with its short-term curve. */
-export async function loudnessOf(file: string): Promise<Loudness> {
-  const { stderr } = await run(
-    'ffmpeg',
-    [
-      '-nostats',
-      '-i',
-      file,
-      '-af',
-      'ebur128=peak=true:metadata=1,ametadata=print:key=lavfi.r128.S',
-      '-f',
-      'null',
-      '-',
-    ],
-    { maxBuffer: 256 << 20 },
-  )
-  const shortTerm = [...stderr.matchAll(/lavfi\.r128\.S=(-?[\d.]+|-inf)/g)].map((m) =>
-    m[1] === '-inf' ? -120 : Number(m[1]),
-  )
-  const summary = stderr.slice(stderr.lastIndexOf('Summary:'))
+async function secondsOf(file: string): Promise<number> {
   const { stdout } = await run('ffprobe', [
     '-v',
     'error',
@@ -228,13 +201,9 @@ export async function loudnessOf(file: string): Promise<Loudness> {
     'csv=p=0',
     file,
   ])
-  return {
-    seconds: Number(stdout.trim()),
-    integrated: numberAfter(summary, /I:\s+(-?[\d.]+) LUFS/g, file),
-    truePeak: numberAfter(summary, /Peak:\s+(-?[\d.]+) dBFS/g, file),
-    range: numberAfter(summary, /LRA:\s+(-?[\d.]+) LU/g, file),
-    shortTerm,
-  }
+  const seconds = Number(stdout.trim())
+  if (!(seconds > 0)) throw new ScoreError(`cannot read the length of ${file}`)
+  return seconds
 }
 
 function median(values: number[]): number {
@@ -243,10 +212,13 @@ function median(values: number[]): number {
 }
 
 /** What makes the track in `file` unfit to score a film, measured; empty when it passes. */
-export async function screenScore(
-  file: string,
-): Promise<{ problems: string[]; loudness: Loudness; flatFactor: number; build: number }> {
-  const loudness = await loudnessOf(file)
+export async function screenScore(file: string): Promise<{
+  problems: string[]
+  loudness: LoudnessMeasure
+  flatFactor: number
+  build: number
+}> {
+  const loudness = await measureLoudness(file)
   const { stderr } = await run('ffmpeg', [
     '-nostats',
     '-i',
@@ -264,7 +236,7 @@ export async function screenScore(
       `the track is clipped (flat factor ${flatFactor.toFixed(1)}, limit ${CLIPPED_FLAT_FACTOR})`,
     )
   // Skip the first second, where short-term loudness is still filling its 3 s window.
-  const curve = loudness.shortTerm.slice(10)
+  const curve = loudness.shortTermLufs.slice(10)
   const opening = median(curve.slice(0, Math.floor(curve.length / 4)))
   const secondHalf = median(curve.slice(Math.floor(curve.length / 2)))
   const build = secondHalf - opening
@@ -282,7 +254,9 @@ const MIX_ATTEMPTS = 4
 /**
  * Lays `score` under the picture of `film` into `output`: cut to the film's length with a short
  * fade in and a fade out, brought to {@link TARGET_LUFS} and held under {@link TRUE_PEAK_MAX}.
- * The gain is measured, applied, and measured again until both hold.
+ * The mix is measured again once encoded to AAC, which can take loudness away (it cuts the highest
+ * frequencies) and raise peaks; the mix is redone aiming off by what was lost, or under a lower
+ * ceiling.
  */
 export async function mixScore({
   film,
@@ -295,58 +269,31 @@ export async function mixScore({
   /** A WAV of the film's sound effects at their instants, mixed in at the score's gain. */
   effects?: string
   output: string
-}) {
-  const { stdout } = await run('ffprobe', [
-    '-v',
-    'error',
-    '-show_entries',
-    'format=duration',
-    '-of',
-    'csv=p=0',
-    film,
-  ])
-  const seconds = Number(stdout.trim())
-  if (!(seconds > 0)) throw new ScoreError(`cannot read the length of ${film}`)
+}): Promise<LoudnessMeasure> {
+  const seconds = await secondsOf(film)
+  const scoreSeconds = await secondsOf(score)
+  if (scoreSeconds < seconds - 0.1)
+    throw new ScoreError(
+      `the score is ${scoreSeconds.toFixed(1)} s, shorter than the ${seconds.toFixed(1)} s film`,
+    )
   const work = await mkdtemp(join(tmpdir(), 'mix-'))
   try {
-    const cut = join(work, 'cut.wav')
-    await run('ffmpeg', [
-      '-v',
-      'error',
-      '-y',
-      '-i',
-      score,
-      '-af',
-      `atrim=0:${seconds},afade=t=in:d=${FADE_IN_SECONDS},afade=t=out:st=${Math.max(0, seconds - FADE_OUT_SECONDS)}:d=${FADE_OUT_SECONDS},aresample=48000`,
-      cut,
-    ])
-    const cutLoudness = await loudnessOf(cut)
-    if (cutLoudness.seconds < seconds - 0.1)
-      throw new ScoreError(
-        `the score is ${cutLoudness.seconds.toFixed(1)} s, shorter than the ${seconds.toFixed(1)} s film`,
-      )
-    // The gain is set on what the limiter will hear: loud effects over a quiet score carry most
-    // of the loudness, and a gain read off the score alone would drive them into the limiter.
-    let premixed = cutLoudness
-    if (effects) {
-      const premix = join(work, 'premix.wav')
-      await run('ffmpeg', [
-        '-v',
-        'error',
-        '-y',
-        '-i',
-        cut,
-        '-i',
-        effects,
-        '-filter_complex',
-        '[1:a]aformat=sample_rates=48000:channel_layouts=stereo[fx];[0:a][fx]amix=inputs=2:normalize=0:duration=first',
-        premix,
-      ])
-      premixed = await loudnessOf(premix)
-    }
-    let gain = TARGET_LUFS - premixed.integrated
+    const mix = join(work, 'mix.wav')
+    // Aimed at by the WAV; moved by what the encoder takes away, measured on the delivered file.
+    let target = TARGET_LUFS
     let ceiling = TRUE_PEAK_MAX - 0.5
+    let mixed: LoudnessMeasure | undefined
     for (let attempt = 1; attempt <= MIX_ATTEMPTS; attempt++) {
+      await mixToLoudness({
+        tracks: [
+          { file: score, fadeInSeconds: FADE_IN_SECONDS, fadeOutSeconds: FADE_OUT_SECONDS },
+          ...(effects ? [{ file: effects }] : []),
+        ],
+        duration: seconds,
+        output: mix,
+        targetLufs: target,
+        truePeakMax: ceiling,
+      })
       await run('ffmpeg', [
         '-v',
         'error',
@@ -354,14 +301,11 @@ export async function mixScore({
         '-i',
         film,
         '-i',
-        cut,
-        ...(effects ? ['-i', effects] : []),
-        '-filter_complex',
-        `${effects ? `[2:a]aformat=sample_rates=48000:channel_layouts=stereo[fx];[1:a][fx]amix=inputs=2:normalize=0:duration=first,` : '[1:a]'}volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${10 ** (ceiling / 20)}:attack=2:release=60:level=disabled,aresample=48000[a]`,
+        mix,
         '-map',
         '0:v',
         '-map',
-        '[a]',
+        '1:a',
         '-c:v',
         'copy',
         '-c:a',
@@ -371,16 +315,15 @@ export async function mixScore({
         '-shortest',
         output,
       ])
-      const mixed = await loudnessOf(output)
-      const loudEnough = Math.abs(mixed.integrated - TARGET_LUFS) <= 0.5
-      const underCeiling = mixed.truePeak <= TRUE_PEAK_MAX
+      mixed = await measureLoudness(output)
+      const loudEnough = Math.abs(mixed.integratedLufs - TARGET_LUFS) <= 0.5
+      const underCeiling = mixed.truePeakDbtp <= TRUE_PEAK_MAX
       if (loudEnough && underCeiling) return mixed
-      if (!loudEnough) gain += TARGET_LUFS - mixed.integrated
-      if (!underCeiling) ceiling -= mixed.truePeak - TRUE_PEAK_MAX + 0.2
+      target += TARGET_LUFS - mixed.integratedLufs
+      if (!underCeiling) ceiling -= mixed.truePeakDbtp - TRUE_PEAK_MAX + 0.2
     }
-    const last = await loudnessOf(output)
     throw new ScoreError(
-      `could not mix ${score} to ${TARGET_LUFS} LUFS under ${TRUE_PEAK_MAX} dBTP in ${MIX_ATTEMPTS} attempts: last ${last.integrated} LUFS, ${last.truePeak} dBTP`,
+      `could not mix ${score} to ${TARGET_LUFS} LUFS under ${TRUE_PEAK_MAX} dBTP once encoded, in ${MIX_ATTEMPTS} attempts: last ${mixed?.integratedLufs} LUFS, ${mixed?.truePeakDbtp} dBTP`,
     )
   } finally {
     await rm(work, { recursive: true, force: true })
