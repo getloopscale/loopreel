@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { gateImages, gatePictures, MAX_GATE_IMAGES, reviewPictures } from './gate-material'
-import { sampleAnimatic } from '../pipeline/sample-stages'
+import { VIDEO_LANGUAGES } from '../../shared/video'
+import { sampleAnimatic, sampleAuthored } from '../pipeline/sample-stages'
 import type { VideoState } from '../pipeline/make-video'
 
 const videoId = '0b6c1f5e-8a1d-4c3e-9f3a-2d7b9e1c4a55'
@@ -111,5 +112,49 @@ describe('gatePictures', () => {
       data: Buffer.from('jpeg').toString('base64'),
       mimeType: 'image/jpeg',
     })
+  })
+})
+
+describe('the pictures of an authored film', () => {
+  const authoredState = (): VideoState => ({
+    request: {
+      videoId,
+      kind: 'launch',
+      productName: 'Acme Queue',
+      brief: 'Launch it.',
+      autopilot: true,
+      method: 'author',
+    },
+    decisions: [],
+    authored: {
+      ...sampleAuthored,
+      stills: VIDEO_LANGUAGES.flatMap((language) =>
+        sampleAuthored.beats.map((beat, i) => ({
+          language,
+          beat: i,
+          at: (beat.start + beat.end) / 2,
+          file: `film-${language}/still-${i + 1}.jpg`,
+        })),
+      ),
+    },
+  })
+
+  it('judges the storyboard on a still of each beat in each language', async () => {
+    const state = authoredState()
+    const root = await videoWith((state.authored?.stills ?? []).map((s) => s.file))
+
+    const files = await gatePictures(
+      videoId,
+      'approve-storyboard',
+      root,
+      reviewPictures(state, 'approve-storyboard'),
+    )
+
+    expect(files.map((f) => f.slice(root.length + videoId.length + 2))).toEqual([
+      'film-pt-BR/still-1.jpg',
+      'film-pt-BR/still-2.jpg',
+      'film-en-US/still-1.jpg',
+      'film-en-US/still-2.jpg',
+    ])
   })
 })

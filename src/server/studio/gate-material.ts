@@ -31,6 +31,10 @@ export function reviewPictures(state: VideoState, gate: ApprovalGate) {
       }))
     }
     if (gate !== 'approve-storyboard') return []
+    if (state.authored && !state.animatic)
+      return state.authored.stills
+        .filter((still) => still.language === language)
+        .map(({ beat, at }) => ({ language, chapter: beat, at, number: beat + 1, extra: false }))
     const film = state.animatic?.films.find((f) => f.language === language)
     const stills = film?.sheet.stills ?? []
     return stills.map(({ chapter, at }, i) => ({

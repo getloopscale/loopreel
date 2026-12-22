@@ -115,6 +115,10 @@ describe('the film author method in the studio', () => {
       expect(Math.abs(loudness.integrated + 16)).toBeLessThanOrEqual(0.5)
       expect(delivered.seconds).toBeCloseTo(4, 1)
     }
-    expect(review.films.map((f) => f.frames.length)).toEqual([3, 3])
+    expect(review.films[1]?.frames.map((f) => f.file)).toEqual([
+      'review-en-US-1.jpg',
+      'review-en-US-2.jpg',
+      'review-en-US-3.jpg',
+    ])
   }, 600_000)
 })

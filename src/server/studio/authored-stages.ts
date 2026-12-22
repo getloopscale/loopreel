@@ -96,17 +96,22 @@ export async function authorFilmStage(
     ...(services.limits ? { limits: services.limits } : {}),
     ...(ctx?.signal ? { signal: ctx.signal } : {}),
   })
+  // Written where the storyboard gate looks for stills: film-<language>/still-<n>.jpg.
   const stills: Authored['stills'] = []
+  const times = film.beats.map(middle)
   for (const language of VIDEO_LANGUAGES) {
-    const times = film.beats.map(middle)
-    const files = await authoredStills(
+    const drawn = await authoredStills(
       join(dir, FILM_PAGE),
       times,
       join(dir, `stills-${language}`),
       language,
     )
-    for (const [beat, file] of files.entries())
-      stills.push({ language, beat, at: times[beat] ?? 0, file: relative(videoDir, file) })
+    await mkdir(join(videoDir, `film-${language}`), { recursive: true })
+    for (const [beat, png] of drawn.entries()) {
+      const file = `film-${language}/still-${beat + 1}.jpg`
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '3', join(videoDir, file)])
+      stills.push({ language, beat, at: times[beat] ?? 0, file })
+    }
   }
   return { ...film, dir: AUTHORED_DIR, stills }
 }
@@ -168,12 +173,11 @@ export async function finishAuthoredFilmStage(
       problems.push(
         `${language}: the picture sits still for ${still.longestStill.toFixed(1)} s at once (at most ${LONGEST_STILL_MAX} s)`,
       )
-    const framesDir = join(dir, `frames-${language}`)
-    await mkdir(framesDir, { recursive: true })
+    // Written where the film gate looks for frames: review-<language>-<n>.jpg.
     const frames: FilmReview['films'][number]['frames'] = []
     for (const [chapter, beat] of authored.beats.entries()) {
       const at = middle(beat)
-      const file = join(framesDir, `frame-${chapter + 1}.jpg`)
+      const file = `review-${language}-${chapter + 1}.jpg`
       await run('ffmpeg', [
         '-v',
         'error',
@@ -186,9 +190,9 @@ export async function finishAuthoredFilmStage(
         '1',
         '-q:v',
         '3',
-        file,
+        join(videoDir, file),
       ])
-      frames.push({ chapter, at, file: relative(videoDir, file) })
+      frames.push({ chapter, at, file })
     }
     reviewed.push({ language, frames })
   }
