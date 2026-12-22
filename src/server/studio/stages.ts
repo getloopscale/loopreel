@@ -13,6 +13,9 @@ import {
 } from '../../shared/video'
 import type { VideoStages, VideoState } from '../pipeline/make-video'
 import { aceStepScore, generateScores } from '../film/score'
+import { MissingFilmAuthorError } from '../pipeline/make-video'
+import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './authored-stages'
+import { authorFilm } from './film-author'
 import { modalClient } from '../modal'
 import { spendLedger } from '../spend'
 import { buildAnimatic } from './animatic'
@@ -229,6 +232,8 @@ export type StudioServices = {
   /** Composes the score; without it the film has the voice alone. */
   compose?: ComposeScore
   film: FilmTools
+  /** The film author, for videos ordered by the author's method. */
+  writeFilm?: AuthoredServices['write']
   /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
   videoDir?: string
 }
@@ -248,6 +253,25 @@ const realServices: StudioServices = {
       }),
   }),
   film: realFilmTools,
+  writeFilm: authorFilm,
+}
+
+/** A video ordered by the author's method on a studio with no composer for its score. */
+export class MissingComposerError extends Error {
+  override name = 'MissingComposerError'
+}
+
+function authoredServices(services: StudioServices): AuthoredServices {
+  const { writeFilm, compose } = services
+  if (!writeFilm) throw new MissingFilmAuthorError('this studio')
+  if (!compose) throw new MissingComposerError('the author method needs a composer for the score')
+  const workers = Number(process.env.LOOPREEL_RENDER_WORKERS ?? 3)
+  return {
+    write: writeFilm,
+    compose,
+    workers,
+    ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+  }
 }
 
 /** The studio's stages, by their bots. */
@@ -284,5 +308,8 @@ export function createStudioStages(overrides: Partial<StudioServices> = {}): Vid
       ),
     render: (state) => render(state, services.film, services.videoDir),
     review: (state) => reviewFilm(state, services.film, services.videoDir),
+    authorFilm: (state, ctx) => authorFilmStage(authoredServices(services), state, ctx),
+    finishAuthoredFilm: (state, ctx) =>
+      finishAuthoredFilmStage(authoredServices(services), state, ctx),
   }
 }

@@ -164,6 +164,7 @@ export const sampleAuthored: Authored = {
     { start: 0, end: 5, text: 'The pain: a queue nobody can see.' },
     { start: 5, end: 20, text: 'The turn: the queue on one screen.' },
   ],
+  music: 'Warm piano over a light pulse, building at the turn, resolved at the end. No vocals.',
   open: [],
   dir: 'authored',
   stills: [],

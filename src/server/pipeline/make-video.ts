@@ -137,6 +137,8 @@ export const authoredSchema = z.object({
   beats: z.array(
     z.object({ start: z.number().nonnegative(), end: z.number().positive(), text: z.string() }),
   ),
+  /** The score's prompt, as the author wrote it for its beats. */
+  music: z.string(),
   open: z.array(z.string()),
   dir: z.string(),
   stills: z.array(

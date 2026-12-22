@@ -1,0 +1,120 @@
+import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+import { describe, expect, it } from 'vitest'
+
+import { loudnessOf } from '../film/score'
+import type { VideoState } from '../pipeline/make-video'
+import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './authored-stages'
+import { FILM_PAGE } from './film-author'
+
+const run = promisify(execFile)
+
+/** A 4 s film: the product window crosses the frame the whole time, with one line over it. */
+const PAGE = `<!DOCTYPE html><html><body style="margin:0;width:1920px;height:1080px;overflow:hidden;background:#f4efe6">
+<div data-product id="win" style="position:absolute;top:200px;width:1200px;height:700px;background:#fff;border:2px solid #222"></div>
+<div class="h" id="line" style="position:absolute;top:60px;left:120px;font:96px sans-serif;color:#111"></div>
+<script>
+const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
+document.getElementById('line').textContent = lang === 'pt-BR' ? 'Uma linha' : 'One line';
+window.FILM = { duration: 4, fps: 60 };
+window.seek = t => { document.getElementById('win').style.left = (100 + t * 120) + 'px'; };
+window.seek(0); window.READY = true;
+</script></body></html>`
+
+const film = {
+  title: 'Acme Queue',
+  beats: [
+    { start: 0, end: 1.5, text: 'the pain' },
+    { start: 1.5, end: 3, text: 'the turn' },
+    { start: 3, end: 4, text: 'the end' },
+  ],
+  music: 'Warm piano over a light pulse, building at the turn, resolved at the end. No vocals.',
+  open: [],
+}
+
+async function services(): Promise<AuthoredServices & { videoDir: string; briefs: string[] }> {
+  const videoDir = await mkdtemp(join(tmpdir(), 'authored-stages-'))
+  const briefs: string[] = []
+  return {
+    videoDir,
+    briefs,
+    limits: { minSeconds: 2, maxSeconds: 10 },
+    workers: 2,
+    write: async ({ dir, brief }) => {
+      briefs.push(brief)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, FILM_PAGE), PAGE)
+      return film
+    },
+    // A chord that grows louder over the length asked for, as MP3.
+    compose: async (_prompt, seconds) => {
+      const file = join(videoDir, `score-${randomUUID()}.mp3`)
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `sine=frequency=330:duration=${seconds}:sample_rate=48000`,
+        '-af',
+        `volume='0.05+0.6*t/${seconds}':eval=frame`,
+        '-c:a',
+        'libmp3lame',
+        file,
+      ])
+      return new Uint8Array(await readFile(file))
+    },
+  }
+}
+
+const state = (): VideoState => ({
+  request: {
+    videoId: randomUUID(),
+    kind: 'launch',
+    productName: 'Acme Queue',
+    brief: 'Launch the approval queue.',
+    autopilot: true,
+    method: 'author',
+  },
+  decisions: [],
+})
+
+describe('the film author method in the studio', () => {
+  it('writes the film and takes a still of each beat in each language', async () => {
+    const studio = await services()
+    const video = state()
+
+    const authored = await authorFilmStage(studio, video)
+
+    expect(studio.briefs[0]).toContain('Launch the approval queue.')
+    expect(authored.stills).toHaveLength(6)
+    expect(authored.stills.map((s) => s.at)).toEqual([0.75, 2.25, 3.5, 0.75, 2.25, 3.5])
+    for (const still of authored.stills)
+      await access(join(studio.videoDir, video.request.videoId, still.file))
+  }, 120_000)
+
+  it('delivers each language scored at the floor loudness, with a frame of each beat and no problems', async () => {
+    const studio = await services()
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    const { render, review } = await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    expect(review.problems).toEqual([])
+    expect(render.films.map((f) => f.language)).toEqual(['pt-BR', 'en-US'])
+    for (const delivered of render.films) {
+      const loudness = await loudnessOf(
+        join(studio.videoDir, video.request.videoId, delivered.file),
+      )
+      expect(Math.abs(loudness.integrated + 16)).toBeLessThanOrEqual(0.5)
+      expect(delivered.seconds).toBeCloseTo(4, 1)
+    }
+    expect(review.films.map((f) => f.frames.length)).toEqual([3, 3])
+  }, 600_000)
+})
