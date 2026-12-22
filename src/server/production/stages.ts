@@ -11,7 +11,7 @@ import {
 import type { VideoStages } from './workflow'
 import type { VideoState } from './state'
 import { studioSounds } from '../studio/sound/cues'
-import { aceStepScore, generateScores } from '../studio/composer/ace-step'
+import { chosenComposer } from '../studio/composer/chosen'
 import { MissingFilmAuthorError } from './workflow'
 import {
   authorFilmStage,
@@ -200,15 +200,7 @@ const realServices: StudioServices = {
   run: runStudioBot,
   renderObject: renderObjectOnModal,
   speak: (lines, signal) => elevenLabsSpeech()(lines, signal),
-  // ACE-Step on Modal: no ElevenLabs music spend, and an MIT model whose output may be used in films.
-  compose: aceStepScore({
-    generate: (request, signal) =>
-      generateScores(request, {
-        client: modalClient(),
-        ledger: spendLedger(),
-        ...(signal ? { signal } : {}),
-      }),
-  }),
+  compose: chosenComposer,
   film: realFilmTools,
   writeFilm: authorFilm,
 }

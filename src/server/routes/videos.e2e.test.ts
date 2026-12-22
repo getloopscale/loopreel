@@ -91,6 +91,8 @@ beforeAll(async () => {
       LOOPREEL_VIDEO_DIR: join(workflowDir, 'videos'),
       LOOPREEL_SPEECH_DIR: join(workflowDir, 'speech'),
       ELEVENLABS_API_KEY: 'fake-key',
+      // The fake ElevenLabs composes the score, so the run needs no Modal credentials.
+      LOOPREEL_COMPOSER: 'elevenlabs',
       ELEVENLABS_BASE_URL: `${voice.url}/v1`,
       DATABASE_URL: TEST_DATABASE_URL,
       LOOPREEL_TEST_JOB_TABLE: queue.tableName,

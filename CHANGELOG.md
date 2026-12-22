@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `LOOPREEL_COMPOSER` picks the model that composes each score: `ace-step` on Modal by default, or `elevenlabs` for ElevenLabs music; an unknown value fails naming the two it can be (#21)
 - A film made by the film author can sound like its product working: the page declares a sound cue at each action on screen (click, keystrokes, notification, whoosh, a card landing, a switch, success, a mascot's wave), the author's check names a cue it cannot play and a film with fewer than 6 cues, and the film stage plays each sound at its instant over the score before the loudness pass (#18)
 - An order can have its film made by the film author: after the script is approved, the author writes the whole film as one page in words on screen, a still of each beat goes to the storyboard gate, and the film stage renders both languages, scores them with ACE-Step, mixes them and checks overlapping lines, small text, the product's share of the screen, still time, black frames and loudness before the film gate. The order form's "Made by" choice picks it; the storyboard crew stays the default (#16)
 - Open a film's review frames and select a timestamp to inspect that moment in the player (#13)
