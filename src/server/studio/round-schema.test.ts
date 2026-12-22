@@ -63,7 +63,6 @@ describe('the finished film the author submits', () => {
   })
 
   it('goes back to the author without a music prompt', async () => {
-    const { music: _music, ...silent } = film
-    await expect(submitRound().handler(silent)).rejects.toThrow(/music/)
+    await expect(submitRound().handler({ ...film, music: undefined })).rejects.toThrow(/music/)
   })
 })
