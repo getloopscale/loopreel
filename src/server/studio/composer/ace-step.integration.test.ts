@@ -41,7 +41,8 @@ async function chord(file: string, volume: string, extra = '') {
   ])
 }
 
-describe('screening a score', () => {
+// Each case runs ffmpeg over a whole track; a busy machine takes more than the default 5 s.
+describe('screening a score', { timeout: 60_000 }, () => {
   it('passes a clean score that builds from a quiet opening', async () => {
     const file = join(await folder(), 'clean.wav')
     await chord(file, '0.05+0.4*t/20')
