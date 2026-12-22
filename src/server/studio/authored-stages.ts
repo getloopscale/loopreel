@@ -16,7 +16,7 @@ import {
   measureAuthoredFilm,
   openAuthoredFilm,
   renderAuthoredFilm,
-} from '../film/authored'
+} from '@loopreel/render'
 import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../film/cues'
 import { floorProblems, measureFilm } from '../film/floor'
 import { mixScore } from '../film/score'

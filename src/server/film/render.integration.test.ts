@@ -6,12 +6,13 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import puppeteer from 'puppeteer-core'
+import { CHROME } from '@loopreel/render'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { sceneSchema } from '../../shared/scene'
 import { contactSheet, timelineSchema } from '../../shared/timeline'
 import { composeFilm } from './compose'
-import { CHROME, probeFilm, renderFilm, stillsAt, writeComposition } from './render'
+import { probeFilm, renderFilm, stillsAt, writeComposition } from './render'
 import { contactSheetOf } from './sheet'
 
 const run = promisify(execFile)

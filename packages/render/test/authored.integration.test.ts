@@ -12,7 +12,7 @@ import {
   openAuthoredFilm,
   paintCost,
   renderAuthoredFilm,
-} from './authored'
+} from '../src'
 
 const run = promisify(execFile)
 

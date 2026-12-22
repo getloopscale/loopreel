@@ -18,7 +18,7 @@ import { Tool, type CustomTool } from 'loopzero-sdk'
 import { createEditFileTool, createReadFileTool, createWriteFileTool } from 'loopzero-sdk-tools'
 import { z } from 'zod'
 
-import { authoredStills, openAuthoredFilm, paintCost } from '../film/authored'
+import { authoredStills, openAuthoredFilm, paintCost } from '@loopreel/render'
 import { BotDidNotSubmitError, runStudioBot } from './ask'
 import { FILM_AUTHOR_CRAFT } from './film-author-craft'
 import { asData } from './stages'

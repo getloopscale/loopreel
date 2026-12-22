@@ -12,6 +12,8 @@ import { promisify } from 'node:util'
 import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
+import { CHROME } from '@loopreel/render'
+
 import { assetNameSchema, DESIGN_FRAME, type Ratio } from '../../shared/scene'
 import { chapterFrames, type Timeline } from '../../shared/timeline'
 import type { Composition } from './compose'
@@ -33,7 +35,6 @@ export const FONT_FILES = [
   'JetBrainsMono-Variable.woff2',
   'SourceSerif4-Variable.woff2',
 ]
-export const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome'
 const HYPERFRAMES = resolve('node_modules', '.bin', 'hyperframes')
 const QUIET = {
   ...process.env,

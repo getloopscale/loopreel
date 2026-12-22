@@ -17,7 +17,7 @@ import { promisify } from 'node:util'
 import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
-import { CHROME } from './render'
+import { CHROME } from './browser'
 
 const run = promisify(execFile)
 

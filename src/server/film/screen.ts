@@ -12,7 +12,9 @@ import { DESIGN_FRAME, type FieldStyle, type Ratio } from '../../shared/scene'
 import { boxSchema, type Box } from '../../shared/screen'
 import { DEFAULT_BRAND, paletteOf, type Brand } from '../../shared/brand'
 import { chromeBarOf } from './compose'
-import { CHROME, FONT_FILES, FONTS_DIR, RenderError } from './render'
+import { CHROME } from '@loopreel/render'
+
+import { FONT_FILES, FONTS_DIR, RenderError } from './render'
 
 /** Text on a screen smaller than this, in css px, reads as noise even with the camera in close. */
 export const SCREEN_MIN_TEXT_PX = 12
