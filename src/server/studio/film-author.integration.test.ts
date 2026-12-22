@@ -151,3 +151,29 @@ describe('the reading checks of a film', () => {
     expect(check.problems.join('\n')).toMatch(/too small to read from 10\.\d s to 1[23]\.\d s/)
   }, 300_000)
 })
+
+describe('the product check of a film', () => {
+  it('names a film whose product is on screen less than 70 % of the time', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace(
+        "op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line",
+        "op($('win'), seg(t, 4.6, 5.4) * (1 - seg(t, 15, 15.4))) // the product leaves at 15 s",
+      ),
+    )
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/product is on screen in only [0-9]+ % of the film/)
+  }, 300_000)
+
+  it('names a film where nothing is marked as product', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(page, html.replaceAll('data-product', 'data-other'))
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/no element is marked data-product/)
+  }, 300_000)
+})

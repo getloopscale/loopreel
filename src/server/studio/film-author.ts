@@ -209,10 +209,17 @@ const SMALL_MIN_CHARACTERS = 40
 /** An unreadable stretch shorter than this is a camera passing through a wide view. */
 export const SMALL_MAX_SECONDS = 1
 
+/** The product must be on screen at least this share of the film. */
+export const PRODUCT_MIN_SHARE = 0.7
+/** A product element counts as on screen when this share of the frame shows it. */
+const PRODUCT_MIN_AREA = 0.15
+
 const readingSample = z.object({
   overlaps: z.array(z.tuple([z.string(), z.string()])),
   characters: z.number(),
   small: z.number(),
+  productMarked: z.boolean(),
+  product: z.boolean(),
 })
 
 /**
@@ -255,7 +262,15 @@ const READING_SCRIPT = (t: number) => `(() => {
     characters += length;
     if (height < ${SMALL_TEXT_PX}) small += length;
   }
-  return { overlaps, characters, small };
+  const marked = [...document.querySelectorAll('[data-product]')];
+  const product = marked.some((e) => {
+    if (seen(e) < 0.3) return false;
+    const r = e.getBoundingClientRect();
+    const w = Math.max(0, Math.min(r.right, 1920) - Math.max(r.left, 0));
+    const h = Math.max(0, Math.min(r.bottom, 1080) - Math.max(r.top, 0));
+    return (w * h) / (1920 * 1080) >= ${PRODUCT_MIN_AREA};
+  });
+  return { overlaps, characters, small, productMarked: marked.length > 0, product };
 })()`
 
 /** Stretches of `times` where `flagged` holds, as [first, last] instants. */
@@ -302,6 +317,17 @@ async function readingProblems(
       (s) => s.characters >= SMALL_MIN_CHARACTERS && s.small / s.characters >= SMALL_SHARE,
     ),
   )
+  if (!samples.some((s) => s.productMarked))
+    problems.push(
+      `${language}: no element is marked data-product, so the product's time on screen cannot be measured; add data-product to the app window, phone and every other product surface`,
+    )
+  else {
+    const share = samples.filter((s) => s.product).length / samples.length
+    if (share < PRODUCT_MIN_SHARE)
+      problems.push(
+        `${language}: the product is on screen in only ${Math.round(share * 100)} % of the film (at least ${PRODUCT_MIN_SHARE * 100} %, counting a data-product element that shows over ${PRODUCT_MIN_AREA * 100} % of the frame)`,
+      )
+  }
   for (const [from, to] of unreadable)
     if (to - from >= SMALL_MAX_SECONDS)
       problems.push(

@@ -62,7 +62,7 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 
 - Something moves in every stretch of 1.5 s, and still frames make up at most 10 % of the film:
   during a read the camera keeps creeping 2 to 5 % in zoom.
-- The product is on screen in at least 70 % of the film.
+- The product is on screen in at least 70 % of the film. Mark every product surface (app window, phone, card that is part of the product) with the attribute data-product: check_film counts the instants where one of them shows over 15 % of the frame.
 
 ## Review checklist (measurable)
 
