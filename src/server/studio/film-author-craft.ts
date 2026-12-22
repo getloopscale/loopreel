@@ -38,8 +38,12 @@ over is your folder. End every round by calling \`submit_round\`:
 
 - \`{"status": "continue", "next": ...}\` with what you did and exactly what you do next. You
   read it at the start of the next round, so name the beats, instants and problems.
-- \`{"status": "done", "title", "beats", "open"}\` once the film passes the checklist and
+- \`{"status": "done", "title", "beats", "music", "open"}\` once the film passes the checklist and
   \`check_film\` returns no problems. A done submission the check refuses comes back to you.
+  Each beat is \`{"start", "end", "text"}\`: its seconds in the film, in order and without
+  overlap, and what the viewer sees and reads. \`music\` is the prompt for the score, at most
+  500 characters: genre, instruments, tempo, and where it builds, set to your beats (quiet under
+  the pain, the lift at the turn, resolved under the end card). No vocals.
 
 Every turn calls a tool: a turn of words alone ends the round, and what you meant to do in it is lost. Spend a round on one thing: the plan, the first full page, one look-and-fix pass. Write big
 pages with \`write_file\` once, then change them with \`edit_file\`.

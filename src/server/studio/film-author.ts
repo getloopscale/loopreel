@@ -416,12 +416,39 @@ export function withFileState(tool: CustomTool, dir: string): CustomTool {
 }
 
 /** What the film author hands back with the finished page. */
-export const authoredFilmSchema = z.object({
+const authoredBeatSchema = z.object({
+  /** When the beat starts and ends in the film, in seconds. */
+  start: z.number().nonnegative(),
+  end: z.number().positive(),
+  /** What the viewer sees and reads in it. */
+  text: z.string().trim().min(1).max(400),
+})
+
+const authoredFilmFields = z.object({
   title: z.string().trim().min(1).max(120),
-  /** One sentence per beat: what the viewer sees and when. */
-  beats: z.array(z.string().trim().min(1).max(400)).min(3).max(12),
+  beats: z.array(authoredBeatSchema).min(3).max(12),
+  /** The score for the film, as a prompt for the music model: genre, instruments, tempo, arc. */
+  music: z.string().trim().min(40).max(500),
   /** What the author would fix next, if anything; an empty list when nothing. */
   open: z.array(z.string().trim().min(1).max(400)).max(10),
+})
+
+/** What is wrong with the timing of `beats`: each one ends after it starts and after the last. */
+function beatProblems(beats: { start: number; end: number }[]): string[] {
+  const problems: string[] = []
+  for (const [i, beat] of beats.entries()) {
+    if (beat.end <= beat.start) problems.push(`beat ${i + 1} ends before it starts`)
+    const before = beats[i - 1]
+    if (before && beat.start < before.end)
+      problems.push(`beat ${i + 1} starts before beat ${i} ends`)
+  }
+  return problems
+}
+
+/** The finished film the author submits: its title, timed beats, music and what is still open. */
+export const authoredFilmSchema = authoredFilmFields.superRefine((film, ctx) => {
+  for (const message of beatProblems(film.beats))
+    ctx.addIssue({ code: 'custom', path: ['beats'], message })
 })
 export type AuthoredFilm = z.infer<typeof authoredFilmSchema>
 
@@ -434,13 +461,18 @@ export const roundSchema = z
     status: z.enum(['continue', 'done']),
     /** What it did this round and what it does next. Required to continue. */
     next: z.string().trim().min(1).max(3000).optional(),
-    ...authoredFilmSchema.partial().shape,
+    ...authoredFilmFields.partial().shape,
   })
   .superRefine((round, ctx) => {
     if (round.status === 'continue' && !round.next)
       ctx.addIssue({ code: 'custom', path: ['next'], message: 'say what you do next round' })
-    if (round.status === 'done' && !authoredFilmSchema.safeParse(round).success)
-      ctx.addIssue({ code: 'custom', message: 'a done round carries title, beats and open' })
+    if (round.status !== 'done') return
+    const film = authoredFilmSchema.safeParse(round)
+    if (!film.success)
+      ctx.addIssue({
+        code: 'custom',
+        message: `a done round carries title, beats, music and open: ${film.error.issues.map((issue) => issue.message).join('; ')}`,
+      })
   })
 
 /** The notes the author leaves itself between rounds, in its folder. */

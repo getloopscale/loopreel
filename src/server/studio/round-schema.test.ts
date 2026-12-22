@@ -13,7 +13,7 @@ describe('the end of a round of film work', () => {
 
   it('goes back to the author when it is done without the finished film', async () => {
     await expect(submitRound().handler({ status: 'done', next: 'x' })).rejects.toThrow(
-      /title, beats and open/,
+      /title, beats, music and open/,
     )
   })
 
@@ -33,5 +33,37 @@ describe('the note for a round that was not submitted', () => {
 
   it('says only that the round ended when the author said nothing', () => {
     expect(unsubmittedRound(2, '')).not.toMatch(/last words/)
+  })
+})
+
+describe('the finished film the author submits', () => {
+  const beat = (start: number, end: number) => ({ start, end, text: `beat from ${start} s` })
+  const film = {
+    status: 'done',
+    title: 'Pagewatch: nobody starts the shift blind',
+    beats: [beat(0, 5), beat(5, 20), beat(20, 40)],
+    music: 'Calm felt piano over a soft pulse, building to a bright lift at the turn, no vocals.',
+    open: [],
+  }
+
+  it('is accepted with timed beats and a music prompt', async () => {
+    await expect(submitRound().handler(film)).resolves.toBe('ok')
+  })
+
+  it('goes back to the author when a beat ends before it starts', async () => {
+    await expect(
+      submitRound().handler({ ...film, beats: [beat(0, 5), beat(9, 8), beat(9, 40)] }),
+    ).rejects.toThrow(/beat 2 ends before it starts/)
+  })
+
+  it('goes back to the author when the beats overlap', async () => {
+    await expect(
+      submitRound().handler({ ...film, beats: [beat(0, 6), beat(5, 20), beat(20, 40)] }),
+    ).rejects.toThrow(/beat 2 starts before beat 1 ends/)
+  })
+
+  it('goes back to the author without a music prompt', async () => {
+    const { music: _music, ...silent } = film
+    await expect(submitRound().handler(silent)).rejects.toThrow(/music/)
   })
 })
