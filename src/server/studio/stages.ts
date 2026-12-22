@@ -12,6 +12,7 @@ import {
   type Script,
 } from '../../shared/video'
 import type { VideoStages, VideoState } from '../pipeline/make-video'
+import { aceStepScore, generateScores } from '../film/score'
 import { modalClient } from '../modal'
 import { spendLedger } from '../spend'
 import { buildAnimatic } from './animatic'
@@ -26,7 +27,7 @@ import {
   type FilmTools,
 } from './film-stages'
 import { runStudioBot } from './ask'
-import { type ComposeScore, elevenLabsScore } from './score'
+import { type ComposeScore } from './score'
 import { elevenLabsSpeech, narrate, type Speak } from './narration'
 import { makeSceneObject } from './object-design'
 import { storyMethod } from './story'
@@ -237,7 +238,15 @@ const realServices: StudioServices = {
   run: runStudioBot,
   renderObject: renderObjectOnModal,
   speak: (lines, signal) => elevenLabsSpeech()(lines, signal),
-  compose: (prompt, seconds, signal) => elevenLabsScore()(prompt, seconds, signal),
+  // ACE-Step on Modal: no ElevenLabs music spend, and an MIT model whose output may be used in films.
+  compose: aceStepScore({
+    generate: (request, signal) =>
+      generateScores(request, {
+        client: modalClient(),
+        ledger: spendLedger(),
+        ...(signal ? { signal } : {}),
+      }),
+  }),
   film: realFilmTools,
 }
 

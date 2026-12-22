@@ -19,7 +19,7 @@ for seed in spec["seeds"]:
         caption=spec["caption"],
         lyrics="[Instrumental]",
         instrumental=True,
-        bpm=spec["bpm"],
+        bpm=spec.get("bpm"),
         duration=spec["seconds"],
         seed=seed,
         thinking=False,

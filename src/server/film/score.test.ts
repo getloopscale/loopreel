@@ -2,7 +2,7 @@ import { createMemorySpendLedger } from 'loopzero-sdk-budget'
 import { describe, expect, it } from 'vitest'
 
 import { fakeModal } from './fake-modal'
-import { generateScores, SCORE_SANDBOX } from './score'
+import { CAPTION_MAX, captionFor, generateScores, SCORE_SANDBOX } from './score'
 
 const request = {
   caption: 'warm minimal electronic, felt piano',
@@ -69,5 +69,18 @@ describe('generateScores', () => {
       60 * (0.000206 + 4 * 0.00003942 + 16 * 0.00000667),
       7,
     )
+  })
+})
+
+describe('captionFor', () => {
+  it('keeps a prompt that fits ACE-Step', () => {
+    expect(captionFor('Warm piano. Soft pads.')).toBe('Warm piano. Soft pads.')
+  })
+
+  it('cuts a long prompt after its last whole sentence under the limit', () => {
+    const prompt = `${'Warm piano over soft pads. '.repeat(18)}A last sentence that does not fit.`
+    const caption = captionFor(prompt)
+    expect(caption.length).toBeLessThanOrEqual(CAPTION_MAX)
+    expect(caption.endsWith('soft pads.')).toBe(true)
   })
 })

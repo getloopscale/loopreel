@@ -1,12 +1,19 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { loudnessOf, mixScore, screenScore, TARGET_LUFS, TRUE_PEAK_MAX } from './score'
+import {
+  aceStepScore,
+  loudnessOf,
+  mixScore,
+  screenScore,
+  TARGET_LUFS,
+  TRUE_PEAK_MAX,
+} from './score'
 
 const run = promisify(execFile)
 
@@ -86,5 +93,52 @@ describe('mixing a score under a film', () => {
     expect(Math.abs(loudness.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
     expect(loudness.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
     expect(loudness.seconds).toBeCloseTo(12, 1)
+  }, 120_000)
+})
+
+describe('composing a score with ACE-Step', () => {
+  /** A generator that answers each seed with a chord shaped by `shapes[seed]`. */
+  function fakeGenerate(shapes: Record<number, string>) {
+    return async (request: { seeds: number[] }) => {
+      const dir = await folder()
+      const out = []
+      for (const seed of request.seeds) {
+        const file = join(dir, `${seed}.wav`)
+        await chord(file, shapes[seed] ?? '0.3')
+        out.push({ seed, wav: await readFile(file) })
+      }
+      return out
+    }
+  }
+
+  it('returns the MP3 of the passing track that builds the most', async () => {
+    const compose = aceStepScore({
+      seeds: [1, 2, 3],
+      generate: fakeGenerate({ 1: '0.05+0.2*t/20', 2: '0.05+0.6*t/20', 3: '0.3' }),
+    })
+    const mp3 = Buffer.from(
+      await compose('warm piano and soft pads, building gently, no vocals', 20),
+    )
+    const file = join(await folder(), 'chosen.mp3')
+    await writeFile(file, mp3)
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_name',
+      '-of',
+      'csv=p=0',
+      file,
+    ])
+    expect(stdout.trim()).toBe('mp3')
+    const chosen = await screenScore(file)
+    expect(chosen.build).toBeGreaterThan(8)
+  }, 120_000)
+
+  it('names every track and its fault when none passes', async () => {
+    const compose = aceStepScore({ seeds: [1, 2], generate: fakeGenerate({ 1: '0.3', 2: '0.3' }) })
+    await expect(compose('warm piano and soft pads, no vocals', 20)).rejects.toThrow(
+      /no score passed the screen:\n- seed 1: the track does not build[\s\S]*- seed 2: the track does not build/,
+    )
   }, 120_000)
 })

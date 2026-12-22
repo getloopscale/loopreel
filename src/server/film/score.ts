@@ -7,7 +7,7 @@
  * network and no credentials, and only the audio comes back.
  */
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -65,10 +65,26 @@ export const SCORE_SANDBOX: EphemeralModalSpec = {
 
 const GENERATOR = resolve(process.env.LOOPREEL_ASSETS_DIR ?? 'assets', 'film', 'score', 'score.py')
 
+/** ACE-Step reads captions under 512 characters. */
+export const CAPTION_MAX = 511
+
+/**
+ * The art director's music prompt as an ACE-Step caption. The studio allows prompts up to 600
+ * characters, so a longer one is cut after its last whole sentence that fits.
+ */
+export function captionFor(prompt: string): string {
+  const text = prompt.trim()
+  if (text.length <= CAPTION_MAX) return text
+  const head = text.slice(0, CAPTION_MAX)
+  const end = head.lastIndexOf('. ')
+  return end > 0 ? head.slice(0, end + 1) : head
+}
+
 export const scoreRequestSchema = z.object({
   /** What the music sounds like, in ACE-Step's caption style. */
-  caption: z.string().min(10).max(500),
-  bpm: z.number().int().min(60).max(180),
+  caption: z.string().min(10).max(CAPTION_MAX),
+  /** Left out, ACE-Step picks the tempo. */
+  bpm: z.number().int().min(60).max(180).optional(),
   seconds: z.number().min(10).max(120),
   /** One track per seed; the same seed and caption give the same track. */
   seeds: z.array(z.number().int().nonnegative()).min(1).max(6),
@@ -228,7 +244,7 @@ function median(values: number[]): number {
 /** What makes the track in `file` unfit to score a film, measured; empty when it passes. */
 export async function screenScore(
   file: string,
-): Promise<{ problems: string[]; loudness: Loudness; flatFactor: number }> {
+): Promise<{ problems: string[]; loudness: Loudness; flatFactor: number; build: number }> {
   const loudness = await loudnessOf(file)
   const { stderr } = await run('ffmpeg', [
     '-nostats',
@@ -250,11 +266,12 @@ export async function screenScore(
   const curve = loudness.shortTerm.slice(10)
   const opening = median(curve.slice(0, Math.floor(curve.length / 4)))
   const secondHalf = median(curve.slice(Math.floor(curve.length / 2)))
-  if (secondHalf - opening < BUILD_MIN_LU)
+  const build = secondHalf - opening
+  if (build < BUILD_MIN_LU)
     problems.push(
-      `the track does not build: its second half is ${(secondHalf - opening).toFixed(1)} LU above its opening, under ${BUILD_MIN_LU}`,
+      `the track does not build: its second half is ${build.toFixed(1)} LU above its opening, under ${BUILD_MIN_LU}`,
     )
-  return { problems, loudness, flatFactor }
+  return { problems, loudness, flatFactor, build }
 }
 
 const FADE_IN_SECONDS = 0.3
@@ -343,5 +360,57 @@ export async function mixScore({
     )
   } finally {
     await rm(work, { recursive: true, force: true })
+  }
+}
+
+/** Seeds tried for every score: the same prompt always gives the same candidates. */
+export const SCORE_SEEDS = [3, 11, 29, 57]
+
+/**
+ * A composer that makes one ACE-Step track per seed, screens them all and returns, as MP3, the
+ * passing track that builds the most. Throws a ScoreError naming each track's fault when none
+ * passes. `generate` defaults to {@link generateScores} on Modal.
+ */
+export function aceStepScore({
+  generate,
+  seeds = SCORE_SEEDS,
+}: {
+  generate: (request: ScoreRequest, signal?: AbortSignal) => Promise<GeneratedScore[]>
+  seeds?: number[]
+}): (prompt: string, seconds: number, signal?: AbortSignal) => Promise<Uint8Array> {
+  return async (prompt, seconds, signal) => {
+    const tracks = await generate({ caption: captionFor(prompt), seconds, seeds }, signal)
+    const work = await mkdtemp(join(tmpdir(), 'score-'))
+    try {
+      const screened = []
+      for (const track of tracks) {
+        const file = join(work, `score-${track.seed}.wav`)
+        await writeFile(file, track.wav)
+        screened.push({ seed: track.seed, file, ...(await screenScore(file)) })
+      }
+      const best = screened
+        .filter((track) => track.problems.length === 0)
+        .sort((a, b) => b.build - a.build)[0]
+      if (!best)
+        throw new ScoreError(
+          `no score passed the screen:\n${screened.map((t) => `- seed ${t.seed}: ${t.problems.join('; ')}`).join('\n')}`,
+        )
+      const mp3 = join(work, 'score.mp3')
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        best.file,
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '192k',
+        mp3,
+      ])
+      return new Uint8Array(await readFile(mp3))
+    } finally {
+      await rm(work, { recursive: true, force: true })
+    }
   }
 }

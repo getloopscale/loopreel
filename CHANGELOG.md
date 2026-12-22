@@ -41,6 +41,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- Each film's score is composed by ACE-Step 1.5, an MIT music model, on a Modal GPU sandbox with no network while it generates, in place of ElevenLabs Music. Four tracks are made per film; any that is clipped or does not build from its opening is set aside, the one that builds most is kept, and the GPU time is booked under the Modal cap (#15)
 - If a delivery check fails, the film waits for your decision even with autopilot on (#13)
 
 - A film reuses a score already composed for its product when one is close to its length, at most 5% shorter, which the sound stage stretches to the film, or up to 30% longer, which it trims, kept in `_scores` among the videos, instead of paying for new music on every order, also when a storyboard revision rewrites the music prompt (#10)
