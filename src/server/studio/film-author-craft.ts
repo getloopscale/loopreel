@@ -69,6 +69,7 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 - Something moves in every stretch of 1.5 s, and still frames make up at most 10 % of the film:
   during a read the camera keeps creeping 2 to 5 % in zoom.
 - The product is on screen in at least 70 % of the film. Mark every product surface (app window, phone, card that is part of the product) with the attribute data-product: check_film counts the instants where one of them shows over 15 % of the frame.
+- The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES)\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before.
 
 ## Review checklist (measurable)
 

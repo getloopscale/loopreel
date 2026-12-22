@@ -287,10 +287,13 @@ const MIX_ATTEMPTS = 4
 export async function mixScore({
   film,
   score,
+  effects,
   output,
 }: {
   film: string
   score: string
+  /** A WAV of the film's sound effects at their instants, mixed in at the score's gain. */
+  effects?: string
   output: string
 }) {
   const { stdout } = await run('ffprobe', [
@@ -333,8 +336,9 @@ export async function mixScore({
         film,
         '-i',
         cut,
+        ...(effects ? ['-i', effects] : []),
         '-filter_complex',
-        `[1:a]volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${10 ** (ceiling / 20)}:attack=2:release=60:level=disabled,aresample=48000[a]`,
+        `${effects ? `[2:a]aformat=sample_rates=48000:channel_layouts=stereo[fx];[1:a][fx]amix=inputs=2:normalize=0:duration=first,` : '[1:a]'}volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=${10 ** (ceiling / 20)}:attack=2:release=60:level=disabled,aresample=48000[a]`,
         '-map',
         '0:v',
         '-map',

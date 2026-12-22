@@ -11,7 +11,13 @@ import { promisify } from 'node:util'
 import type { StepContext } from 'loopzero-sdk/workflow'
 
 import { VIDEO_LANGUAGES } from '../../shared/video'
-import { authoredStills, measureAuthoredFilm, renderAuthoredFilm } from '../film/authored'
+import {
+  authoredStills,
+  measureAuthoredFilm,
+  openAuthoredFilm,
+  renderAuthoredFilm,
+} from '../film/authored'
+import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../film/cues'
 import { floorProblems, measureFilm } from '../film/floor'
 import { mixScore } from '../film/score'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../pipeline/make-video'
@@ -77,6 +83,8 @@ export type AuthoredServices = {
   limits?: FilmLimits
   /** Browser workers per render. */
   workers?: number
+  /** The studio's sound effects: a file for each kind asked for. Left out, films have no effects. */
+  sounds?: (kinds: SoundKind[], signal?: AbortSignal) => Promise<Partial<Record<SoundKind, string>>>
 }
 
 const middle = (beat: { start: number; end: number }) =>
@@ -114,6 +122,41 @@ export async function authorFilmStage(
     }
   }
   return { ...film, dir: AUTHORED_DIR, stills }
+}
+
+/**
+ * The effects track of each language, from the cues its page declares, in `dir`. A page whose cues
+ * cannot be played gets no track: the page's own check names its cues as a problem.
+ */
+async function effectTracks(
+  page: string,
+  dir: string,
+  seconds: number,
+  sounds: NonNullable<AuthoredServices['sounds']>,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const cues: Record<string, Cue[]> = {}
+  for (const language of VIDEO_LANGUAGES) {
+    const film = await openAuthoredFilm(page, language)
+    try {
+      cues[language] = cuesOf(await film.evaluate('window.FILM.cues'), film.duration)
+    } catch (error) {
+      if (!(error instanceof CueError)) throw error
+    } finally {
+      await film.close()
+    }
+  }
+  const kinds = [...new Set(Object.values(cues).flatMap((list) => list.map((cue) => cue.sound)))]
+  if (kinds.length === 0) return {}
+  const files = await sounds(kinds.sort(), signal)
+  const tracks: Record<string, string> = {}
+  for (const [language, list] of Object.entries(cues)) {
+    if (list.length === 0) continue
+    const output = join(dir, `effects-${language}.wav`)
+    await effectsTrack({ cues: list, sounds: files, seconds, output })
+    tracks[language] = output
+  }
+  return tracks
 }
 
 /**
@@ -156,11 +199,20 @@ export async function finishAuthoredFilmStage(
     await writeFile(join(dir, 'score-order.json'), order)
   }
 
+  const effects = services.sounds
+    ? await effectTracks(page, dir, seconds, services.sounds, ctx?.signal)
+    : {}
+
   const films: RenderResult['films'] = []
   const reviewed: FilmReview['films'] = []
   for (const language of VIDEO_LANGUAGES) {
     const output = join(dir, `film-${language}.mp4`)
-    await mixScore({ film: pictures[language] ?? '', score, output })
+    await mixScore({
+      film: pictures[language] ?? '',
+      score,
+      output,
+      ...(effects[language] ? { effects: effects[language] } : {}),
+    })
     const still = await measureAuthoredFilm(output)
     films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
     for (const problem of floorProblems(await measureFilm(output), 1))

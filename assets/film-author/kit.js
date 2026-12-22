@@ -1,90 +1,164 @@
 // Film runtime: maths, keyframed camera tracks, word reveals and the player.
 // Every frame is a pure function of t. The film calls Film.start(seek, duration) once.
-(() => {
-  const $ = id => document.getElementById(id);
-  const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-  const seg = (t, a, b) => cl((t - a) / (b - a));           // 0 before a, 1 after b
-  const mix = (a, b, p) => a + (b - a) * p;
-  const out = x => 1 - Math.pow(1 - x, 4);                   // fast start, long settle
-  const io = x => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
-  const ioc = x => (x < 0.5 ? 4 * x ** 3 : 1 - Math.pow(-2 * x + 2, 3) / 2);
-  const inn = x => x * x * x;
-  const spr = x => (x <= 0 ? 0 : 1 - Math.exp(-7.5 * x) * Math.cos(9 * x)); // spring, settles by x = 1
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const col = (a, b, p) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(mix(v, y[i], p))).join()})`; };
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+  const seg = (t, a, b) => cl((t - a) / (b - a)) // 0 before a, 1 after b
+  const mix = (a, b, p) => a + (b - a) * p
+  const out = (x) => 1 - Math.pow(1 - x, 4) // fast start, long settle
+  const io = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2)
+  const ioc = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - Math.pow(-2 * x + 2, 3) / 2)
+  const inn = (x) => x * x * x
+  const spr = (x) => (x <= 0 ? 0 : 1 - Math.exp(-7.5 * x) * Math.cos(9 * x)) // spring, settles by x = 1
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const col = (a, b, p) => {
+    const x = hex(a),
+      y = hex(b)
+    return `rgb(${x.map((v, i) => Math.round(mix(v, y[i], p))).join()})`
+  }
 
   // Monotone cubic through keyframes [t, v1, v2, ...]: continuous velocity, no overshoot.
   // Use it for the camera: [t, x, y, Math.log(zoom), roll]. Zoom is keyed in log space so
   // a push from 1x to 4x feels even.
   function track(keys) {
-    const n = keys.length, d = keys[0].length - 1, m = keys.map(() => Array(d).fill(0));
-    for (let j = 0; j < d; j++) for (let i = 1; i < n - 1; i++) {
-      const h0 = keys[i][0] - keys[i - 1][0], h1 = keys[i + 1][0] - keys[i][0];
-      const s0 = (keys[i][j + 1] - keys[i - 1][j + 1]) / h0, s1 = (keys[i + 1][j + 1] - keys[i][j + 1]) / h1;
-      if (s0 * s1 > 0) { const a = 2 * h1 + h0, b = h1 + 2 * h0; m[i][j] = (a + b) / (a / s0 + b / s1); }
+    const n = keys.length,
+      d = keys[0].length - 1,
+      m = keys.map(() => Array(d).fill(0))
+    for (let j = 0; j < d; j++)
+      for (let i = 1; i < n - 1; i++) {
+        const h0 = keys[i][0] - keys[i - 1][0],
+          h1 = keys[i + 1][0] - keys[i][0]
+        const s0 = (keys[i][j + 1] - keys[i - 1][j + 1]) / h0,
+          s1 = (keys[i + 1][j + 1] - keys[i][j + 1]) / h1
+        if (s0 * s1 > 0) {
+          const a = 2 * h1 + h0,
+            b = h1 + 2 * h0
+          m[i][j] = (a + b) / (a / s0 + b / s1)
+        }
+      }
+    return (t) => {
+      if (t <= keys[0][0]) return keys[0].slice(1)
+      if (t >= keys[n - 1][0]) return keys[n - 1].slice(1)
+      let i = 0
+      while (t >= keys[i + 1][0]) i++
+      const h = keys[i + 1][0] - keys[i][0],
+        u = (t - keys[i][0]) / h,
+        u2 = u * u,
+        u3 = u2 * u
+      return m[i].map(
+        (_, j) =>
+          (2 * u3 - 3 * u2 + 1) * keys[i][j + 1] +
+          (u3 - 2 * u2 + u) * h * m[i][j] +
+          (3 * u2 - 2 * u3) * keys[i + 1][j + 1] +
+          (u3 - u2) * h * m[i + 1][j],
+      )
     }
-    return t => {
-      if (t <= keys[0][0]) return keys[0].slice(1);
-      if (t >= keys[n - 1][0]) return keys[n - 1].slice(1);
-      let i = 0; while (t >= keys[i + 1][0]) i++;
-      const h = keys[i + 1][0] - keys[i][0], u = (t - keys[i][0]) / h, u2 = u * u, u3 = u2 * u;
-      return m[i].map((_, j) => (2 * u3 - 3 * u2 + 1) * keys[i][j + 1] + (u3 - 2 * u2 + u) * h * m[i][j]
-        + (3 * u2 - 2 * u3) * keys[i + 1][j + 1] + (u3 - u2) * h * m[i + 1][j]);
-    };
   }
 
-  const op = (e, v) => { e.style.opacity = v; e.style.visibility = v <= 0.001 ? 'hidden' : 'visible'; };
-  const tf = (e, s) => { e.style.transform = s; };
+  const op = (e, v) => {
+    e.style.opacity = v
+    e.style.visibility = v <= 0.001 ? 'hidden' : 'visible'
+  }
+  const tf = (e, s) => {
+    e.style.transform = s
+  }
 
   // A line whose words rise in one after another and leave together.
   // Returns (t, inAt, outAt, step) => void.
   function words(id) {
-    const e = $(id);
-    e.innerHTML = e.innerHTML.split('<br>').map(l => l.trim().split(' ')
-      .map(w => `<span class="w">${w}</span>`).join(' ')).join('<br>');
-    const ws = [...e.querySelectorAll('.w')];
+    const e = $(id)
+    e.innerHTML = e.innerHTML
+      .split('<br>')
+      .map((l) =>
+        l
+          .trim()
+          .split(' ')
+          .map((w) => `<span class="w">${w}</span>`)
+          .join(' '),
+      )
+      .join('<br>')
+    const ws = [...e.querySelectorAll('.w')]
     return (t, a, b, step = 0.075) => {
-      const x = seg(t, b, b + 0.35);
-      op(e, t < a ? 0 : 1 - x); tf(e, `translateY(${-26 * inn(x)}px)`);
+      const x = seg(t, b, b + 0.35)
+      op(e, t < a ? 0 : 1 - x)
+      tf(e, `translateY(${-26 * inn(x)}px)`)
       ws.forEach((w, i) => {
-        const p = seg(t, a + i * step, a + i * step + 0.7);
-        w.style.opacity = cl(p * 2.4); w.style.transform = `translateY(${(1 - out(p)) * 0.42}em)`;
-      });
-    };
+        const p = seg(t, a + i * step, a + i * step + 0.7)
+        w.style.opacity = cl(p * 2.4)
+        w.style.transform = `translateY(${(1 - out(p)) * 0.42}em)`
+      })
+    }
   }
 
   // Characters typed at `rate` per second from `start`.
-  const typed = (text, t, start, rate = 30) => text.slice(0, Math.max(0, Math.floor((t - start) * rate)));
+  const typed = (text, t, start, rate = 30) =>
+    text.slice(0, Math.max(0, Math.floor((t - start) * rate)))
 
   // Player: fits the 1920x1080 stage to the window, plays and loops, and exposes the
   // render contract: window.film {duration, seek, play, pause}, window.seek, window.FILM
-  // {duration, fps: 60} and window.READY once fonts are loaded. ?render=1 starts paused,
+  // {duration, fps: 60, cues} and window.READY once fonts are loaded; cues are the film's sound
+  // cues, [{ t, sound }]. ?render=1 starts paused,
   // and so does the first outside call to window.seek.
-  function start(seek, duration) {
-    const stage = $('stage');
+  function start(seek, duration, cues = []) {
+    const stage = $('stage')
     const fit = () => {
-      const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-      stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px,${(innerHeight - 1080 * s) / 2}px) scale(${s})`;
-    };
-    addEventListener('resize', fit); fit();
-    let T = 0, last = null, playing = !new URLSearchParams(location.search).has('render');
-    const pure = t => seek(((t % duration) + duration) % duration);
-    const loop = n => {
-      if (playing) { if (last !== null) T = (T + Math.min(0.1, (n - last) / 1000)) % duration; pure(T); }
-      last = n; requestAnimationFrame(loop);
-    };
+      const s = Math.min(innerWidth / 1920, innerHeight / 1080)
+      stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px,${(innerHeight - 1080 * s) / 2}px) scale(${s})`
+    }
+    addEventListener('resize', fit)
+    fit()
+    let T = 0,
+      last = null,
+      playing = !new URLSearchParams(location.search).has('render')
+    const pure = (t) => seek(((t % duration) + duration) % duration)
+    const loop = (n) => {
+      if (playing) {
+        if (last !== null) T = (T + Math.min(0.1, (n - last) / 1000)) % duration
+        pure(T)
+      }
+      last = n
+      requestAnimationFrame(loop)
+    }
     // An outside seek pauses playback, so a renderer gets exactly the instant it asked for.
-    window.film = { duration, seek(t) { playing = false; T = t; pure(t); }, play() { playing = true; }, pause() { playing = false; }, get time() { return T; } };
-    window.seek = window.film.seek;
-    window.FILM = { duration, fps: 60 };
-    addEventListener('keydown', e => {
-      if (e.key === ' ') { e.preventDefault(); playing = !playing; }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { playing = false; T = (T + (e.key === 'ArrowRight' ? 0.1 : duration - 0.1)) % duration; pure(T); }
-      else if (e.key === 'Home') { T = 0; pure(0); }
-    });
-    pure(0);
-    document.fonts.ready.then(() => { pure(T); window.READY = true; requestAnimationFrame(loop); });
+    window.film = {
+      duration,
+      seek(t) {
+        playing = false
+        T = t
+        pure(t)
+      },
+      play() {
+        playing = true
+      },
+      pause() {
+        playing = false
+      },
+      get time() {
+        return T
+      },
+    }
+    window.seek = window.film.seek
+    window.FILM = { duration, fps: 60, cues }
+    addEventListener('keydown', (e) => {
+      if (e.key === ' ') {
+        e.preventDefault()
+        playing = !playing
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        playing = false
+        T = (T + (e.key === 'ArrowRight' ? 0.1 : duration - 0.1)) % duration
+        pure(T)
+      } else if (e.key === 'Home') {
+        T = 0
+        pure(0)
+      }
+    })
+    pure(0)
+    document.fonts.ready.then(() => {
+      pure(T)
+      window.READY = true
+      requestAnimationFrame(loop)
+    })
   }
 
-  window.Film = { $, cl, seg, mix, out, io, ioc, inn, spr, col, track, op, tf, words, typed, start };
-})();
+  window.Film = { $, cl, seg, mix, out, io, ioc, inn, spr, col, track, op, tf, words, typed, start }
+})()

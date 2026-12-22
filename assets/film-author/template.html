@@ -143,7 +143,17 @@
           L.l1(t, 0.6, 4.2)
           op($('black'), Math.max(1 - seg(t, 0, 0.45), ioc(seg(t, DUR - 0.6, DUR - 0.05))))
         }
-        Film.start(seek, DUR)
+        // Sound cues: one for each thing on screen that would make a sound, at the instant it
+        // happens (a click, a run of keystrokes, a card landing, a notification). Same in both languages.
+        const CUES = [
+          { t: 0.6, sound: 'whoosh' }, // the opening line arrives
+          { t: 4.6, sound: 'pop' }, // the product window lands
+          { t: 8, sound: 'click' },
+          { t: 9, sound: 'type' },
+          { t: 14, sound: 'notify' },
+          { t: 36, sound: 'success' },
+        ]
+        Film.start(seek, DUR, CUES)
       }
     </script>
   </body>

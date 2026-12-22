@@ -21,7 +21,7 @@ const PAGE = `<!DOCTYPE html><html><body style="margin:0;width:1920px;height:108
 <script>
 const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
 document.getElementById('line').textContent = lang === 'pt-BR' ? 'Uma linha' : 'One line';
-window.FILM = { duration: 4, fps: 60 };
+window.FILM = { duration: 4, fps: 60, cues: [0.4, 1, 1.6, 2.2, 2.8, 3.4].map((t) => ({ t, sound: 'click' })) };
 window.seek = t => { document.getElementById('win').style.left = (100 + t * 120) + 'px'; };
 window.seek(0); window.READY = true;
 </script></body></html>`
@@ -120,5 +120,53 @@ describe('the film author method in the studio', () => {
       'review-en-US-2.jpg',
       'review-en-US-3.jpg',
     ])
+  }, 600_000)
+
+  it('plays a sound at each cue the page declares, over the score', async () => {
+    const studio = await services()
+    const click = join(studio.videoDir, 'click.wav')
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'anoisesrc=d=0.08:a=0.6:r=48000',
+      click,
+    ])
+    const asked: string[][] = []
+    const withSounds: AuthoredServices = {
+      ...studio,
+      sounds: async (kinds) => {
+        asked.push(kinds)
+        return { click }
+      },
+    }
+    const video = state()
+    const authored = await authorFilmStage(withSounds, video)
+    const { render, review } = await finishAuthoredFilmStage(withSounds, { ...video, authored })
+    expect(review.problems).toEqual([])
+    expect(asked).toEqual([['click']])
+    const delivered = join(studio.videoDir, video.request.videoId, render.films[0]?.file ?? '')
+    const peakAround = async (start: number) => {
+      const { stderr } = await run('ffmpeg', [
+        '-v',
+        'info',
+        '-ss',
+        String(start),
+        '-t',
+        '0.15',
+        '-i',
+        delivered,
+        '-af',
+        'astats=measure_overall=Peak_level:measure_perchannel=none',
+        '-f',
+        'null',
+        '-',
+      ])
+      return Number(/Peak level dB: (-?[\d.]+)/.exec(stderr)?.[1])
+    }
+    expect((await peakAround(1.6)) - (await peakAround(1.85))).toBeGreaterThan(3)
   }, 600_000)
 })

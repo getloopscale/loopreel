@@ -22,6 +22,7 @@ import { authoredStills, openAuthoredFilm, paintCost } from '../film/authored'
 import { BotDidNotSubmitError, runStudioBot } from './ask'
 import { FILM_AUTHOR_CRAFT } from './film-author-craft'
 import { asData } from './stages'
+import { CueError, cuesOf } from '../film/cues'
 
 const run = promisify(execFile)
 
@@ -138,6 +139,24 @@ export type FilmCheck = {
 /** A frame may take at most this many times longer to paint than the same frame without filters. */
 export const PAINT_RATIO_MAX = 2
 
+/** Fewer cues than this and the film plays silent under its score while the product works. */
+export const MIN_CUES = 6
+
+/** What is wrong with the sound cues a page declared, in one language. */
+function cueProblems(declared: unknown, duration: number, language: string): string[] {
+  try {
+    const cues = cuesOf(declared, duration)
+    if (cues.length < MIN_CUES)
+      return [
+        `${language}: the page declares ${cues.length} sound cues; at least ${MIN_CUES}, one for each click, keystroke run, card landing or notification on screen`,
+      ]
+    return []
+  } catch (error) {
+    if (error instanceof CueError) return [`${language}: ${error.message}`]
+    throw error
+  }
+}
+
 /**
  * Checks the page the way the renderer will draw it, in every language: it gets ready, declares a
  * length within `limits`, reaches nothing outside its folder, draws the same picture for an
@@ -170,6 +189,9 @@ export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCh
           `${language}: the frame at ${early.toFixed(2)} s changes after seeking to ${late.toFixed(2)} s; seek(t) must draw from t alone`,
         )
       problems.push(...(await readingProblems(film, language)))
+      problems.push(
+        ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
+      )
       for (const url of new Set(film.blockedRequests()))
         problems.push(`${language}: the page requested ${url}; use only files in its own folder`)
     } finally {

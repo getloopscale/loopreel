@@ -176,4 +176,28 @@ describe('the product check of a film', () => {
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/no element is marked data-product/)
   }, 300_000)
+
+  it('names a sound cue the effects track cannot play', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace(
+        'Film.start(seek, DUR, CUES)',
+        "Film.start(seek, DUR, [{ t: 2, sound: 'explosion' }])",
+      ),
+    )
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/cue 1 is not \{ t, sound \}/)
+  }, 300_000)
+
+  it('names a film with too few sound cues for what happens on screen', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(page, html.replace('Film.start(seek, DUR, CUES)', 'Film.start(seek, DUR, [])'))
+    const check = await checkFilm(dir, LIMITS)
+    expect(check.problems.join('\n')).toMatch(/declares 0 sound cues; at least [0-9]+/)
+  }, 300_000)
 })

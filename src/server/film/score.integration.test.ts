@@ -105,6 +105,68 @@ describe('mixing a score under a film', () => {
   }, 120_000)
 })
 
+describe('mixing a score and sound effects under a film', () => {
+  it('lets each effect stand out of the score at its instant', async () => {
+    const dir = await folder()
+    const score = join(dir, 'score.wav')
+    await chord(score, '0.3')
+    const effects = join(dir, 'effects.wav')
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'anoisesrc=d=0.1:a=0.5:r=48000',
+      '-af',
+      'adelay=4000,apad=whole_dur=12',
+      '-ac',
+      '1',
+      effects,
+    ])
+    const film = join(dir, 'film.mp4')
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=white:s=320x180:r=60:d=12',
+      '-c:v',
+      'libx264',
+      film,
+    ])
+    const out = join(dir, 'mixed.mp4')
+
+    await mixScore({ film, score, effects, output: out })
+
+    const peakAround = async (start: number) => {
+      const { stderr } = await run('ffmpeg', [
+        '-v',
+        'info',
+        '-ss',
+        String(start),
+        '-t',
+        '0.3',
+        '-i',
+        out,
+        '-af',
+        'astats=measure_overall=Peak_level:measure_perchannel=none',
+        '-f',
+        'null',
+        '-',
+      ])
+      return Number(/Peak level dB: (-?[\d.]+)/.exec(stderr)?.[1])
+    }
+    expect((await peakAround(3.95)) - (await peakAround(7))).toBeGreaterThan(3)
+    const loudness = await loudnessOf(out)
+    expect(Math.abs(loudness.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
+    expect(loudness.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+  }, 120_000)
+})
+
 describe('composing a score with ACE-Step', () => {
   /** A generator that answers each seed with a chord shaped by `shapes[seed]`. */
   function fakeGenerate(shapes: Record<number, string>) {
