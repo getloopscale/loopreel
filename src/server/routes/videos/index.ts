@@ -5,10 +5,10 @@ import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { videoOrderSchema, type VideoOrder } from '../../../shared/video'
-import { videoIdFor } from '../../pipeline/video-id'
-import { listVideos, recordOrder } from '../../pipeline/video-list'
-import { orderedRequest } from '../../pipeline/video-status'
-import { makeVideo } from '../../pipeline/videos'
+import { videoIdFor } from '../../production/video-id'
+import { listVideos, recordOrder } from '../../production/video-list'
+import { orderedRequest } from '../../production/video-status'
+import { makeVideo } from '../../production/videos'
 
 const idempotencyKeySchema = z.string().trim().min(8).max(200)
 

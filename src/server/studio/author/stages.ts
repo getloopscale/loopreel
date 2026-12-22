@@ -1,0 +1,257 @@
+/**
+ * The film author's method in the studio: the author writes the whole film as one page from the
+ * order, the brief and the script; the studio then renders it in both languages, scores it, mixes
+ * it and checks it against the floor before the film gate.
+ */
+import { execFile } from 'node:child_process'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import { promisify } from 'node:util'
+
+import type { StepContext } from 'loopzero-sdk/workflow'
+
+import { VIDEO_LANGUAGES } from '../../../shared/video'
+import {
+  authoredStills,
+  measureAuthoredFilm,
+  openAuthoredFilm,
+  renderAuthoredFilm,
+} from '@loopreel/render'
+import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
+import { floorProblems, measureFilm } from '../director/floor'
+import { mixScore } from '../composer/ace-step'
+import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/workflow'
+import { videoDirOf } from '../../production/video-files'
+import { checkFilm, FILM_PAGE, type AuthoredFilm, type FilmLimits } from './film-author'
+import type { ComposeScore } from '../composer/elevenlabs-score'
+import { notesInForce } from '../../production/stages'
+
+const run = promisify(execFile)
+
+/** The authored film's folder inside the video's files. */
+export const AUTHORED_DIR = 'authored'
+/** Seconds of music past the film's end, so the fade out never runs out of score. */
+const SCORE_TAIL_SECONDS = 2
+/** The still-time limits measured on Anthropic's launch films: at most 10 %, no stretch over 1.5 s. */
+const STILL_SHARE_MAX = 0.1
+const LONGEST_STILL_MAX = 1.5
+
+export class AuthoredStageError extends Error {
+  override name = 'AuthoredStageError'
+}
+
+/** What the author works from: the order, the closed brief, the locked script and any notes. */
+export function authorBriefOf(state: VideoState): string {
+  const { request, brief, script } = state
+  const parts = [
+    `Product: ${request.productName}`,
+    `Order (${request.kind}): ${request.brief}`,
+    ...(brief ? [`Closed brief: ${JSON.stringify(brief, null, 2)}`] : []),
+    ...(script
+      ? [
+          `Locked script, one beat per entry (what is on screen, and the line in each language):\n${script.beats
+            .map(
+              (b, i) =>
+                `${i + 1}. ${b.beat}: ${b.onScreen}\n   pt-BR: ${b.voiceover['pt-BR']}\n   en-US: ${b.voiceover['en-US']}`,
+            )
+            .join('\n')}`,
+        ]
+      : []),
+  ]
+  const notes = [
+    notesInForce(state, 'approve-storyboard'),
+    notesInForce(state, 'approve-film'),
+  ].filter((note) => note !== undefined)
+  if (notes.length > 0)
+    parts.push(
+      `Notes from the review of your last film, to fix in this one:\n${notes.join('\n\n')}`,
+    )
+  return parts.join('\n\n')
+}
+
+export type AuthoredServices = {
+  /** The film author: writes the page in `dir` from `brief`. */
+  write: (input: {
+    dir: string
+    brief: string
+    limits?: FilmLimits
+    signal?: AbortSignal
+  }) => Promise<AuthoredFilm>
+  compose: ComposeScore
+  /** Where each video's files go. */
+  videoDir?: string
+  limits?: FilmLimits
+  /** Browser workers per render. */
+  workers?: number
+  /** The studio's sound effects: a file for each kind asked for. Left out, films have no effects. */
+  sounds?: (kinds: SoundKind[], signal?: AbortSignal) => Promise<Partial<Record<SoundKind, string>>>
+}
+
+const middle = (beat: { start: number; end: number }) =>
+  Number(((beat.start + beat.end) / 2).toFixed(2))
+
+/** Writes the film with the author and takes a still of each beat in each language. */
+export async function authorFilmStage(
+  services: AuthoredServices,
+  state: VideoState,
+  ctx?: Pick<StepContext, 'signal'>,
+): Promise<Authored> {
+  const videoDir = videoDirOf(state.request.videoId, services.videoDir)
+  const dir = join(videoDir, AUTHORED_DIR)
+  const film = await services.write({
+    dir,
+    brief: authorBriefOf(state),
+    ...(services.limits ? { limits: services.limits } : {}),
+    ...(ctx?.signal ? { signal: ctx.signal } : {}),
+  })
+  // Written where the storyboard gate looks for stills: film-<language>/still-<n>.jpg.
+  const stills: Authored['stills'] = []
+  const times = film.beats.map(middle)
+  for (const language of VIDEO_LANGUAGES) {
+    const drawn = await authoredStills(
+      join(dir, FILM_PAGE),
+      times,
+      join(dir, `stills-${language}`),
+      language,
+    )
+    await mkdir(join(videoDir, `film-${language}`), { recursive: true })
+    for (const [beat, png] of drawn.entries()) {
+      const file = `film-${language}/still-${beat + 1}.jpg`
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '3', join(videoDir, file)])
+      stills.push({ language, beat, at: times[beat] ?? 0, file })
+    }
+  }
+  return { ...film, dir: AUTHORED_DIR, stills }
+}
+
+/**
+ * The effects track of each language, from the cues its page declares, in `dir`. A page whose cues
+ * cannot be played gets no track: the page's own check names its cues as a problem.
+ */
+async function effectTracks(
+  page: string,
+  dir: string,
+  seconds: number,
+  sounds: NonNullable<AuthoredServices['sounds']>,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const cues: Record<string, Cue[]> = {}
+  for (const language of VIDEO_LANGUAGES) {
+    const film = await openAuthoredFilm(page, language)
+    try {
+      cues[language] = cuesOf(await film.evaluate('window.FILM.cues'), film.duration)
+    } catch (error) {
+      if (!(error instanceof CueError)) throw error
+    } finally {
+      await film.close()
+    }
+  }
+  const kinds = [...new Set(Object.values(cues).flatMap((list) => list.map((cue) => cue.sound)))]
+  if (kinds.length === 0) return {}
+  const files = await sounds(kinds.sort(), signal)
+  const tracks: Record<string, string> = {}
+  for (const [language, list] of Object.entries(cues)) {
+    if (list.length === 0) continue
+    const output = join(dir, `effects-${language}.wav`)
+    await effectsTrack({ cues: list, sounds: files, seconds, output })
+    tracks[language] = output
+  }
+  return tracks
+}
+
+/**
+ * Renders the authored film in both languages, scores it from the author's prompt, mixes each
+ * language, and reviews the result: the floor of each delivered film, the page's own check, and a
+ * frame of each beat.
+ */
+export async function finishAuthoredFilmStage(
+  services: AuthoredServices,
+  state: VideoState,
+  ctx?: Pick<StepContext, 'signal'>,
+): Promise<{ render: RenderResult; review: FilmReview }> {
+  const authored = state.authored
+  if (!authored)
+    throw new AuthoredStageError(`video ${state.request.videoId} has no authored film to finish`)
+  const videoDir = videoDirOf(state.request.videoId, services.videoDir)
+  const dir = join(videoDir, authored.dir)
+  const page = join(dir, FILM_PAGE)
+  const problems: string[] = []
+
+  const pictures: Record<string, string> = {}
+  for (const language of VIDEO_LANGUAGES) {
+    pictures[language] = join(dir, `picture-${language}.mp4`)
+    await renderAuthoredFilm(page, pictures[language], {
+      language,
+      ...(services.workers ? { workers: services.workers } : {}),
+    })
+  }
+  const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
+  const score = join(dir, 'score.mp3')
+  const order = JSON.stringify({ prompt: authored.music, seconds })
+  const kept = await readFile(join(dir, 'score-order.json'), 'utf8').catch(() => '')
+  if (kept !== order) {
+    const audio = await services.compose(
+      authored.music,
+      Math.ceil(seconds + SCORE_TAIL_SECONDS),
+      ctx?.signal,
+    )
+    await writeFile(score, audio)
+    await writeFile(join(dir, 'score-order.json'), order)
+  }
+
+  const effects = services.sounds
+    ? await effectTracks(page, dir, seconds, services.sounds, ctx?.signal)
+    : {}
+
+  const films: RenderResult['films'] = []
+  const reviewed: FilmReview['films'] = []
+  for (const language of VIDEO_LANGUAGES) {
+    const output = join(dir, `film-${language}.mp4`)
+    await mixScore({
+      film: pictures[language] ?? '',
+      score,
+      output,
+      ...(effects[language] ? { effects: effects[language] } : {}),
+    })
+    const still = await measureAuthoredFilm(output)
+    films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
+    for (const problem of floorProblems(await measureFilm(output), 1))
+      problems.push(`${language}: ${problem}`)
+    if (still.stillShare > STILL_SHARE_MAX)
+      problems.push(
+        `${language}: the picture is still ${Math.round(still.stillShare * 100)} % of the film (at most ${STILL_SHARE_MAX * 100} %)`,
+      )
+    if (still.longestStill > LONGEST_STILL_MAX)
+      problems.push(
+        `${language}: the picture sits still for ${still.longestStill.toFixed(1)} s at once (at most ${LONGEST_STILL_MAX} s)`,
+      )
+    // Written where the film gate looks for frames: review-<language>-<n>.jpg.
+    const frames: FilmReview['films'][number]['frames'] = []
+    for (const [chapter, beat] of authored.beats.entries()) {
+      const at = middle(beat)
+      const file = `review-${language}-${chapter + 1}.jpg`
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-ss',
+        String(at),
+        '-i',
+        output,
+        '-frames:v',
+        '1',
+        '-q:v',
+        '3',
+        join(videoDir, file),
+      ])
+      frames.push({ chapter, at, file })
+    }
+    reviewed.push({ language, frames })
+  }
+  // The page's own check covers what the MP4 cannot show: overlapping lines, small text and the
+  // product's share of the screen.
+  problems.push(
+    ...(await checkFilm(dir, services.limits ?? { minSeconds: 35, maxSeconds: 45 })).problems,
+  )
+  return { render: { films }, review: { films: reviewed, problems } }
+}

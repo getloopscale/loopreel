@@ -2,7 +2,7 @@ import { defineJob } from 'loopzero/server/jobs'
 import { z } from 'zod'
 
 import { memorySettings, rememberReview } from '../memory/bot-memory'
-import { GATE_AUTHORS } from '../studio/team'
+import { GATE_AUTHORS } from '../studio/team/team'
 import { APPROVAL_GATES } from '../../shared/video'
 
 export const ownerReviewInput = z.object({

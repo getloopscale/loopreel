@@ -1,7 +1,7 @@
 import { defineCron } from 'loopzero/server/cron'
 
-import { makeVideo } from '../pipeline/videos'
-import { resumeWaitingVideos } from '../studio/runtime'
+import { makeVideo } from '../production/videos'
+import { resumeWaitingVideos } from '../production/runtime'
 
 /** Every five minutes, a video stopped at a gate gets its decision queued if it was lost. */
 export default defineCron('resume-waiting-videos', {

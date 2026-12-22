@@ -1,9 +1,9 @@
 import { defineWorkflowJob } from 'loopzero/server/jobs'
 
 import { videoRequestSchema } from '../../shared/video'
-import { markAbandoned } from '../pipeline/abandoned'
-import { makeVideo, STAGES_RUN_SECONDS } from '../pipeline/videos'
-import { decideOnSuspend } from '../studio/runtime'
+import { markAbandoned } from '../production/abandoned'
+import { makeVideo, STAGES_RUN_SECONDS } from '../production/videos'
+import { decideOnSuspend } from '../production/runtime'
 
 /**
  * Makes one video, from the brief to the first gate and, after each review, to the next one. The

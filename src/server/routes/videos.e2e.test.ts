@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startFakeElevenLabs } from '../../../test/fake-elevenlabs'
 import { startFakeModel } from '../../../test/fake-model'
 import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
-import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-stages'
+import { sampleArtPlan, sampleBrief, sampleScript } from '../production/sample-stages'
 
 /**
  * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.

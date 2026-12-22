@@ -1,7 +1,7 @@
 import { createResultCapture } from 'loopzero-agents'
 import { describe, expect, it } from 'vitest'
 
-import { roundSchema, unsubmittedRound } from './film-author'
+import { roundSchema, unsubmittedRound } from './author/film-author'
 
 const submitRound = () =>
   createResultCapture(roundSchema, { name: 'submit_round', stopOnSubmit: true }).tool

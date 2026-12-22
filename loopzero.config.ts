@@ -41,7 +41,7 @@ export default config()
     // The devtools button only exists in development. The chat screen keeps this corner empty for it.
     devtools: { position: 'top-right' },
     // Videos are made by jobs; a video waiting at a gate survives a restart, since its run is on
-    // disk (`src/server/pipeline/videos.ts`).
+    // disk (`src/server/production/videos.ts`).
     jobs: { backend: jobBackend, worker: { enabled: true, pollIntervalMs: 250 } },
   })
   .build()

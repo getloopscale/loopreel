@@ -1,7 +1,7 @@
 import type { CustomTool } from 'loopzero-sdk'
 import { describe, expect, it } from 'vitest'
 
-import { gated } from './ask'
+import { gated } from './team/ask'
 
 const submit: CustomTool = {
   name: 'submit_film',
