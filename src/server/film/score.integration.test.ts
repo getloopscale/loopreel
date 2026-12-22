@@ -165,6 +165,47 @@ describe('mixing a score and sound effects under a film', () => {
     expect(Math.abs(loudness.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
     expect(loudness.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
   }, 120_000)
+
+  it('reaches the target when loud effects carry most of a quiet score', async () => {
+    const dir = await folder()
+    const score = join(dir, 'score.wav')
+    await chord(score, '0.004')
+    const effects = join(dir, 'effects.wav')
+    // A loud 80 ms tone every 0.4 s: the effects, not the score, set the loudness of the mix.
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=1000:duration=4:sample_rate=48000',
+      '-af',
+      "volume='0.7*lt(mod(t,0.4),0.08)':eval=frame",
+      '-ac',
+      '1',
+      effects,
+    ])
+    const film = join(dir, 'film.mp4')
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=white:s=320x180:r=60:d=4',
+      '-c:v',
+      'libx264',
+      film,
+    ])
+    const out = join(dir, 'mixed.mp4')
+
+    const mixed = await mixScore({ film, score, effects, output: out })
+
+    expect(Math.abs(mixed.integrated - TARGET_LUFS)).toBeLessThanOrEqual(0.5)
+    expect(mixed.truePeak).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+  }, 120_000)
 })
 
 describe('composing a score with ACE-Step', () => {

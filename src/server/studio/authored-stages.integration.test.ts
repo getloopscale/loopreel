@@ -132,7 +132,7 @@ describe('the film author method in the studio', () => {
       '-f',
       'lavfi',
       '-i',
-      'anoisesrc=d=0.08:a=0.6:r=48000',
+      'anoisesrc=d=0.08:a=0.6:r=48000:seed=7',
       click,
     ])
     const asked: string[][] = []

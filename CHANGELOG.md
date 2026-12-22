@@ -60,6 +60,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A film whose sound effects are loud next to a quiet score no longer fails the film stage: the mix sets its gain from the score and the effects together, not from the score alone (#19)
 - Fast moving text in a film made by the film author is no longer drawn as stacked copies of itself: the renderer shortens the motion blur where text moves fast, so its samples land at most 1.5 px apart, and keeps the full blur for still and slow text (#17)
 - A zoom keeps a fixed point steady, and the camera waits for field edits and scrolling to finish before it drifts (#13)
 - Review frames follow playback order and include the settled view of each chapter in both languages (#13)

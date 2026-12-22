@@ -325,7 +325,26 @@ export async function mixScore({
       throw new ScoreError(
         `the score is ${cutLoudness.seconds.toFixed(1)} s, shorter than the ${seconds.toFixed(1)} s film`,
       )
-    let gain = TARGET_LUFS - cutLoudness.integrated
+    // The gain is set on what the limiter will hear: loud effects over a quiet score carry most
+    // of the loudness, and a gain read off the score alone would drive them into the limiter.
+    let premixed = cutLoudness
+    if (effects) {
+      const premix = join(work, 'premix.wav')
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        cut,
+        '-i',
+        effects,
+        '-filter_complex',
+        '[1:a]aformat=sample_rates=48000:channel_layouts=stereo[fx];[0:a][fx]amix=inputs=2:normalize=0:duration=first',
+        premix,
+      ])
+      premixed = await loudnessOf(premix)
+    }
+    let gain = TARGET_LUFS - premixed.integrated
     let ceiling = TRUE_PEAK_MAX - 0.5
     for (let attempt = 1; attempt <= MIX_ATTEMPTS; attempt++) {
       await run('ffmpeg', [
