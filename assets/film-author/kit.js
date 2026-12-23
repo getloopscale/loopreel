@@ -134,6 +134,31 @@
     return { opacity, size }
   }
 
+  // Clear space on a texture layer around `elements` (a logo, a line), `margin` px out on every
+  // side, as brand guides keep around a logo: the texture is masked away there. Call it from
+  // seek when the elements move, so the space follows them. The zones are kept in
+  // data-clear, where the checks read them.
+  function clearAround(el, elements, margin = 48) {
+    const box = el.getBoundingClientRect()
+    const scale = el.offsetWidth ? box.width / el.offsetWidth : 1
+    const zones = elements.filter(Boolean).map((e) => {
+      const r = e.getBoundingClientRect()
+      return [
+        (r.left - box.left) / scale - margin,
+        (r.top - box.top) / scale - margin,
+        r.width / scale + 2 * margin,
+        r.height / scale + 2 * margin,
+      ].map((v) => Math.round(v))
+    })
+    el.dataset.clear = JSON.stringify(zones)
+    const solid = 'linear-gradient(#000,#000)'
+    el.style.maskImage = [solid, ...zones.map(() => solid)].join(',')
+    el.style.maskSize = ['100% 100%', ...zones.map((z) => `${z[2]}px ${z[3]}px`)].join(',')
+    el.style.maskPosition = ['0 0', ...zones.map((z) => `${z[0]}px ${z[1]}px`)].join(',')
+    el.style.maskRepeat = 'no-repeat'
+    el.style.maskComposite = 'exclude'
+  }
+
   // Player: fits the stage (1920x1080 unless `size` says otherwise) to the window, plays and
   // loops, and exposes the render contract: window.film {duration, seek, play, pause},
   // window.seek, window.FILM {duration, fps: 60, cues, width, height} and window.READY once fonts
@@ -218,6 +243,7 @@
     words,
     typed,
     texture,
+    clearAround,
     start,
   }
 })()

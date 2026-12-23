@@ -266,8 +266,12 @@ describe('the carousel author folder', () => {
 describe('a texture behind the words', () => {
   const CAROUSEL = { minSeconds: 5, maxSeconds: 10 }
 
-  /** The starting carousel with a dot texture over its ground, under every slide. */
-  async function texturedCarousel(countStyle = ''): Promise<string> {
+  /** The starting carousel with a texture over its ground, under every slide. */
+  async function texturedCarousel(
+    countStyle = '',
+    texture = "Film.texture($('tex'), 'dots')",
+    inSeek = '',
+  ): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'texture-'))
     await prepareFilmFolder(dir, carouselPiece('portrait'))
     const page = join(dir, FILM_PAGE)
@@ -282,7 +286,11 @@ describe('a texture behind the words', () => {
         .replaceAll('<div class="count">', `<div class="count" style="${countStyle}">`)
         .replace(
           'Film.start(seek, SLIDES, [], SIZE)',
-          "Film.texture($('tex'), 'dots')\nFilm.start(seek, SLIDES, [], SIZE)",
+          `${texture}\nFilm.start(seek, SLIDES, [], SIZE)`,
+        )
+        .replace(
+          "$(`s${i}`).style.display = i === shown ? 'block' : 'none'",
+          `$(\`s\${i}\`).style.display = i === shown ? 'block' : 'none'\n${inSeek}`,
         ),
     )
     return dir
@@ -293,9 +301,7 @@ describe('a texture behind the words', () => {
 
     const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
 
-    expect(check.problems.join('\n')).toMatch(
-      /text under 40 px sits right on a texture from 1\.0 s .*"2\/5"/,
-    )
+    expect(check.problems.join('\n')).toMatch(/text sits right on a texture from 1\.0 s .*"2\/5"/)
   }, 300_000)
 
   it('accepts small text on a solid panel over the texture', async () => {
@@ -304,6 +310,60 @@ describe('a texture behind the words', () => {
     const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
 
     expect(check.problems).toEqual([])
+  }, 300_000)
+
+  const MARK = `Film.texture($('tex'), 'mark', { mark: '<rect x="-80" y="-80" width="300" height="300"/>', color: '#ff0000' })`
+  // Clear space around every word on the slide shown.
+  const CLEAR =
+    "Film.clearAround($('tex'), [...document.querySelectorAll('.slide')].filter((s) => s.style.display === 'block').flatMap((s) => [...s.querySelectorAll('.h, .count')]))"
+
+  it('names a headline that sits on the brand mark pattern, whatever its size', async () => {
+    const dir = await texturedCarousel('background:#f4f1ea', MARK)
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
+
+    expect(check.problems.join('\n')).toMatch(
+      /text sits right on a texture from 0\.0 s .*"The promise,/,
+    )
+  }, 300_000)
+
+  it('accepts words in the clear space cut around them on the brand mark pattern', async () => {
+    const dir = await texturedCarousel('', MARK, CLEAR)
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
+
+    expect(check.problems).toEqual([])
+  }, 300_000)
+
+  it('masks the pattern away inside the clear space and keeps it outside', async () => {
+    const dir = await texturedCarousel('', MARK, CLEAR)
+    const [still] = await authoredStills(join(dir, FILM_PAGE), [0.5], join(dir, 'stills'))
+    // The mean colour of a patch beside the cover's headline (inside its clear space) and of one
+    // in the empty margin lower down (outside it).
+    const green = async (x: number, y: number) => {
+      const patch = join(dir, `patch-${x}-${y}.rgb`)
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        still ?? '',
+        '-vf',
+        `crop=20:20:${x}:${y},scale=1:1`,
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        patch,
+      ])
+      return (await readFile(patch))[1] ?? 0
+    }
+
+    const inside = await green(50, 110)
+    const outside = await green(30, 1250)
+
+    expect(inside).toBeGreaterThanOrEqual(238)
+    expect(outside).toBeLessThan(232)
   }, 300_000)
 
   it('keeps a brand mark pattern quiet and large, whatever the page asks', async () => {

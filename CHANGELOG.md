@@ -20,7 +20,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
-- The film author can give a moment a background texture: `Film.texture` draws film grain, dots, lines, a grid, or a quiet repeat of the product's symbol, capped in strength and kept large. A flat ground stays the default, and the author's check names text under 40 px that sits on a texture without a solid panel (#26)
+- The film author can give a moment a background texture: `Film.texture` draws film grain, dots, lines, a grid, or a quiet repeat of the product's symbol, capped in strength and kept large. `Film.clearAround` cuts clear space around a logo or a line, following it as it moves. A flat ground stays the default, and the author's check names text under 40 px on a texture, and any text on the symbol's pattern, without a solid panel or clear space (#26)
 - A new kind of piece, the image carousel: 5 to 10 still slides in 4:5 (portrait) or 1:1 (square), written by the film author with the product's brand and delivered in each language as one PNG per slide and one PDF. The order form offers it, the video page shows its slides and the PDF to download, and a carousel is never narrated and has no score (#25)
 - A film page can declare its size in `window.FILM { width, height }`: 1920x1080 (the default), 1080x1920, 1080x1350 or 1080x1080. The renderer, its stills and the author's checks draw and measure the page at that size, and a size no format uses is refused (#25)
 - `LOOPREEL_COMPOSER` picks the model that composes each score: `ace-step` on Modal by default, or `elevenlabs` for ElevenLabs music; an unknown value fails naming the two it can be (#21)

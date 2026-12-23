@@ -293,8 +293,10 @@ export const PRODUCT_MIN_SHARE = 0.7
 const PRODUCT_MIN_AREA = 0.15
 
 /**
- * Text under this height reads on a texture only from a solid panel: brand guides put text over a
- * pattern on a solid container, and the kit's textures are quiet enough for headlines alone.
+ * Text under this height reads on a texture only from a solid panel or clear space: brand guides
+ * put text over a pattern on a solid container, and the kit's textures are quiet enough for
+ * headlines alone. The brand mark pattern is the exception: no word may sit on it, as no word may
+ * sit in a logo's clear space.
  */
 export const BARE_TEXT_PX = 40
 
@@ -360,11 +362,20 @@ const READING_SCRIPT = (t: number) => `(() => {
       if (!text || !node.parentElement || seen(node.parentElement) < 0.3) continue;
       range.selectNodeContents(node);
       const rects = [...range.getClientRects()].filter((r) => r.width > 0);
-      if (!rects.length || Math.min(...rects.map((r) => r.height)) >= ${BARE_TEXT_PX}) continue;
+      if (!rects.length) continue;
+      const height = Math.min(...rects.map((r) => r.height));
       const box = range.getBoundingClientRect();
       for (const t of textures) {
+        // Any text over the brand mark pattern needs space; over the others, only small text.
+        if (t.dataset.texture !== 'mark' && height >= ${BARE_TEXT_PX}) continue;
         const r = t.getBoundingClientRect();
         if (!(box.left < r.right && r.left < box.right && box.top < r.bottom && r.top < box.bottom)) continue;
+        // Clear space the kit cut around it, in the layer's own pixels.
+        const scale = t.offsetWidth ? r.width / t.offsetWidth : 1;
+        const zones = JSON.parse(t.dataset.clear || '[]');
+        const x = (box.left - r.left) / scale, y = (box.top - r.top) / scale;
+        const w = box.width / scale, h = box.height / scale;
+        if (zones.some(([zx, zy, zw, zh]) => x >= zx && y >= zy && x + w <= zx + zw && y + h <= zy + zh)) continue;
         // A solid panel counts only between the text and the texture, not behind the texture.
         let solid = false;
         for (let n = node.parentElement; n && !n.contains(t); n = n.parentElement)
@@ -428,7 +439,7 @@ async function readingProblems(
   )) {
     const text = samples[times.indexOf(from)]?.bare ?? ''
     problems.push(
-      `${language}: text under ${BARE_TEXT_PX} px sits right on a texture from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${text}"); put it on a solid panel or keep the texture away from it`,
+      `${language}: text sits right on a texture from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${text}"); text under ${BARE_TEXT_PX} px, and any text over the brand mark, needs a solid panel or clear space (Film.clearAround)`,
     )
   }
   const unreadable = stretches(

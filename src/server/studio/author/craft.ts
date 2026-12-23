@@ -171,6 +171,9 @@ repaints the ground's background, which would wipe a texture set on it):
   large enough not to shimmer. Fade it in and out with the layer's opacity at a turn, and drift
   it slowly with \`backgroundPosition\` from \`t\` if it should feel alive.
 - Text under 40 px over a texture sits on a solid panel; the check names any that does not.
+- The mark pattern keeps clear space around every word and around the logo, as a brand keeps
+  around its logo: call \`Film.clearAround(layer, [logo, line], 48)\` in seek, so the space
+  follows them as they move. No word, of any size, sits on the mark pattern itself.
 
 ## 4. Type
 
