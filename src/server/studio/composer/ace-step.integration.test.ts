@@ -7,7 +7,15 @@ import { promisify } from 'node:util'
 import { measureLoudness } from 'loopzero-sdk-tools/media'
 import { describe, expect, it } from 'vitest'
 
-import { aceStepScore, mixScore, screenScore, TARGET_LUFS, TRUE_PEAK_MAX } from './ace-step'
+import {
+  aceStepScore,
+  BRIGHTNESS_MIN_HZ,
+  mixScore,
+  RANGE_MAX_LU,
+  screenScore,
+  TARGET_LUFS,
+  TRUE_PEAK_MAX,
+} from './ace-step'
 
 const run = promisify(execFile)
 
@@ -15,26 +23,27 @@ async function folder() {
   return mkdtemp(join(tmpdir(), 'score-'))
 }
 
-/** A 20 s chord made by ffmpeg, its volume shaped by `volume` (an ffmpeg expression in t). */
-async function chord(file: string, volume: string, extra = '') {
+/** Dark tones, a low chord, and bright ones, as a score full of plucks, bells and cymbals sounds. */
+const DARK = [220, 330, 440]
+const BRIGHT = [1800, 2700, 4000]
+
+/**
+ * A 20 s chord made by ffmpeg from `tones` (Hz), its volume shaped by `volume` (an ffmpeg
+ * expression in t).
+ */
+async function chord(file: string, volume: string, extra = '', tones: number[] = DARK) {
   await run('ffmpeg', [
     '-v',
     'error',
     '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'sine=frequency=220:duration=20:sample_rate=48000',
-    '-f',
-    'lavfi',
-    '-i',
-    'sine=frequency=330:duration=20:sample_rate=48000',
-    '-f',
-    'lavfi',
-    '-i',
-    'sine=frequency=440:duration=20:sample_rate=48000',
+    ...tones.flatMap((hz) => [
+      '-f',
+      'lavfi',
+      '-i',
+      `sine=frequency=${hz}:duration=20:sample_rate=48000`,
+    ]),
     '-filter_complex',
-    `[0][1][2]amix=inputs=3,volume='${volume}':eval=frame${extra},aformat=channel_layouts=stereo[a]`,
+    `${tones.map((_, i) => `[${i}]`).join('')}amix=inputs=${tones.length},volume='${volume}':eval=frame${extra},aformat=channel_layouts=stereo[a]`,
     '-map',
     '[a]',
     file,
@@ -43,31 +52,39 @@ async function chord(file: string, volume: string, extra = '') {
 
 // Each case runs ffmpeg over a whole track; a busy machine takes more than the default 5 s.
 describe('screening a score', { timeout: 60_000 }, () => {
-  it('passes a clean score that builds from a quiet opening', async () => {
-    const file = join(await folder(), 'clean.wav')
-    await chord(file, '0.05+0.4*t/20')
-    expect((await screenScore(file)).problems).toEqual([])
+  it('passes a bright score that holds its energy from the first second', async () => {
+    const file = join(await folder(), 'bright.wav')
+    await chord(file, '0.3', '', BRIGHT)
+
+    const screen = await screenScore(file)
+
+    expect(screen.problems).toEqual([])
+    expect(screen.brightnessHz).toBeGreaterThan(BRIGHTNESS_MIN_HZ)
   })
 
-  it('passes a score that builds gently, as the Platewise track kept at 1.9 LU did', async () => {
-    const file = join(await folder(), 'gentle.wav')
-    await chord(file, '0.3+0.15*t/20')
+  it('names a dark score, as the warm piano scores Paulo heard as lifeless were', async () => {
+    const file = join(await folder(), 'dark.wav')
+    await chord(file, '0.3')
+
+    expect((await screenScore(file)).problems.join('\n')).toMatch(/dark/)
+  })
+
+  it('names a score that swells from a quiet opening instead of holding its energy', async () => {
+    const file = join(await folder(), 'swell.wav')
+    await chord(file, '0.01+0.5*pow(t/20,3)', '', BRIGHT)
+
     const screen = await screenScore(file)
-    expect(screen.build).toBeGreaterThan(1.5)
-    expect(screen.build).toBeLessThan(3)
-    expect(screen.problems).toEqual([])
+
+    expect(screen.rangeLu).toBeGreaterThan(RANGE_MAX_LU)
+    expect(screen.problems.join('\n')).toMatch(/swells/)
   })
 
   it('names a score that is clipped flat', async () => {
     const file = join(await folder(), 'clipped.wav')
+    // Low tones: a high sine passes its peak in too few samples to read as flat when clipped.
     await chord(file, '0.05+0.4*t/20', ',volume=20,aformat=sample_fmts=s16')
-    expect((await screenScore(file)).problems.join('\n')).toMatch(/clipped/)
-  })
 
-  it('names a score with no build from its opening to its second half', async () => {
-    const file = join(await folder(), 'flat.wav')
-    await chord(file, '0.3')
-    expect((await screenScore(file)).problems.join('\n')).toMatch(/does not build/)
+    expect((await screenScore(file)).problems.join('\n')).toMatch(/clipped/)
   })
 })
 
@@ -204,28 +221,28 @@ describe('mixing a score and sound effects under a film', () => {
 })
 
 describe('composing a score with ACE-Step', () => {
-  /** A generator that answers each seed with a chord shaped by `shapes[seed]`. */
-  function fakeGenerate(shapes: Record<number, string>) {
+  /** A generator that answers each seed with a steady chord of the tones in `tones[seed]`. */
+  function fakeGenerate(tones: Record<number, number[]>) {
     return async (request: { seeds: number[] }) => {
       const dir = await folder()
       const out = []
       for (const seed of request.seeds) {
         const file = join(dir, `${seed}.wav`)
-        await chord(file, shapes[seed] ?? '0.3')
+        await chord(file, '0.3', '', tones[seed] ?? DARK)
         out.push({ seed, wav: await readFile(file) })
       }
       return out
     }
   }
 
-  it('returns the MP3 of the passing track that builds the most', async () => {
+  it('returns the MP3 of the brightest passing track', async () => {
     const compose = aceStepScore({
       seeds: [1, 2, 3],
-      generate: fakeGenerate({ 1: '0.05+0.2*t/20', 2: '0.05+0.6*t/20', 3: '0.3' }),
+      generate: fakeGenerate({ 1: [1500, 2300, 3200], 2: [2500, 3700, 5000], 3: DARK }),
     })
-    const mp3 = Buffer.from(
-      await compose('warm piano and soft pads, building gently, no vocals', 20),
-    )
+
+    const mp3 = Buffer.from(await compose('bright electronic pop, no vocals', 20))
+
     const file = join(await folder(), 'chosen.mp3')
     await writeFile(file, mp3)
     const { stdout } = await run('ffprobe', [
@@ -238,14 +255,14 @@ describe('composing a score with ACE-Step', () => {
       file,
     ])
     expect(stdout.trim()).toBe('mp3')
-    const chosen = await screenScore(file)
-    expect(chosen.build).toBeGreaterThan(8)
+    expect((await screenScore(file)).brightnessHz).toBeGreaterThan(3000)
   }, 120_000)
 
   it('names every track and its fault when none passes', async () => {
-    const compose = aceStepScore({ seeds: [1, 2], generate: fakeGenerate({ 1: '0.3', 2: '0.3' }) })
+    const compose = aceStepScore({ seeds: [1, 2], generate: fakeGenerate({ 1: DARK, 2: DARK }) })
+
     await expect(compose('warm piano and soft pads, no vocals', 20)).rejects.toThrow(
-      /no score passed the screen:\n- seed 1: the track does not build[\s\S]*- seed 2: the track does not build/,
+      /no score passed the screen:\n- seed 1: the track is dark[\s\S]*- seed 2: the track is dark/,
     )
   }, 120_000)
 })

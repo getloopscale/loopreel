@@ -177,11 +177,20 @@ export const TRUE_PEAK_MAX = LOUDNESS.truePeak
  */
 export const CLIPPED_FLAT_FACTOR = 10
 /**
- * How many LU the second half's median short-term loudness must sit above the opening
- * quarter's. Calibrated by ear on 2026-12-22: tracks heard as good built 1.9 to 13 LU; the one
- * heard as bad and two passed over built -1.0 to 0.5.
+ * The least mean spectral centroid, in Hz, a score may have: under it the track sounds muffled.
+ * Anthropic's 45 launch films measure 1698 Hz at their 10th percentile and 2346 Hz at the median;
+ * the warm piano scores of LoopReel's first app films, which Paulo heard as lifeless next to them,
+ * measured 1181 to 1477 Hz, and the one he chose of four bright candidates on 2026-12-23, 3420 Hz.
+ * A starting value, to tune against his next choices.
  */
-export const BUILD_MIN_LU = 1.5
+export const BRIGHTNESS_MIN_HZ = 2000
+/**
+ * The most loudness range (EBU R 128 LRA) a score may have: above it the track swells from a
+ * quiet opening instead of carrying the film from its first second. Anthropic's films measure 5.1
+ * LU at the median and 7.5 at the 75th percentile; the score Paulo chose measured 8.6, the
+ * swelling ones he heard as lifeless 14.4 to 19.8. A starting value, like the one above.
+ */
+export const RANGE_MAX_LU = 9
 
 function numberAfter(text: string, label: RegExp, file: string): number {
   const match = [...text.matchAll(label)].at(-1)
@@ -206,9 +215,33 @@ async function secondsOf(file: string): Promise<number> {
   return seconds
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)] ?? -120
+/** The mean spectral centroid of `file` in Hz, over the windows that hold any sound. */
+export async function brightnessOf(file: string): Promise<number> {
+  const { stdout } = await run(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-i',
+      file,
+      '-ac',
+      '1',
+      '-ar',
+      '44100',
+      '-af',
+      // No `measure=centroid`: ffmpeg 5, as in Debian 12, measures every statistic and has no such option.
+      'aspectralstats=win_size=1024:overlap=0,ametadata=print:file=-',
+      '-f',
+      'null',
+      '-',
+    ],
+    { maxBuffer: 1 << 26 },
+  )
+  const centroids = [...stdout.matchAll(/aspectralstats\.1\.centroid=([-\d.eE+]+)/g)]
+    .map((match) => Number(match[1]))
+    .filter((value) => Number.isFinite(value) && value > 0)
+  if (centroids.length === 0) throw new ScoreError(`ffmpeg measured no sound in ${file}`)
+  return centroids.reduce((sum, value) => sum + value, 0) / centroids.length
 }
 
 /** What makes the track in `file` unfit to score a film, measured; empty when it passes. */
@@ -216,7 +249,8 @@ export async function screenScore(file: string): Promise<{
   problems: string[]
   loudness: LoudnessMeasure
   flatFactor: number
-  build: number
+  brightnessHz: number
+  rangeLu: number
 }> {
   const loudness = await measureLoudness(file)
   const { stderr } = await run('ffmpeg', [
@@ -230,21 +264,22 @@ export async function screenScore(file: string): Promise<{
     '-',
   ])
   const flatFactor = numberAfter(stderr, /Flat factor:\s+(-?[\d.]+)/g, file)
+  const brightnessHz = await brightnessOf(file)
+  const rangeLu = loudness.rangeLu
   const problems: string[] = []
   if (flatFactor > CLIPPED_FLAT_FACTOR)
     problems.push(
       `the track is clipped (flat factor ${flatFactor.toFixed(1)}, limit ${CLIPPED_FLAT_FACTOR})`,
     )
-  // Skip the first second, where short-term loudness is still filling its 3 s window.
-  const curve = loudness.shortTermLufs.slice(10)
-  const opening = median(curve.slice(0, Math.floor(curve.length / 4)))
-  const secondHalf = median(curve.slice(Math.floor(curve.length / 2)))
-  const build = secondHalf - opening
-  if (build < BUILD_MIN_LU)
+  if (brightnessHz < BRIGHTNESS_MIN_HZ)
     problems.push(
-      `the track does not build: its second half is ${build.toFixed(1)} LU above its opening, under ${BUILD_MIN_LU}`,
+      `the track is dark: its spectral centroid is ${Math.round(brightnessHz)} Hz, under ${BRIGHTNESS_MIN_HZ}`,
     )
-  return { problems, loudness, flatFactor, build }
+  if (rangeLu > RANGE_MAX_LU)
+    problems.push(
+      `the track swells instead of holding its energy: its loudness range is ${rangeLu.toFixed(1)} LU, over ${RANGE_MAX_LU}`,
+    )
+  return { problems, loudness, flatFactor, brightnessHz, rangeLu }
 }
 
 const FADE_IN_SECONDS = 0.3
@@ -335,7 +370,7 @@ export const SCORE_SEEDS = [3, 11, 29, 57]
 
 /**
  * A composer that makes one ACE-Step track per seed, screens them all and returns, as MP3, the
- * passing track that builds the most. Throws a ScoreError naming each track's fault when none
+ * brightest passing track. Throws a ScoreError naming each track's fault when none
  * passes. `generate` defaults to {@link generateScores} on Modal.
  */
 export function aceStepScore({
@@ -357,7 +392,7 @@ export function aceStepScore({
       }
       const best = screened
         .filter((track) => track.problems.length === 0)
-        .sort((a, b) => b.build - a.build)[0]
+        .sort((a, b) => b.brightnessHz - a.brightnessHz)[0]
       if (!best)
         throw new ScoreError(
           `no score passed the screen:\n${screened.map((t) => `- seed ${t.seed}: ${t.problems.join('; ')}`).join('\n')}`,
