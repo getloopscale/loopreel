@@ -170,7 +170,9 @@ function OrderForm() {
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             <option value="voice">A narrator, over the score</option>
-            <option value="none">Words on screen, over the score</option>
+            <option value="none">
+              {carousel ? 'Words on each slide' : 'Words on screen, over the score'}
+            </option>
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
