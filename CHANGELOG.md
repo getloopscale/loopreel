@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The film author is told which frames the creative director judges, the middle of each beat at the storyboard and four frames per beat at the film, and to finish each beat's action in its first half; its stillness rule now matches the finishing stage's 15 frames (#41)
 - The creative director sees four frames of each beat of an authored film, across the join into it, as the film gate's criteria describe, instead of one still (#40)
 - `@loopreel/render` reads the frame means ffmpeg prints in exponent form, such as `1.73611e-05`, as the small numbers they are, so a hold no longer counts as movement or as a one-frame pop (#38)
 - The film author's seek check draws eight instants spread over the film backwards and then forwards, so a page whose picture depends on a stretch drawn earlier no longer passes (#36)

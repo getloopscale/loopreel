@@ -69,8 +69,14 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 
 ## Pacing measured on Anthropic's launch films
 
-- Something moves in every stretch of 1.5 s, and still frames make up at most 10 % of the film:
-  during a read the camera keeps creeping 2 to 5 % in zoom.
+- Nothing stands fully still for 15 frames (0.25 s) except the closing hold (15 % of the film,
+  3 s at most), and still frames make up at most 10 % of the film: during a read the camera keeps
+  creeping 2 to 5 % in zoom.
+- The creative director judges the storyboard from the frame at the middle of each beat, and the
+  finished film from four frames of each beat: just before and just after the join into it, its
+  middle and near its end. Finish each beat's action in its first half, so the middle frame
+  already shows the result, then hold it. A change still running at the middle reads as an edit
+  that did nothing: new text beside an old map, a heart still empty under the cursor.
 - The product is on screen in at least 70 % of the film. Mark every product surface (app window, phone, card that is part of the product) with the attribute data-product: check_film counts the instants where one of them shows over 15 % of the frame.
 - The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES)\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before.
 
