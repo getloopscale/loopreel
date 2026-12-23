@@ -2,6 +2,7 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 
 import {
   briefSchema,
+  isCarousel,
   narrationOf,
   scriptSchema,
   VIDEO_LANGUAGES,
@@ -17,6 +18,7 @@ import { writeScoreBrief } from '../studio/sound/score-brief'
 import {
   authorFilmStage,
   finishAuthoredFilmStage,
+  finishCarouselStage,
   type AuthoredServices,
 } from '../studio/author/stages'
 import { authorFilm } from '../studio/author/film-author'
@@ -261,7 +263,10 @@ export function createStudioStages(overrides: Partial<StudioServices> = {}): Vid
     render: (state) => render(state, services.film, services.videoDir),
     review: (state) => reviewFilm(state, services.film, services.videoDir),
     authorFilm: (state, ctx) => authorFilmStage(authoredServices(services), state, ctx),
+    // A carousel is delivered as slides and a PDF; a film is rendered, scored and mixed.
     finishAuthoredFilm: (state, ctx) =>
-      finishAuthoredFilmStage(authoredServices(services), state, ctx),
+      isCarousel(state.request)
+        ? finishCarouselStage(authoredServices(services), state)
+        : finishAuthoredFilmStage(authoredServices(services), state, ctx),
   }
 }

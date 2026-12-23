@@ -39,7 +39,7 @@ const METHOD = [
   '- The film closes on one short line that splits the roles between the person and the product, such as "It drafts. You decide.", then on the logo, with the call to action and the site when the request gives them.',
 ]
 
-/** The shape of each kind of video LoopReel makes. */
+/** The shape of each kind of piece LoopReel makes. */
 const SHAPE: Record<VideoKind, string> = {
   demo: 'A demo shows the product working on real screens, one flow from start to end, ending on the result the viewer gets. It can open straight on the interface, with no title before it. Beats 3 and 6 fit in half a sentence or are left out.',
   launch:
@@ -48,6 +48,8 @@ const SHAPE: Record<VideoKind, string> = {
     'A tutorial teaches one task step by step, in the order the viewer does it in the product. The narration explains each step. It is calm, never selling, and its offer is "none" unless the request names a next step.',
   short:
     'A short is vertical (9:16) for TikTok, Reels, YouTube Shorts and X, 15 to 60 seconds long, with one idea, built to sell. It is cut for the phone, not cropped from a wide film: the promise is on screen within 3 seconds and the film still reads with the sound off. Use only the beats that idea needs.',
+  carousel:
+    'A carousel is 5 to 10 still slides that a reader swipes through on LinkedIn or Instagram, with no sound and no narrator: every word is on a slide. The first slide is the cover and must make the reader swipe, with the promise or the pain in a few words over the product. Each slide after it carries one idea and the product screen that proves it, readable on a phone without zooming. The last slide is the call to action with the logo and the site. The beats become slides; leave out the ones a still cannot carry.',
 }
 
 /** The method as a section of a system prompt, with the shape of the kind of video being made. */

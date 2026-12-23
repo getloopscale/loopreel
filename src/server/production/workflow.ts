@@ -69,7 +69,10 @@ export interface VideoStages {
   review(state: VideoState, ctx: StepContext): Promise<FilmReview>
   /** Film author: writes the whole film as one page from the brief and the script. */
   authorFilm?(state: VideoState, ctx: StepContext): Promise<Authored>
-  /** Renders the authored film in both languages, scores and mixes it, and checks it. */
+  /**
+   * Renders the authored film in both languages, scores and mixes it, and checks it; delivers an
+   * authored carousel as slides and a PDF.
+   */
   finishAuthoredFilm?(
     state: VideoState,
     ctx: StepContext,

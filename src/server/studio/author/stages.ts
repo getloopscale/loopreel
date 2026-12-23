@@ -4,18 +4,19 @@
  * it and checks it against the floor before the film gate.
  */
 import { execFile } from 'node:child_process'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { StepContext } from 'loopzero-sdk/workflow'
 
-import { VIDEO_LANGUAGES } from '../../../shared/video'
+import { formatOf, isCarousel, VIDEO_LANGUAGES } from '../../../shared/video'
 import {
   authoredStills,
   measureAuthoredFilm,
   openAuthoredFilm,
   renderAuthoredFilm,
+  stillsToPdf,
 } from '@loopreel/render'
 import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
 import { floorProblems, measureFilm } from '../director/floor'
@@ -24,7 +25,15 @@ import { z } from 'zod'
 import { mixScore } from '../composer/ace-step'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
 import { videoDirOf } from '../../platform/video-files'
-import { checkFilm, FILM_PAGE, type AuthoredFilm, type FilmLimits } from './film-author'
+import {
+  carouselPiece,
+  checkFilm,
+  FILM_PAGE,
+  FILM_PIECE,
+  type AuthoredFilm,
+  type AuthoredPiece,
+  type FilmLimits,
+} from './film-author'
 import type { ComposeScore } from '../composer/elevenlabs-score'
 import { notesInForce } from '../team/notes'
 
@@ -42,12 +51,31 @@ export class AuthoredStageError extends Error {
   override name = 'AuthoredStageError'
 }
 
+/** What the author makes for `request`: a carousel in its format, or a film. */
+export function pieceOf(request: VideoState['request']): AuthoredPiece {
+  if (!isCarousel(request)) return FILM_PIECE
+  const format = formatOf(request)
+  if (format !== 'portrait' && format !== 'square')
+    throw new AuthoredStageError(`a carousel is portrait or square, not ${format}`)
+  return carouselPiece(format)
+}
+
+const carouselSizeOf = (request: VideoState['request']) => {
+  const { width, height } = pieceOf(request).size
+  return `${width}x${height}`
+}
+
 /** What the author works from: the order, the closed brief, the locked script and any notes. */
 export function authorBriefOf(state: VideoState): string {
   const { request, brief, script } = state
   const parts = [
     `Product: ${request.productName}`,
     `Order (${request.kind}): ${request.brief}`,
+    ...(isCarousel(request)
+      ? [
+          `Slide size: ${carouselSizeOf(request)}, ${formatOf(request) === 'square' ? '1:1' : '4:5'}`,
+        ]
+      : []),
     ...(brief ? [`Closed brief: ${JSON.stringify(brief, null, 2)}`] : []),
     ...(script
       ? [
@@ -76,6 +104,7 @@ export type AuthoredServices = {
   write: (input: {
     dir: string
     brief: string
+    piece?: AuthoredPiece
     limits?: FilmLimits
     signal?: AbortSignal
   }) => Promise<AuthoredFilm>
@@ -114,6 +143,7 @@ export async function authorFilmStage(
   const film = await services.write({
     dir,
     brief: authorBriefOf(state),
+    piece: pieceOf(state.request),
     ...(services.limits ? { limits: services.limits } : {}),
     ...(ctx?.signal ? { signal: ctx.signal } : {}),
   })
@@ -134,7 +164,7 @@ export async function authorFilmStage(
       stills.push({ language, beat, at: times[beat] ?? 0, file })
     }
   }
-  return { ...film, dir: AUTHORED_DIR, stills }
+  return { ...film, music: film.music ?? '', dir: AUTHORED_DIR, stills }
 }
 
 /**
@@ -301,5 +331,52 @@ export async function finishAuthoredFilmStage(
   problems.push(
     ...(await checkFilm(dir, services.limits ?? { minSeconds: 35, maxSeconds: 45 })).problems,
   )
+  return { render: { films }, review: { films: reviewed, problems } }
+}
+
+/**
+ * Delivers the authored carousel in both languages: each slide drawn at its full size as a PNG, the
+ * slides laid out as one PDF, a frame of each slide for the gate, and the page's own check (size,
+ * reading, overlap, product share, blank opening). A carousel has no sound.
+ */
+export async function finishCarouselStage(
+  services: AuthoredServices,
+  state: VideoState,
+): Promise<{ render: RenderResult; review: FilmReview }> {
+  const authored = state.authored
+  if (!authored)
+    throw new AuthoredStageError(
+      `video ${state.request.videoId} has no authored carousel to finish`,
+    )
+  const piece = pieceOf(state.request)
+  const videoDir = videoDirOf(state.request.videoId, services.videoDir)
+  const dir = join(videoDir, authored.dir)
+  const times = authored.beats.map(middle)
+  const films: RenderResult['films'] = []
+  const reviewed: FilmReview['films'] = []
+  for (const language of VIDEO_LANGUAGES) {
+    const out = join(videoDir, `carousel-${language}`)
+    const drawn = await authoredStills(join(dir, FILM_PAGE), times, out, language)
+    const slides: string[] = []
+    const frames: FilmReview['films'][number]['frames'] = []
+    for (const [chapter, png] of drawn.entries()) {
+      const slide = join(out, `slide-${chapter + 1}.png`)
+      await rename(png, slide)
+      slides.push(relative(videoDir, slide))
+      // Written where the film gate looks for frames: review-<language>-<n>.jpg.
+      const file = `review-${language}-${chapter + 1}.jpg`
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', slide, '-q:v', '3', join(videoDir, file)])
+      frames.push({ chapter, at: times[chapter] ?? 0, file })
+    }
+    const pdf = join(videoDir, `carousel-${language}.pdf`)
+    await stillsToPdf(
+      slides.map((slide) => join(videoDir, slide)),
+      piece.size,
+      pdf,
+    )
+    films.push({ language, file: relative(videoDir, pdf), seconds: slides.length, slides })
+    reviewed.push({ language, frames })
+  }
+  const problems = (await checkFilm(dir, services.limits ?? piece.limits, piece)).problems
   return { render: { films }, review: { films: reviewed, problems } }
 }

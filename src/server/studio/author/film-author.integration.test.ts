@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { authoredStills } from '@loopreel/render'
 import { describe, expect, it } from 'vitest'
 
 import {
+  carouselPiece,
   checkFilm,
   contactSheetOfFilm,
   FILM_PAGE,
@@ -217,5 +219,46 @@ describe('the product check of a film', () => {
     await writeFile(page, html.replace('Film.start(seek, DUR, CUES)', 'Film.start(seek, DUR, [])'))
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/declares 0 sound cues; at least [0-9]+/)
+  }, 300_000)
+})
+
+describe('the carousel author folder', () => {
+  const CAROUSEL = { minSeconds: 5, maxSeconds: 10 }
+
+  async function carouselFolder(format: 'portrait' | 'square'): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'carousel-author-'))
+    await prepareFilmFolder(dir, carouselPiece(format))
+    return dir
+  }
+
+  it('starts from a 4:5 page that passes the check without sound cues', async () => {
+    const dir = await carouselFolder('portrait')
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
+
+    expect(check.problems).toEqual([])
+    expect(check.duration).toBe(5)
+  }, 300_000)
+
+  it('names a square carousel whose page is still 4:5', async () => {
+    const dir = await carouselFolder('square')
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('square'))
+
+    expect(check.problems.join('\n')).toMatch(/the page is 1080x1350; it must be 1080x1080/)
+  }, 300_000)
+
+  it('draws each slide as a still at the slide size', async () => {
+    const dir = await carouselFolder('portrait')
+
+    const stills = await authoredStills(join(dir, FILM_PAGE), [0.5, 4.5], join(dir, 'stills'))
+
+    for (const file of stills) {
+      const png = await readFile(file)
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+        width: 1080,
+        height: 1350,
+      })
+    }
   }, 300_000)
 })

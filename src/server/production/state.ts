@@ -89,10 +89,18 @@ export const soundSchema = z.object({
 })
 export type SoundResult = z.infer<typeof soundSchema>
 
-/** The delivered film of each language. Files are relative to the video's files. */
+/**
+ * The delivered piece of each language. Files are relative to the video's files. A film is its MP4
+ * and its length; a carousel is its PDF, its slide count as `seconds`, and one PNG per slide.
+ */
 export const renderResultSchema = z.object({
   films: z.array(
-    z.object({ language: videoLanguageSchema, file: z.string(), seconds: z.number().positive() }),
+    z.object({
+      language: videoLanguageSchema,
+      file: z.string(),
+      seconds: z.number().positive(),
+      slides: z.array(z.string()).optional(),
+    }),
   ),
 })
 export type RenderResult = z.infer<typeof renderResultSchema>
@@ -125,7 +133,7 @@ export const authoredSchema = z.object({
   beats: z.array(
     z.object({ start: z.number().nonnegative(), end: z.number().positive(), text: z.string() }),
   ),
-  /** The score's prompt, as the author wrote it for its beats. */
+  /** The author's note for the score; empty for a carousel, which has no sound. */
   music: z.string(),
   open: z.array(z.string()),
   dir: z.string(),

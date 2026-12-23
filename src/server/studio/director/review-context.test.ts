@@ -8,7 +8,7 @@ const timeline = {
 }
 
 const video = (narration: 'voice' | 'none') => ({
-  request: { narration },
+  request: { kind: 'launch' as const, narration },
   narrations: [{ language: 'en-US', lines: [{ text: 'Release day', seconds: 4 }] }],
   animatic: { ratio: '16:9', films: [{ language: 'en-US', timeline }] },
 })
@@ -18,7 +18,7 @@ describe('reviewContext', () => {
     const context = reviewContext(video('none'))
 
     expect(context).toEqual({
-      request: { narration: 'none' },
+      request: { kind: 'launch', narration: 'none' },
       animatic: { ratio: '16:9', films: [{ language: 'en-US', timeline: { duration: 10 } }] },
     })
   })

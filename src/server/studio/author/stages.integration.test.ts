@@ -9,8 +9,13 @@ import { measureLoudness } from 'loopzero-sdk-tools/media'
 import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
-import { authorFilmStage, finishAuthoredFilmStage, type AuthoredServices } from './stages'
-import { FILM_PAGE } from './film-author'
+import {
+  authorFilmStage,
+  finishAuthoredFilmStage,
+  finishCarouselStage,
+  type AuthoredServices,
+} from './stages'
+import { carouselPiece, FILM_PAGE, prepareFilmFolder } from './film-author'
 
 const run = promisify(execFile)
 
@@ -200,4 +205,63 @@ describe('the film author method in the studio', () => {
     }
     expect((await peakAround(1.6)) - (await peakAround(1.85))).toBeGreaterThan(3)
   }, 600_000)
+})
+
+describe('a carousel in the studio', () => {
+  /** The author of a carousel: the starting page as it is, five slides of 4:5. */
+  async function carouselStudio(): Promise<
+    AuthoredServices & { videoDir: string; pieces: unknown[] }
+  > {
+    const videoDir = await mkdtemp(join(tmpdir(), 'carousel-stages-'))
+    const pieces: unknown[] = []
+    return {
+      videoDir,
+      pieces,
+      write: async ({ dir, piece }) => {
+        pieces.push(piece)
+        await prepareFilmFolder(dir, carouselPiece('portrait'))
+        return {
+          title: 'Acme Queue',
+          beats: [0, 1, 2, 3, 4].map((i) => ({ start: i, end: i + 1, text: `slide ${i + 1}` })),
+          open: [],
+        }
+      },
+      compose: () => Promise.reject(new Error('a carousel has no score')),
+    }
+  }
+
+  const carousel = (): VideoState => ({
+    ...state(),
+    request: { ...state().request, kind: 'carousel', format: 'portrait' },
+  })
+
+  it('has the author write a 4:5 carousel and takes a still of each slide', async () => {
+    const studio = await carouselStudio()
+    const video = carousel()
+
+    const authored = await authorFilmStage(studio, video)
+
+    expect(studio.pieces[0]).toEqual(carouselPiece('portrait'))
+    expect(authored.stills.map((s) => s.at)).toEqual([
+      0.5, 1.5, 2.5, 3.5, 4.5, 0.5, 1.5, 2.5, 3.5, 4.5,
+    ])
+  }, 300_000)
+
+  it('delivers each language as one PNG per slide and one PDF, with no problems and no score', async () => {
+    const studio = await carouselStudio()
+    const video = carousel()
+    const authored = await authorFilmStage(studio, video)
+
+    const { render, review } = await finishCarouselStage(studio, { ...video, authored })
+
+    expect(review.problems).toEqual([])
+    for (const delivered of render.films) {
+      const dir = join(studio.videoDir, video.request.videoId)
+      expect((await readFile(join(dir, delivered.file), 'latin1')).startsWith('%PDF')).toBe(true)
+      expect(delivered.slides).toHaveLength(5)
+      const png = await readFile(join(dir, delivered.slides?.[0] ?? ''))
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350])
+    }
+    expect(review.films[1]?.frames.map((f) => f.file)).toHaveLength(5)
+  }, 300_000)
 })

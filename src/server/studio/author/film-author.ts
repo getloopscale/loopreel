@@ -20,6 +20,7 @@ import { z } from 'zod'
 
 import { authoredStills, frameIsBlank, openAuthoredFilm, paintCost } from '@loopreel/render'
 import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
+import { CAROUSEL_CRAFT } from './carousel-craft'
 import { FILM_AUTHOR_CRAFT } from './craft'
 import { asData } from '../team/notes'
 import { CueError, cuesOf } from '../sound/cues'
@@ -39,15 +40,52 @@ export const FILM_PAGE = 'index.html'
 export const FILM_LANGUAGES = ['en-US', 'pt-BR'] as const
 export type FilmLanguage = (typeof FILM_LANGUAGES)[number]
 
+export type FilmLimits = { minSeconds: number; maxSeconds: number }
+
 /**
- * Puts the kit, the fonts and, when the folder has no page yet, the starting page into `dir`. A
- * page already there is the author's work and is kept.
+ * What the author makes: a film or a carousel. Each has its starting page, its craft, its length
+ * (a carousel's slides are its seconds), the size its page must declare, and whether it plays sound
+ * cues and carries a note for the score.
  */
-export async function prepareFilmFolder(dir: string): Promise<void> {
+export type AuthoredPiece = {
+  template: string
+  craft: string
+  limits: FilmLimits
+  size: { width: number; height: number }
+  sound: boolean
+}
+
+export const FILM_PIECE: AuthoredPiece = {
+  template: 'template.html',
+  craft: FILM_AUTHOR_CRAFT,
+  limits: { minSeconds: 35, maxSeconds: 45 },
+  size: { width: 1920, height: 1080 },
+  sound: true,
+}
+
+/** A carousel of 5 to 10 slides, 4:5 (portrait) or 1:1 (square). */
+export function carouselPiece(format: 'portrait' | 'square'): AuthoredPiece {
+  return {
+    template: 'carousel.html',
+    craft: CAROUSEL_CRAFT,
+    limits: { minSeconds: 5, maxSeconds: 10 },
+    size: format === 'square' ? { width: 1080, height: 1080 } : { width: 1080, height: 1350 },
+    sound: false,
+  }
+}
+
+/**
+ * Puts the kit, the fonts and, when the folder has no page yet, the piece's starting page into
+ * `dir`. A page already there is the author's work and is kept.
+ */
+export async function prepareFilmFolder(
+  dir: string,
+  piece: AuthoredPiece = FILM_PIECE,
+): Promise<void> {
   await cp(join(FILM_AUTHOR_ASSETS, 'kit.js'), join(dir, 'kit.js'))
   await cp(join(FILM_AUTHOR_ASSETS, 'fonts'), join(dir, 'fonts'), { recursive: true })
   const page = join(dir, FILM_PAGE)
-  if (!(await exists(page))) await cp(join(FILM_AUTHOR_ASSETS, 'template.html'), page)
+  if (!(await exists(page))) await cp(join(FILM_AUTHOR_ASSETS, piece.template), page)
 }
 
 /** The plan the author writes before any code, in its folder. */
@@ -126,8 +164,6 @@ export async function contactSheetOfFilm(
 }
 
 /** What the film must be before it may be rendered. */
-export type FilmLimits = { minSeconds: number; maxSeconds: number }
-
 export type FilmCheck = {
   duration: number
   msPerFrame: number
@@ -162,7 +198,11 @@ function cueProblems(declared: unknown, duration: number, language: string): str
  * length within `limits`, reaches nothing outside its folder, draws the same picture for an
  * instant whatever was drawn before, and paints a frame without filters doubling the time.
  */
-export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCheck> {
+export async function checkFilm(
+  dir: string,
+  limits: FilmLimits,
+  piece: AuthoredPiece = FILM_PIECE,
+): Promise<FilmCheck> {
   const page = join(dir, FILM_PAGE)
   const problems: string[] = []
   let duration = 0
@@ -176,6 +216,10 @@ export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCh
     }
     try {
       duration = film.duration
+      if (film.width !== piece.size.width || film.height !== piece.size.height)
+        problems.push(
+          `${language}: the page is ${film.width}x${film.height}; it must be ${piece.size.width}x${piece.size.height}`,
+        )
       if (film.duration < limits.minSeconds || film.duration > limits.maxSeconds)
         problems.push(
           `${language}: the film lasts ${film.duration} s; it must last ${limits.minSeconds} to ${limits.maxSeconds} s`,
@@ -193,9 +237,10 @@ export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCh
           `${language}: the first frame is blank; players show it before play, so open on the first composed frame and fade only at the end`,
         )
       problems.push(...(await readingProblems(film, language)))
-      problems.push(
-        ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
-      )
+      if (piece.sound)
+        problems.push(
+          ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
+        )
       for (const url of new Set(film.blockedRequests()))
         problems.push(`${language}: the page requested ${url}; use only files in its own folder`)
     } finally {
@@ -375,7 +420,11 @@ const lookInput = z.object({
  * The tools the film author works with in `dir`: read, write and edit files there, look at
  * instants of the film, and check it before it is rendered.
  */
-export function filmAuthorTools(dir: string, limits: FilmLimits): CustomTool[] {
+export function filmAuthorTools(
+  dir: string,
+  limits: FilmLimits,
+  piece: AuthoredPiece = FILM_PIECE,
+): CustomTool[] {
   let looks = 0
   const look = Tool.create({
     name: 'look_at_film',
@@ -410,7 +459,7 @@ export function filmAuthorTools(dir: string, limits: FilmLimits): CustomTool[] {
     description:
       'Checks the film the way the renderer will draw it, in both languages: ready, length, no network, deterministic seek, paint cost. Returns the problems to fix; an empty list means it may be rendered.',
     inputSchema: z.object({}),
-    handler: async () => JSON.stringify(await checkFilm(dir, limits)),
+    handler: async () => JSON.stringify(await checkFilm(dir, limits, piece)),
   })
   return [
     createReadFileTool({ projectRoot: dir, lineNumbers: true }),
@@ -453,8 +502,11 @@ const authoredBeatSchema = z.object({
 const authoredFilmFields = z.object({
   title: z.string().trim().min(1).max(120),
   beats: z.array(authoredBeatSchema).min(3).max(12),
-  /** The author's note to the sound designer: where the film turns, where the logo lands, the mood. */
-  music: z.string().trim().min(40).max(500),
+  /**
+   * The author's note to the sound designer: where the film turns, where the logo lands, the mood.
+   * A carousel has no sound and no note.
+   */
+  music: z.string().trim().min(40).max(500).optional(),
   /** What the author would fix next, if anything; an empty list when nothing. */
   open: z.array(z.string().trim().min(1).max(400)).max(10),
 })
@@ -545,16 +597,18 @@ export class FilmNotFinishedError extends Error {
 export async function authorFilm(input: {
   dir: string
   brief: string
+  piece?: AuthoredPiece
   limits?: FilmLimits
   signal?: AbortSignal
 }): Promise<AuthoredFilm> {
-  const limits = input.limits ?? { minSeconds: 35, maxSeconds: 45 }
-  await prepareFilmFolder(input.dir)
+  const piece = input.piece ?? FILM_PIECE
+  const limits = input.limits ?? piece.limits
+  await prepareFilmFolder(input.dir, piece)
   const signal = AbortSignal.any([
     AbortSignal.timeout(AUTHOR_MINUTES * 60_000),
     ...(input.signal ? [input.signal] : []),
   ])
-  const tools = filmAuthorTools(input.dir, limits)
+  const tools = filmAuthorTools(input.dir, limits, piece)
   const notes = join(input.dir, NOTES)
   for (let round = 1; round <= AUTHOR_ROUNDS; round++) {
     const earlier = await exists(join(input.dir, PLAN))
@@ -562,7 +616,7 @@ export async function authorFilm(input: {
     try {
       submitted = await runStudioBot({
         handle: 'film-author',
-        task: FILM_AUTHOR_CRAFT,
+        task: piece.craft,
         message: [
           asData('brief', input.brief),
           `This is round ${round} of at most ${AUTHOR_ROUNDS}.`,
@@ -572,10 +626,14 @@ export async function authorFilm(input: {
         ].join('\n\n'),
         schema: roundSchema,
         submitWith: 'submit_round',
-        beforeSubmit: async (submission) =>
-          roundSchema.safeParse(submission).data?.status === 'done'
-            ? (await checkFilm(input.dir, limits)).problems
-            : [],
+        beforeSubmit: async (submission) => {
+          const round = roundSchema.safeParse(submission).data
+          if (round?.status !== 'done') return []
+          const problems = (await checkFilm(input.dir, limits, piece)).problems
+          if (piece.sound && !round.music)
+            problems.push('a done film carries `music`, your note to the sound designer')
+          return problems
+        },
         tools,
         turns: ROUND_TURNS,
         budgetUsd: Number.POSITIVE_INFINITY,

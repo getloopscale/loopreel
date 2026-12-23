@@ -2,7 +2,7 @@ import { narrationOf, type VideoRequest } from '../../../shared/video'
 
 /** The parts of a video's state that carry the narration, as far as the review needs to know. */
 interface Reviewed {
-  readonly request: Pick<VideoRequest, 'narration'>
+  readonly request: Pick<VideoRequest, 'kind' | 'narration'>
   readonly narrations?: unknown
   readonly animatic?: {
     readonly films: readonly { readonly timeline: { readonly takes?: unknown } }[]

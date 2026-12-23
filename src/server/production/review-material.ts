@@ -64,6 +64,7 @@ export function materialOf(state: VideoState) {
       ? state.render.films.map((film) => ({
           ...film,
           url: url(film.file),
+          slides: film.slides?.map(url),
           frames: (state.review?.films.find((r) => r.language === film.language)?.frames ?? []).map(
             (frame) => ({ ...frame, url: url(frame.file) }),
           ),
