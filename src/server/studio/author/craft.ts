@@ -11,7 +11,7 @@ the story you receive are locked, and you turn them into picture.
 
 ## Your folder
 
-- \`index.html\`: the starting page. Stage, ground, world, one line, fade from and to black. Keep
+- \`index.html\`: the starting page. Stage, ground, world, one line already in place at 0 s, fade to black at the end. Keep
   its contract: \`window.FILM = { duration, fps: 60 }\`, \`seek(t)\` draws any instant from \`t\`
   alone, \`Film.start(seek, DUR)\` sets \`window.READY\`.
   The renderer adds motion blur itself and keeps fast text sharp: draw each instant exactly at
@@ -84,7 +84,7 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 - [ ] Any text a viewer must read is 28 px or taller on the final frame.
 - [ ] Three to five ground colours, each changing only at a story turn.
 - [ ] No CSS or SVG filters; \`check_film\` returns no problems.
-- [ ] Fades from black at 0 s and to black in the last 0.6 s.
+- [ ] The first frame is composed (players show it before play): the opening line or product is already on screen at 0 s. Fades to black only in the last 0.6 s.
 - [ ] No sampled frame is empty: a wipe to the end card carries the mark or a line from its first frame.
 - [ ] No transition frame shows type cut off by the frame edge or two lines fading over each other; a giant clock or word in motion stays whole or leaves the frame within 0.3 s.
 - [ ] The whole-product shot is redrawn for the film (at most six rows, text 26 px or taller at that zoom), never a dense screen shrunk to a thumbnail.
@@ -192,7 +192,7 @@ shadow (\`0 50px 110px -30px rgba(16,42,66,.42)\`), so it reads against every gr
 - Stagger groups by 0.085 to 0.12 s. Stagger elements of a list by their order in the
   target layout, not the source.
 - Phone buzz: a damped sine on x and rotation for 0.75 s when a notification lands.
-- Fade from and to black over 0.45 to 0.6 s at the very start and end, so the loop is clean.
+- Open on a composed frame, never from black: the first frame is the film's thumbnail wherever it autoplays. Fade to black over 0.45 to 0.6 s at the very end.
 
 ## 7. Pacing
 

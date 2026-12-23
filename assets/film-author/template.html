@@ -140,8 +140,10 @@
             `translate(960px,540px) rotate(${roll}deg) scale(${cz}) translate(${-cx}px,${-cy}px)`,
           )
           op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line
-          L.l1(t, 0.6, 4.2)
-          op($('black'), Math.max(1 - seg(t, 0, 0.45), ioc(seg(t, DUR - 0.6, DUR - 0.05))))
+          // The first frame is already composed: players show it before play, so the opening line
+          // is in place at 0 s (its words rose before the film starts) and nothing fades from black.
+          L.l1(t, -1.5, 4.2)
+          op($('black'), ioc(seg(t, DUR - 0.6, DUR - 0.05)))
         }
         // Sound cues: one for each thing on screen that would make a sound, at the instant it
         // happens (a click, a run of keystrokes, a card landing, a notification). Same in both languages.

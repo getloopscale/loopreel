@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- Films open on a composed frame instead of fading from black, so a player that previews the first frame shows the film rather than a black box. The author's check names a film whose first frame is blank, before the film is rendered and again at the film gate (#24)
 - Fast moving text no longer shows as separate offset copies: copies of a moving element sit at most 1.5 px apart, and longer streaks are softened along their direction. A line pushed by a new one, a text that grows as it is typed and the shapes inside a zooming camera stay sharp (#17)
 
 ### Added

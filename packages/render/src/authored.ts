@@ -482,3 +482,43 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     blackRuns,
   }
 }
+
+/**
+ * How much edge a frame needs, as the mean of ffmpeg's edgedetect at 320x180 on a 0 to 255
+ * scale, to show anything. The first frame of a film that fades from black measures 0. Of five
+ * Anthropic launch films, four open on a frame measuring 0.06 to 7.8 and one opens blank.
+ */
+export const BLANK_FRAME_EDGES = 0.03
+
+export class FrameMeasureError extends Error {
+  override name = 'FrameMeasureError'
+}
+
+/** Whether the picture in `png` shows nothing: one flat colour, black or not, with no edge in it. */
+export async function frameIsBlank(png: Uint8Array): Promise<boolean> {
+  const child = spawn('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'image2pipe',
+    '-i',
+    '-',
+    '-vf',
+    'scale=320:180,format=gray,edgedetect,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+    '-f',
+    'null',
+    '-',
+  ])
+  let stdout = ''
+  let stderr = ''
+  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
+  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+  child.stdin.end(png)
+  const [code] = await once(child, 'close')
+  const edges = Number(/YAVG=([\d.]+)/.exec(stdout)?.[1])
+  if (code !== 0 || Number.isNaN(edges))
+    throw new FrameMeasureError(
+      `ffmpeg could not measure a frame (exit ${String(code)}): ${stderr.trim()}`,
+    )
+  return edges < BLANK_FRAME_EDGES
+}

@@ -119,8 +119,8 @@ describe('the reading checks of a film', () => {
           '<div id="l2" class="h" style="left:140px;top:420px;font-size:112px;color:#fff">Second line</div>\n  <div id="black"',
         )
         .replace(
-          'L.l1(t, 0.6, 4.2)',
-          "L.l1(t, 0.6, 4.2)\n  op($('l2'), seg(t, 3.0, 3.4) * (1 - seg(t, 5, 5.4)));",
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), seg(t, 3.0, 3.4) * (1 - seg(t, 5, 5.4)));",
         ),
     )
     const check = await checkFilm(dir, LIMITS)
@@ -143,8 +143,8 @@ describe('the reading checks of a film', () => {
           `<div id="tiny" style="left:200px;top:200px;font-size:11px;line-height:1.2;color:#222;background:#fff;white-space:normal">${rows}</div>\n  <div id="black"`,
         )
         .replace(
-          'L.l1(t, 0.6, 4.2)',
-          "L.l1(t, 0.6, 4.2)\n  op($('tiny'), seg(t, 10, 10.1) * (1 - seg(t, 13, 13.1)));",
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('tiny'), seg(t, 10, 10.1) * (1 - seg(t, 13, 13.1)));",
         ),
     )
     const check = await checkFilm(dir, LIMITS)
@@ -190,6 +190,24 @@ describe('the product check of a film', () => {
     )
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/cue 1 is not \{ t, sound \}/)
+  }, 300_000)
+
+  it('names a film whose first frame is blank, since players show it before play', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace(
+        // The fade from black every film opened with before.
+        "op($('black'), ioc(seg(t, DUR - 0.6, DUR - 0.05)))",
+        "op($('black'), Math.max(1 - seg(t, 0, 0.45), ioc(seg(t, DUR - 0.6, DUR - 0.05))))",
+      ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/first frame is blank/)
   }, 300_000)
 
   it('names a film with too few sound cues for what happens on screen', async () => {

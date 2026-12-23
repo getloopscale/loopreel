@@ -18,7 +18,7 @@ import { Tool, type CustomTool } from 'loopzero-sdk'
 import { createEditFileTool, createReadFileTool, createWriteFileTool } from 'loopzero-sdk-tools'
 import { z } from 'zod'
 
-import { authoredStills, openAuthoredFilm, paintCost } from '@loopreel/render'
+import { authoredStills, frameIsBlank, openAuthoredFilm, paintCost } from '@loopreel/render'
 import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
 import { FILM_AUTHOR_CRAFT } from './craft'
 import { asData } from '../team/notes'
@@ -187,6 +187,10 @@ export async function checkFilm(dir: string, limits: FilmLimits): Promise<FilmCh
       if (!(await film.frame(early)).equals(direct))
         problems.push(
           `${language}: the frame at ${early.toFixed(2)} s changes after seeking to ${late.toFixed(2)} s; seek(t) must draw from t alone`,
+        )
+      if (await frameIsBlank(await film.frame(0)))
+        problems.push(
+          `${language}: the first frame is blank; players show it before play, so open on the first composed frame and fade only at the end`,
         )
       problems.push(...(await readingProblems(film, language)))
       problems.push(
