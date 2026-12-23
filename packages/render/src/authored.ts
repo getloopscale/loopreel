@@ -60,6 +60,9 @@ const filmSchema = z.object({
   height: z.number().default(DEFAULT_SIZE.height),
 })
 
+/** A rectangle of the frame, in pixels. */
+export type Region = { x: number; y: number; width: number; height: number }
+
 export type AuthoredFilm = {
   duration: number
   /** The page's size in pixels, as it declares it; every frame is this size. */
@@ -67,8 +70,8 @@ export type AuthoredFilm = {
   height: number
   /** Lossless PNG of the instant `t`, in seconds. */
   frame(t: number): Promise<Buffer>
-  /** Lossless PNG of the page as it stands, without seeking. */
-  capture(): Promise<Buffer>
+  /** Lossless PNG of the page as it stands, without seeking: the whole frame, or one region of it. */
+  capture(region?: Region): Promise<Buffer>
   /** Requests the page made that were refused because they left its folder. */
   blockedRequests(): string[]
   /** Runs `script` (an expression) in the page and returns its value. */
@@ -146,11 +149,12 @@ export async function openAuthoredFilm(
       await load()
     }
     const devtools = await tab.createCDPSession()
-    const capture = async () => {
+    const capture = async (region?: Region) => {
       if (errors.length) throw new AuthoredFilmError(page, `failed: ${errors[0]}`)
       const { data } = await devtools.send('Page.captureScreenshot', {
         format: 'png',
         optimizeForSpeed: true,
+        ...(region ? { clip: { ...region, scale: 1 } } : {}),
       })
       return Buffer.from(data, 'base64')
     }

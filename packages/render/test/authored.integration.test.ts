@@ -68,6 +68,28 @@ describe('an authored film', () => {
     }
   }, 120_000)
 
+  it('captures one region of the frame at its own size', async () => {
+    const dir = await filmDir(page())
+
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      await film.frame(0)
+      const png = await film.capture({ x: 0, y: 440, width: 200, height: 100 })
+      const pixel = join(dir, 'pixel.rgb')
+      await writeFile(join(dir, 'region.png'), png)
+      // prettier-ignore
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'region.png'), '-vf', 'crop=1:1:100:50', '-f', 'rawvideo', '-pix_fmt', 'rgb24', pixel])
+
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+        width: 200,
+        height: 100,
+      })
+      expect([...(await readFile(pixel))]).toEqual([255, 106, 61])
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
   it('draws a page that declares no size at 1920x1080', async () => {
     const dir = await filmDir(page())
 
