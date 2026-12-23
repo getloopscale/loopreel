@@ -82,7 +82,9 @@ describe('screening a score', { timeout: 60_000 }, () => {
   it('names a score that is clipped flat', async () => {
     const file = join(await folder(), 'clipped.wav')
     // Low tones: a high sine passes its peak in too few samples to read as flat when clipped.
-    await chord(file, '0.05+0.4*t/20', ',volume=20,aformat=sample_fmts=s16')
+    // The clip is explicit: whether converting to s16 flattens the overdriven peaks depends on
+    // the ffmpeg version (6.1 does, the 5.1 of the render sandbox does not).
+    await chord(file, '0.05+0.4*t/20', ",volume=20,aeval='max(-0.9\\,min(0.9\\,val(0)))'")
 
     expect((await screenScore(file)).problems.join('\n')).toMatch(/clipped/)
   })
