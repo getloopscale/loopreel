@@ -53,6 +53,8 @@ export type AuthoredPiece = {
   limits: FilmLimits
   size: { width: number; height: number }
   sound: boolean
+  /** A piece that plays in time, so each line must stay long enough to read; a carousel is stills. */
+  moving: boolean
 }
 
 export const FILM_PIECE: AuthoredPiece = {
@@ -61,6 +63,7 @@ export const FILM_PIECE: AuthoredPiece = {
   limits: { minSeconds: 35, maxSeconds: 45 },
   size: { width: 1920, height: 1080 },
   sound: true,
+  moving: true,
 }
 
 /** A carousel of 5 to 10 slides, 4:5 (portrait) or 1:1 (square). */
@@ -71,6 +74,7 @@ export function carouselPiece(format: 'portrait' | 'square'): AuthoredPiece {
     limits: { minSeconds: 5, maxSeconds: 10 },
     size: format === 'square' ? { width: 1080, height: 1080 } : { width: 1080, height: 1350 },
     sound: false,
+    moving: false,
   }
 }
 
@@ -243,7 +247,7 @@ export async function checkFilm(
         problems.push(
           `${language}: the first frame is blank; players show it before play, so open on the first composed frame and fade only at the end`,
         )
-      problems.push(...(await readingProblems(film, language)))
+      problems.push(...(await readingProblems(film, language, piece.moving)))
       if (piece.sound)
         problems.push(
           ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
@@ -305,6 +309,7 @@ const SOLID_ALPHA = 0.85
 
 const readingSample = z.object({
   overlaps: z.array(z.tuple([z.string(), z.string()])),
+  read: z.array(z.string()),
   bare: z.string().nullable(),
   characters: z.number(),
   small: z.number(),
@@ -331,6 +336,15 @@ const READING_SCRIPT = (t: number) => `(() => {
   const lines = [...document.querySelectorAll('.h')]
     .filter((e) => e.textContent.trim() && seen(e) > 0.05)
     .map((e) => ({ text: e.textContent.trim().slice(0, 40), r: e.getBoundingClientRect() }));
+  // A story line is on screen to read while it shows at half opacity or more, inside the frame;
+  // the viewer starts on its first word, so a word by word reveal counts from its start.
+  const onScreen = (e) => {
+    const r = e.getBoundingClientRect();
+    return seen(e) >= 0.5 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  };
+  const read = [...document.querySelectorAll('.h')]
+    .filter((e) => e.textContent.trim() && onScreen(e))
+    .map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
   const overlaps = [];
   for (let i = 0; i < lines.length; i++)
     for (let j = i + 1; j < lines.length; j++) {
@@ -392,8 +406,69 @@ const READING_SCRIPT = (t: number) => `(() => {
     const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
     return (w * h) / (innerWidth * innerHeight) >= ${PRODUCT_MIN_AREA};
   });
-  return { overlaps, bare, characters, small, productMarked: marked.length > 0, product };
+  return { overlaps, read, bare, characters, small, productMarked: marked.length > 0, product };
 })()`
+
+/** A line of one or two words reads in this long. */
+const SHORT_LINE_SECONDS = 0.4
+/** A longer line reads in this long plus {@link WORD_SECONDS} a word. */
+const LINE_SECONDS = 0.5
+const WORD_SECONDS = 0.3
+/** The film's last line stays this long, so the viewer keeps it. */
+const LAST_LINE_SECONDS = 2
+
+/** A line held for less than this share of its reading time is cut off, as HyperFrames lints it. */
+const READING_FLOOR = 0.75
+
+/** How long a viewer reads `line` comfortably: the target the author's craft asks for. */
+export function readingSeconds(line: string, last = false): number {
+  if (last) return LAST_LINE_SECONDS
+  const words = line.split(/\s+/).filter(Boolean).length
+  return words <= 2 ? SHORT_LINE_SECONDS : LINE_SECONDS + WORD_SECONDS * words
+}
+
+/** The least time `line` may stay on screen before the floor calls it cut off. */
+export function readingFloorSeconds(line: string, last = false): number {
+  const comfortable = readingSeconds(line, last)
+  return last || comfortable <= SHORT_LINE_SECONDS ? comfortable : comfortable * READING_FLOOR
+}
+
+/**
+ * The story lines a viewer cannot finish: for each line, the longest stretch it is on screen, from
+ * samples taken every `step` seconds, against the least time its words need. The line still shown
+ * at the film's end is its last line.
+ */
+export function shortLines(
+  reads: readonly (readonly string[])[],
+  step: number,
+): { line: string; at: number; shown: number; needed: number; comfortable: number }[] {
+  const longest = new Map<string, { at: number; shown: number }>()
+  const running = new Map<string, number>()
+  for (const [i, lines] of reads.entries()) {
+    for (const [line, start] of running)
+      if (!lines.includes(line)) {
+        const shown = (i - start) * step
+        if (shown > (longest.get(line)?.shown ?? -1)) longest.set(line, { at: start * step, shown })
+        running.delete(line)
+      }
+    for (const line of lines) if (!running.has(line)) running.set(line, i)
+  }
+  const end = reads.length
+  const last = new Set(running.keys())
+  for (const [line, start] of running) {
+    const shown = (end - start) * step
+    if (shown > (longest.get(line)?.shown ?? -1)) longest.set(line, { at: start * step, shown })
+  }
+  return [...longest]
+    .map(([line, { at, shown }]) => ({
+      line,
+      at,
+      shown,
+      needed: readingFloorSeconds(line, last.has(line)),
+      comfortable: readingSeconds(line, last.has(line)),
+    }))
+    .filter(({ shown, needed }) => shown + 1e-6 < needed)
+}
 
 /** Stretches of `times` where `flagged` holds, as [first, last] instants. */
 function stretches(times: number[], flagged: boolean[]): [number, number][] {
@@ -417,6 +492,7 @@ function stretches(times: number[], flagged: boolean[]): [number, number][] {
 async function readingProblems(
   film: { duration: number; evaluate: (script: string) => Promise<unknown> },
   language: string,
+  moving: boolean,
 ): Promise<string[]> {
   const times: number[] = []
   for (let t = 0; t < film.duration; t += READING_STEP) times.push(Number(t.toFixed(2)))
@@ -442,6 +518,15 @@ async function readingProblems(
       `${language}: text sits right on a texture from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${text}"); text under ${BARE_TEXT_PX} px, and any text over the brand mark, needs a solid panel or clear space (Film.clearAround)`,
     )
   }
+  for (const { line, at, shown, needed, comfortable } of moving
+    ? shortLines(
+        samples.map((s) => s.read),
+        READING_STEP,
+      )
+    : [])
+    problems.push(
+      `${language}: the line "${line.slice(0, 60)}" is on screen ${shown.toFixed(1)} s from ${at.toFixed(1)} s, under the ${needed.toFixed(1)} s its words need (${comfortable.toFixed(1)} s reads comfortably); hold it longer or cut words`,
+    )
   const unreadable = stretches(
     times,
     samples.map(

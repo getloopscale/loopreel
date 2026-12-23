@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- The film author's check names a story line that leaves the screen before it can be read: from its first word, a line needs three quarters of 0.5 s plus 0.3 s a word, a line of one or two words 0.4 s, and the film's last line 2 s. The author's craft asks for the full time. Carousels, which are stills, are exempt (#30)
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

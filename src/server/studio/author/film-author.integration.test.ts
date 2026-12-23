@@ -129,6 +129,30 @@ describe('the reading checks of a film', () => {
     expect(check.problems.join('\n')).toMatch(/lines show over each other .*3\.\d s/)
   }, 300_000)
 
+  it('names a story line too short on screen to read', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:420px;font-size:112px;color:#fff">Every dish gets its own drawing</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), t >= 10 && t < 11 ? 1 : 0);",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(
+      /the line "Every dish gets its own drawing" is on screen 1\.0 s from 10\.0 s/,
+    )
+  }, 300_000)
+
   it('names a stretch where the text on screen is too small to read', async () => {
     const dir = await startedFolder()
     const page = join(dir, FILM_PAGE)

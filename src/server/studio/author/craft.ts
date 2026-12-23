@@ -22,7 +22,9 @@ the story you receive are locked, and you turn them into picture.
 - One page serves both languages. The renderer opens it with \`?lang=en-US\` and \`?lang=pt-BR\`;
   every line the viewer reads comes from the \`COPY\` table, and timing, camera and layout are
   the same in both. Time each line by the longer language: Portuguese reads at about 17
-  characters per second, English at about 20.
+  characters per second, English at about 20. Hold a line 0.5 s plus 0.3 s a word from its first
+  word, 0.4 s for one or two words, and the film's last line 2 s; the check names a line on screen
+  under three quarters of that.
 
 ## Tools
 
