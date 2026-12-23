@@ -558,3 +558,38 @@ export async function frameIsBlank(png: Uint8Array): Promise<boolean> {
     )
   return edges < BLANK_FRAME_EDGES
 }
+
+/**
+ * Lays `slides` (PNG files of `size`) out as one PDF, a page of exactly that size per slide, in
+ * order: the document LinkedIn shows as a carousel. Chrome prints it, so it needs nothing new.
+ */
+export async function stillsToPdf(
+  slides: readonly string[],
+  size: { width: number; height: number },
+  output: string,
+): Promise<void> {
+  const browser = await puppeteer.launch({
+    executablePath: CHROME,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
+    timeout: 120_000,
+  })
+  try {
+    const tab = await browser.newPage()
+    const pages = slides.map((file) => `<img src="${pathToFileURL(file).href}">`).join('')
+    await tab.goto(pathToFileURL(dirname(output)).href)
+    await tab.setContent(
+      `<!doctype html><style>@page{size:${size.width}px ${size.height}px;margin:0}html,body{margin:0}img{display:block;width:${size.width}px;height:${size.height}px;break-after:page}img:last-child{break-after:auto}</style>${pages}`,
+      { waitUntil: 'load' },
+    )
+    await mkdir(dirname(output), { recursive: true })
+    await tab.pdf({
+      path: output,
+      width: `${size.width}px`,
+      height: `${size.height}px`,
+      printBackground: true,
+      preferCSSPageSize: true,
+    })
+  } finally {
+    await browser.close()
+  }
+}

@@ -12,6 +12,7 @@ import {
   openAuthoredFilm,
   paintCost,
   renderAuthoredFilm,
+  stillsToPdf,
 } from '../src'
 
 const run = promisify(execFile)
@@ -385,4 +386,34 @@ window.seek(0); window.READY = true;
     await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, motionBlur: false })
     expect((await measureAuthoredFilm(output)).blackRuns).toBe(1)
   }, 300_000)
+})
+
+describe('a carousel document', () => {
+  it('lays each slide on its own page of one PDF, in order', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'carousel-pdf-'))
+    const slides = []
+    for (const [i, color] of ['red', 'blue', 'green'].entries()) {
+      const file = join(dir, `slide-${i}.png`)
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=${color}:s=1080x1350`,
+        '-frames:v',
+        '1',
+        file,
+      ])
+      slides.push(file)
+    }
+    const output = join(dir, 'carousel.pdf')
+
+    await stillsToPdf(slides, { width: 1080, height: 1350 }, output)
+
+    const pdf = await readFile(output, 'latin1')
+    expect(pdf.startsWith('%PDF')).toBe(true)
+    expect(pdf.match(/\/Type\s*\/Page[^s]/g)).toHaveLength(3)
+  }, 120_000)
 })

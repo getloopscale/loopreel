@@ -94,16 +94,17 @@
   const typed = (text, t, start, rate = 30) =>
     text.slice(0, Math.max(0, Math.floor((t - start) * rate)))
 
-  // Player: fits the 1920x1080 stage to the window, plays and loops, and exposes the
-  // render contract: window.film {duration, seek, play, pause}, window.seek, window.FILM
-  // {duration, fps: 60, cues} and window.READY once fonts are loaded; cues are the film's sound
-  // cues, [{ t, sound }]. ?render=1 starts paused,
+  // Player: fits the stage (1920x1080 unless `size` says otherwise) to the window, plays and
+  // loops, and exposes the render contract: window.film {duration, seek, play, pause},
+  // window.seek, window.FILM {duration, fps: 60, cues, width, height} and window.READY once fonts
+  // are loaded; cues are the film's sound cues, [{ t, sound }]. ?render=1 starts paused,
   // and so does the first outside call to window.seek.
-  function start(seek, duration, cues = []) {
+  function start(seek, duration, cues = [], size = { width: 1920, height: 1080 }) {
     const stage = $('stage')
+    const { width, height } = size
     const fit = () => {
-      const s = Math.min(innerWidth / 1920, innerHeight / 1080)
-      stage.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px,${(innerHeight - 1080 * s) / 2}px) scale(${s})`
+      const s = Math.min(innerWidth / width, innerHeight / height)
+      stage.style.transform = `translate(${(innerWidth - width * s) / 2}px,${(innerHeight - height * s) / 2}px) scale(${s})`
     }
     addEventListener('resize', fit)
     fit()
@@ -138,7 +139,7 @@
       },
     }
     window.seek = window.film.seek
-    window.FILM = { duration, fps: 60, cues }
+    window.FILM = { duration, fps: 60, cues, width, height }
     addEventListener('keydown', (e) => {
       if (e.key === ' ') {
         e.preventDefault()
