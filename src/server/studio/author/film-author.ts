@@ -510,6 +510,11 @@ export function shortLines(
 /** WCAG contrast a line needs over what is really behind it: large text, and smaller text. */
 const LARGE_TEXT_CONTRAST = 3
 const SMALL_TEXT_CONTRAST = 4.5
+/**
+ * A story line's text is at least this share of the frame's short side, so it still reads on a
+ * phone in a feed (HyperFrames lints 2.6 %: 28 px on a 1080 frame).
+ */
+const STORY_LINE_SHARE = 0.026
 /** The darkest 15 % of the background may fall to this share of the needed contrast. */
 const CONTRAST_LOW_SHARE = 0.85
 
@@ -632,6 +637,11 @@ async function contrastProblems(
     const result = contrastResult.parse(
       await film.evaluate(CONTRAST_MEASURE_SCRIPT(png.toString('base64'), line.rgb)),
     )
+    const least = STORY_LINE_SHARE * Math.min(film.width, film.height)
+    if (line.height < least)
+      problems.push(
+        `${language}: the line "${text.slice(0, 60)}" is ${Math.round(line.height)} px tall at ${at.toFixed(1)} s, under the ${Math.round(least)} px a story line needs on this frame; set it larger`,
+      )
     if (!result) continue
     const needed = neededContrast(line.height)
     if (result.median < needed || result.low < needed * CONTRAST_LOW_SHARE)
