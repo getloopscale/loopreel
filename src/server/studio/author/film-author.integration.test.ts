@@ -78,6 +78,23 @@ describe('the film author folder', () => {
     expect(check.problems.join('\n')).toMatch(/seek\(t\) must draw from t alone/)
   }, 120_000)
 
+  it('names a page whose picture depends on the instants drawn before it', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace(
+        'function seek(t) {',
+        "let passed = false;\nfunction seek(t) {\n  if (t >= 12 && t < 14) passed = true;\n  $('ground').style.opacity = passed && t >= 20 ? '0.5' : '1';",
+      ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/seek\(t\) must draw from t alone/)
+  }, 300_000)
+
   it('shows the author its frames as a picture', async () => {
     const dir = await startedFolder()
     const look = filmAuthorTools(dir, LIMITS).find((tool) => tool.name === 'look_at_film')

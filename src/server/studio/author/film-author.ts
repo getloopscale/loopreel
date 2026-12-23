@@ -210,6 +210,25 @@ function cueProblems(declared: unknown, duration: number, language: string): str
   }
 }
 
+/** How many instants, spread over the film, the seek check draws in both directions. */
+const SEEK_PROBES = 8
+
+/**
+ * The first instant whose picture depends on what was drawn before it, or undefined when none does.
+ * The probes are drawn from the last to the first while the page is fresh, then from the first to
+ * the last, as a worker of a parallel render that starts mid film and one that starts at 0 would.
+ */
+async function seekDrift(film: OpenFilm): Promise<number | undefined> {
+  const probes = Array.from({ length: SEEK_PROBES }, (_, i) =>
+    Number((((i + 0.5) * film.duration) / SEEK_PROBES).toFixed(2)),
+  )
+  const backwards = new Map<number, Buffer>()
+  for (const t of [...probes].reverse()) backwards.set(t, await film.frame(t))
+  for (const t of probes)
+    if (!(await film.frame(t)).equals(backwards.get(t) ?? Buffer.alloc(0))) return t
+  return undefined
+}
+
 /**
  * Checks the page the way the renderer will draw it, in every language: it gets ready, declares a
  * length within `limits`, reaches nothing outside its folder, draws the same picture for an
@@ -241,13 +260,10 @@ export async function checkFilm(
         problems.push(
           `${language}: the film lasts ${film.duration} s; it must last ${limits.minSeconds} to ${limits.maxSeconds} s`,
         )
-      const early = film.duration * 0.2
-      const late = film.duration * 0.8
-      const direct = await film.frame(early)
-      await film.frame(late)
-      if (!(await film.frame(early)).equals(direct))
+      const drift = await seekDrift(film)
+      if (drift !== undefined)
         problems.push(
-          `${language}: the frame at ${early.toFixed(2)} s changes after seeking to ${late.toFixed(2)} s; seek(t) must draw from t alone`,
+          `${language}: the frame at ${drift.toFixed(2)} s differs when drawn after the later instants rather than the earlier ones; seek(t) must draw from t alone`,
         )
       if (await frameIsBlank(await film.frame(0)))
         problems.push(

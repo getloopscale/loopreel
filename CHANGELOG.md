@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The film author's seek check draws eight instants spread over the film backwards and then forwards, so a page whose picture depends on a stretch drawn earlier no longer passes (#36)
 - Every page `@loopreel/render` opens draws the same picture for an instant: `Math.random` gives one fixed sequence and `Date` stands at one instant, so a page that uses either at load no longer jumps where the segments of a parallel render meet (#35)
 
 ## [0.2.0] - 2026-12-23
