@@ -127,6 +127,23 @@ describe('an authored film', () => {
     }
   }, 120_000)
 
+  it('draws the same picture in every page it opens, chance and clock included', async () => {
+    const dir = await filmDir(
+      page().replace(
+        'window.FILM = {',
+        "document.getElementById('box').style.top = Math.round(Math.random() * 600) + 'px';\n" +
+          "document.getElementById('box').style.width = (100 + (Date.now() % 997)) + 'px';\nwindow.FILM = {",
+      ),
+    )
+
+    const first = await openAuthoredFilm(join(dir, 'index.html'))
+    const firstFrame = await first.frame(1).finally(() => first.close())
+    const second = await openAuthoredFilm(join(dir, 'index.html'))
+    const secondFrame = await second.frame(1).finally(() => second.close())
+
+    expect(secondFrame.equals(firstFrame)).toBe(true)
+  }, 120_000)
+
   it('opens in the language it is asked for', async () => {
     const dir = await filmDir(page())
     const english = await openAuthoredFilm(join(dir, 'index.html'), 'en-US')

@@ -14,6 +14,10 @@ All notable changes to this project are documented in this file. The format foll
 - The film author's check measures how each story line stands out from the pixels really behind it: once per line, in the middle of its time on screen, the median WCAG contrast must reach 3:1 for a line 40 px tall or more and 4.5:1 below, and its darkest 15 % must reach 85 % of that. `@loopreel/render` can capture one region of a frame (#31)
 - The film author's check names a story line that leaves the screen before it can be read: from its first word, a line needs three quarters of 0.5 s plus 0.3 s a word, a line of one or two words 0.4 s, and the film's last line 2 s. The author's craft asks for the full time. Carousels, which are stills, are exempt (#30)
 
+### Fixed
+
+- Every page `@loopreel/render` opens draws the same picture for an instant: `Math.random` gives one fixed sequence and `Date` stands at one instant, so a page that uses either at load no longer jumps where the segments of a parallel render meet (#35)
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
