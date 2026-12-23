@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The finishing stage decodes each delivered film in full and names a decode error, or a frame count off from its length at 60 fps, which a lost or doubled render segment leaves. `measureAuthoredFilm` in `@loopreel/render` reports `frames` and `decodeErrors` (#33)
 - The film author's check names a story line under 2.6 % of the frame's short side, 28 px on a 1080 frame, so every line still reads on a phone (#32)
 - The film author's check measures how each story line stands out from the pixels really behind it: once per line, in the middle of its time on screen, the median WCAG contrast must reach 3:1 for a line 40 px tall or more and 4.5:1 below, and its darkest 15 % must reach 85 % of that. `@loopreel/render` can capture one region of a frame (#31)
 - The film author's check names a story line that leaves the screen before it can be read: from its first word, a line needs three quarters of 0.5 s plus 0.3 s a word, a line of one or two words 0.4 s, and the film's last line 2 s. The author's craft asks for the full time. Carousels, which are stills, are exempt (#30)

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf } from './stages'
+import { authorBriefOf, fileProblems } from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -45,5 +45,28 @@ describe('the brief the film author works from', () => {
 
   it('has no notes section while nothing was sent back', () => {
     expect(authorBriefOf(state())).not.toMatch(/Notes from the review/)
+  })
+})
+
+describe('what a full decode says about a delivered film', () => {
+  it('passes a 45 s film with every frame at 60 fps', () => {
+    expect(fileProblems({ seconds: 45, frames: 2700, decodeErrors: '' }, 60)).toEqual([])
+  })
+
+  it('names a film that lost a second of frames when its parts were joined', () => {
+    expect(fileProblems({ seconds: 45, frames: 2640, decodeErrors: '' }, 60)).toEqual([
+      'the picture has 2640 frames where 45.00 s at 60 fps has 2700; a part of the render was lost or doubled',
+    ])
+  })
+
+  it('names a film that does not decode cleanly', () => {
+    const problems = fileProblems(
+      { seconds: 45, frames: 2700, decodeErrors: '[h264 @ 0x1] error while decoding MB 12 3' },
+      60,
+    )
+
+    expect(problems).toEqual([
+      'the file does not decode cleanly: [h264 @ 0x1] error while decoding MB 12 3',
+    ])
   })
 })

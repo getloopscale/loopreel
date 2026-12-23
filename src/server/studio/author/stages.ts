@@ -13,6 +13,7 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { formatOf, isCarousel, VIDEO_LANGUAGES } from '../../../shared/video'
 import {
   authoredStills,
+  AUTHORED_FPS,
   measureAuthoredFilm,
   openAuthoredFilm,
   renderAuthoredFilm,
@@ -44,6 +45,26 @@ export const AUTHORED_DIR = 'authored'
 /** Seconds of music past the film's end, so the fade out never runs out of score. */
 const SCORE_TAIL_SECONDS = 2
 /** The still-time limits measured on Anthropic's launch films: at most 10 %, no stretch over 1.5 s. */
+/**
+ * What a full decode of a delivered film says is wrong with the file itself: decode errors, or a
+ * frame count off from its length at `fps` by more than one, which a lost or doubled segment
+ * leaves when the parallel render is joined.
+ */
+export function fileProblems(
+  measure: { seconds: number; frames: number; decodeErrors: string },
+  fps: number,
+): string[] {
+  const problems: string[] = []
+  if (measure.decodeErrors)
+    problems.push(`the file does not decode cleanly: ${measure.decodeErrors.slice(0, 200)}`)
+  const expected = Math.round(measure.seconds * fps)
+  if (Math.abs(measure.frames - expected) > 1)
+    problems.push(
+      `the picture has ${measure.frames} frames where ${measure.seconds.toFixed(2)} s at ${fps} fps has ${expected}; a part of the render was lost or doubled`,
+    )
+  return problems
+}
+
 const STILL_SHARE_MAX = 0.1
 const LONGEST_STILL_MAX = 1.5
 
@@ -307,6 +328,8 @@ export async function finishAuthoredFilmStage(
     })
     const still = await measureAuthoredFilm(output)
     films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
+    for (const problem of fileProblems(still, AUTHORED_FPS))
+      problems.push(`${language}: ${problem}`)
     for (const problem of floorProblems(await measureFilm(output), 1))
       problems.push(`${language}: ${problem}`)
     if (still.stillShare > STILL_SHARE_MAX)

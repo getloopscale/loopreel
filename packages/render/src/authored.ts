@@ -444,6 +444,10 @@ export type AuthoredMeasure = {
    * black in the first and last {@link FADE_SECONDS} is not one.
    */
   blackRuns: number
+  /** Video frames a full decode reads, so a lost or doubled segment shows against seconds × fps. */
+  frames: number
+  /** What the decoder reported while reading every frame; empty when the file decodes clean. */
+  decodeErrors: string
 }
 
 /** Mean difference between two samples, on a 0 to 255 scale, below which the frame is still. */
@@ -512,6 +516,12 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   )
+  const decode = await run(
+    'ffprobe',
+    // prettier-ignore
+    ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file],
+    { maxBuffer: 16 * 1024 * 1024 },
+  )
   const seconds = Number(probe.stdout.trim())
   const runs = [...black.stderr.matchAll(/black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)/g)]
   const blackRuns = runs.filter(
@@ -522,6 +532,8 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     stillShare: differences.filter((d) => d < STILL_DIFFERENCE).length / differences.length,
     longestStill: longest / SAMPLES_PER_SECOND,
     blackRuns,
+    frames: Number(decode.stdout.trim()),
+    decodeErrors: decode.stderr.trim(),
   }
 }
 

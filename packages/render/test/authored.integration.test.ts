@@ -402,6 +402,19 @@ window.seek(0); window.READY = true;
     expect((await readFile(output)).length).toBeGreaterThan(0)
   }, 300_000)
 
+  it('counts every frame of a rendered film and finds no decode error', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    const measure = await measureAuthoredFilm(output)
+
+    expect({ frames: measure.frames, decodeErrors: measure.decodeErrors }).toEqual({
+      frames: 120,
+      decodeErrors: '',
+    })
+  }, 300_000)
+
   it('times how long a frame takes to paint, with and without filters', async () => {
     const plain = await filmDir(page())
     const blurred = await filmDir(
