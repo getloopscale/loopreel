@@ -74,6 +74,13 @@ export function carouselPiece(format: 'portrait' | 'square'): AuthoredPiece {
   }
 }
 
+/** A done film carries its note for the sound designer; a carousel has no sound and no note. */
+export function soundNoteProblems(piece: AuthoredPiece, music: string | undefined): string[] {
+  return piece.sound && !music
+    ? ['a done film carries `music`, your note to the sound designer']
+    : []
+}
+
 /**
  * Puts the kit, the fonts and, when the folder has no page yet, the piece's starting page into
  * `dir`. A page already there is the author's work and is kept.
@@ -629,10 +636,8 @@ export async function authorFilm(input: {
         beforeSubmit: async (submission) => {
           const round = roundSchema.safeParse(submission).data
           if (round?.status !== 'done') return []
-          const problems = (await checkFilm(input.dir, limits, piece)).problems
-          if (piece.sound && !round.music)
-            problems.push('a done film carries `music`, your note to the sound designer')
-          return problems
+          const { problems } = await checkFilm(input.dir, limits, piece)
+          return [...problems, ...soundNoteProblems(piece, round.music)]
         },
         tools,
         turns: ROUND_TURNS,

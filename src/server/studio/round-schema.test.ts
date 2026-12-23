@@ -1,7 +1,13 @@
 import { createResultCapture } from 'loopzero-agents'
 import { describe, expect, it } from 'vitest'
 
-import { roundSchema, unsubmittedRound } from './author/film-author'
+import {
+  carouselPiece,
+  FILM_PIECE,
+  roundSchema,
+  soundNoteProblems,
+  unsubmittedRound,
+} from './author/film-author'
 
 const submitRound = () =>
   createResultCapture(roundSchema, { name: 'submit_round', stopOnSubmit: true }).tool
@@ -62,7 +68,19 @@ describe('the finished film the author submits', () => {
     ).rejects.toThrow(/beat 2 starts before beat 1 ends/)
   })
 
-  it('goes back to the author without a music prompt', async () => {
-    await expect(submitRound().handler({ ...film, music: undefined })).rejects.toThrow(/music/)
+  it('is accepted without a note for the score, which a carousel does not have', async () => {
+    await expect(submitRound().handler({ ...film, music: undefined })).resolves.toBe('ok')
+  })
+})
+
+describe('the note for the sound designer', () => {
+  it('sends a done film without one back to the author', () => {
+    expect(soundNoteProblems(FILM_PIECE, undefined)).toEqual([
+      'a done film carries `music`, your note to the sound designer',
+    ])
+  })
+
+  it('asks no note of a carousel', () => {
+    expect(soundNoteProblems(carouselPiece('portrait'), undefined)).toEqual([])
   })
 })
