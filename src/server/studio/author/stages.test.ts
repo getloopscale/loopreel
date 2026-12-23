@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf, fileProblems } from './stages'
+import { authorBriefOf, fileProblems, jumpProblems } from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -67,6 +67,18 @@ describe('what a full decode says about a delivered film', () => {
 
     expect(problems).toEqual([
       'the file does not decode cleanly: [h264 @ 0x1] error while decoding MB 12 3',
+    ])
+  })
+})
+
+describe('jumps of the whole picture', () => {
+  it('accepts a cut that lands on a sound cue', () => {
+    expect(jumpProblems([12.02], [{ t: 12, sound: 'whoosh' }])).toEqual([])
+  })
+
+  it('names a jump with no sound cue near it', () => {
+    expect(jumpProblems([12.5], [{ t: 12, sound: 'whoosh' }])).toEqual([
+      'the whole picture jumps at 12.50 s with no sound cue there; carry the subject across the change, or cut on a cue',
     ])
   })
 })

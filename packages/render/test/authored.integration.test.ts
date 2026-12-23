@@ -12,6 +12,7 @@ import {
   openAuthoredFilm,
   paintCost,
   renderAuthoredFilm,
+  sceneJumps,
   stillsToPdf,
 } from '../src'
 
@@ -400,6 +401,30 @@ window.seek(0); window.READY = true;
     expect(stream).toMatchObject({ width: 1920, height: 1080, r_frame_rate: '60/1' })
     expect(Number(stream.nb_read_frames)).toBe(120)
     expect((await readFile(output)).length).toBeGreaterThan(0)
+  }, 300_000)
+
+  it('finds the instant a film cuts from one picture to another', async () => {
+    const dir = await filmDir(
+      page().replace(
+        'window.seek = t => {',
+        "window.seek = t => { document.body.style.background = t < 1 ? '#101010' : '#f0f0f0';",
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    const jumps = await sceneJumps(output)
+
+    expect(jumps).toHaveLength(1)
+    expect(jumps[0]).toBeCloseTo(1, 1)
+  }, 300_000)
+
+  it('finds no cut in a film that only moves', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await sceneJumps(output)).toEqual([])
   }, 300_000)
 
   it('counts every frame of a rendered film and finds no decode error', async () => {

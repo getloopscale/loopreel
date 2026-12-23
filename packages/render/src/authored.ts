@@ -538,6 +538,23 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
 }
 
 /**
+ * The scene change score above which the whole frame jumps at once, as a hard cut does. A film in
+ * one continuous world never comes near it: the two Platewise films of 2026-12-23 peak at 3.45.
+ */
+export const SCENE_JUMP_SCORE = 8
+
+/** The instants, in seconds, where the picture of `file` jumps as a whole (ffmpeg scdet). */
+export async function sceneJumps(file: string, score = SCENE_JUMP_SCORE): Promise<number[]> {
+  const { stderr } = await run(
+    'ffmpeg',
+    // prettier-ignore
+    ['-hide_banner', '-nostats', '-nostdin', '-i', file, '-map', '0:v:0', '-vf', `scdet=threshold=${score}`, '-f', 'null', '-'],
+    { maxBuffer: 16 * 1024 * 1024 },
+  )
+  return [...stderr.matchAll(/lavfi\.scd\.time:\s*([\d.]+)/g)].map((m) => Number(m[1]))
+}
+
+/**
  * How much edge a frame needs, as the mean of ffmpeg's edgedetect at 320x180 on a 0 to 255
  * scale, to show anything. The first frame of a film that fades from black measures 0. Of five
  * Anthropic launch films, four open on a frame measuring 0.06 to 7.8 and one opens blank.

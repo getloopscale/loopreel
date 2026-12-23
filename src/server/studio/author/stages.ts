@@ -16,6 +16,7 @@ import {
   AUTHORED_FPS,
   measureAuthoredFilm,
   openAuthoredFilm,
+  sceneJumps,
   renderAuthoredFilm,
   stillsToPdf,
 } from '@loopreel/render'
@@ -63,6 +64,22 @@ export function fileProblems(
       `the picture has ${measure.frames} frames where ${measure.seconds.toFixed(2)} s at ${fps} fps has ${expected}; a part of the render was lost or doubled`,
     )
   return problems
+}
+
+/** A jump this close to a sound cue lands on it. */
+const JUMP_ON_CUE_SECONDS = 0.05
+
+/**
+ * The jumps of the whole picture that land on no sound cue: in one continuous world a hard cut is
+ * the exception, and when one comes it lands on a beat the sound marks.
+ */
+export function jumpProblems(jumps: readonly number[], cues: readonly Cue[]): string[] {
+  return jumps
+    .filter((at) => !cues.some((cue) => Math.abs(cue.t - at) <= JUMP_ON_CUE_SECONDS))
+    .map(
+      (at) =>
+        `the whole picture jumps at ${at.toFixed(2)} s with no sound cue there; carry the subject across the change, or cut on a cue`,
+    )
 }
 
 const STILL_SHARE_MAX = 0.1
@@ -201,16 +218,10 @@ export async function authorFilmStage(
 }
 
 /**
- * The effects track of each language, from the cues its page declares, in `dir`. A page whose cues
- * cannot be played gets no track: the page's own check names its cues as a problem.
+ * The sound cues the page declares in each language. A page whose cues cannot be played gives
+ * none: the page's own check names its cues as a problem.
  */
-async function effectTracks(
-  page: string,
-  dir: string,
-  seconds: number,
-  sounds: NonNullable<AuthoredServices['sounds']>,
-  signal?: AbortSignal,
-): Promise<Record<string, string>> {
+async function pageCues(page: string): Promise<Record<string, Cue[]>> {
   const cues: Record<string, Cue[]> = {}
   for (const language of VIDEO_LANGUAGES) {
     const film = await openAuthoredFilm(page, language)
@@ -218,10 +229,22 @@ async function effectTracks(
       cues[language] = cuesOf(await film.evaluate('window.FILM.cues'), film.duration)
     } catch (error) {
       if (!(error instanceof CueError)) throw error
+      cues[language] = []
     } finally {
       await film.close()
     }
   }
+  return cues
+}
+
+/** The effects track of each language, one sound at each of its cues. */
+async function effectTracks(
+  cues: Record<string, Cue[]>,
+  dir: string,
+  seconds: number,
+  sounds: NonNullable<AuthoredServices['sounds']>,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
   const kinds = [...new Set(Object.values(cues).flatMap((list) => list.map((cue) => cue.sound)))]
   if (kinds.length === 0) return {}
   const files = await sounds(kinds.sort(), signal)
@@ -312,8 +335,9 @@ export async function finishAuthoredFilmStage(
     await writeFile(join(dir, 'score-order.json'), order)
   }
 
+  const cues = await pageCues(page)
   const effects = services.sounds
-    ? await effectTracks(page, dir, seconds, services.sounds, ctx?.signal)
+    ? await effectTracks(cues, dir, seconds, services.sounds, ctx?.signal)
     : {}
 
   const films: RenderResult['films'] = []
