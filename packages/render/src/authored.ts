@@ -102,8 +102,10 @@ export async function openAuthoredFilm(
     const blocked: string[] = []
     await tab.setRequestInterception(true)
     tab.on('request', (request) => {
-      if (request.url().startsWith('file://')) return void request.continue()
-      blocked.push(request.url())
+      // The page's own folder, and images it carries inline (a data URL never leaves the page).
+      const url = request.url()
+      if (url.startsWith('file://') || url.startsWith('data:')) return void request.continue()
+      blocked.push(url)
       void request.abort()
     })
     const errors: string[] = []

@@ -128,6 +128,42 @@ describe('an authored film', () => {
     await expect(openAuthoredFilm(join(dir, 'index.html'))).rejects.toThrow(/duration 400/)
   }, 120_000)
 
+  it('draws an image the page carries inline as a data URL', async () => {
+    const dot = encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00ff00"/></svg>',
+    )
+    // A layer over the whole frame, the way the film kit draws a texture.
+    const html = page().replace(
+      '<div id="box"',
+      `<div style="position:absolute;inset:0;background-image:url('data:image/svg+xml,${dot}')"></div>\n<div id="box"`,
+    )
+    const dir = await filmDir(html)
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      const still = join(dir, 'still.png')
+      await writeFile(still, await film.frame(0))
+      const corner = join(dir, 'corner.rgb')
+      await run('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        still,
+        '-vf',
+        'crop=8:8:1:1,scale=1:1',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        corner,
+      ])
+      expect(film.blockedRequests()).toEqual([])
+      expect([...(await readFile(corner))]).toEqual([0, 255, 0])
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
   it('reaches nothing outside its own folder', async () => {
     const dir = await filmDir(page({ fetches: true }))
     const film = await openAuthoredFilm(join(dir, 'index.html'))
