@@ -449,7 +449,7 @@ const authoredBeatSchema = z.object({
 const authoredFilmFields = z.object({
   title: z.string().trim().min(1).max(120),
   beats: z.array(authoredBeatSchema).min(3).max(12),
-  /** The score for the film, as a prompt for the music model: genre, instruments, tempo, arc. */
+  /** The author's note to the sound designer: where the film turns, where the logo lands, the mood. */
   music: z.string().trim().min(40).max(500),
   /** What the author would fix next, if anything; an empty list when nothing. */
   open: z.array(z.string().trim().min(1).max(400)).max(10),

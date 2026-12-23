@@ -37,12 +37,22 @@ const film = {
   open: [],
 }
 
-async function services(): Promise<AuthoredServices & { videoDir: string; briefs: string[] }> {
+async function services(): Promise<
+  AuthoredServices & { videoDir: string; briefs: string[]; prompts: string[]; scoreBriefs: number }
+> {
   const videoDir = await mkdtemp(join(tmpdir(), 'authored-stages-'))
   const briefs: string[] = []
-  return {
+  const prompts: string[] = []
+  const studio: AuthoredServices & {
+    videoDir: string
+    briefs: string[]
+    prompts: string[]
+    scoreBriefs: number
+  } = {
     videoDir,
     briefs,
+    prompts,
+    scoreBriefs: 0,
     limits: { minSeconds: 2, maxSeconds: 10 },
     workers: 2,
     write: async ({ dir, brief }) => {
@@ -51,8 +61,14 @@ async function services(): Promise<AuthoredServices & { videoDir: string; briefs
       await writeFile(join(dir, FILM_PAGE), PAGE)
       return film
     },
+    // The sound designer: a bright brief naming the film's last beat.
+    scoreBrief: async ({ beats }) => {
+      studio.scoreBriefs += 1
+      return `Bright electronic pop, 112 BPM, instrumental, no vocals, ending on ${beats.at(-1)?.text}.`
+    },
     // A chord that grows louder over the length asked for, as MP3.
-    compose: async (_prompt, seconds) => {
+    compose: async (prompt, seconds) => {
+      prompts.push(prompt)
       const file = join(videoDir, `score-${randomUUID()}.mp3`)
       await run('ffmpeg', [
         '-v',
@@ -71,6 +87,7 @@ async function services(): Promise<AuthoredServices & { videoDir: string; briefs
       return new Uint8Array(await readFile(file))
     },
   }
+  return studio
 }
 
 const state = (): VideoState => ({
@@ -86,6 +103,20 @@ const state = (): VideoState => ({
 })
 
 describe('the film author method in the studio', () => {
+  it("scores the film from the sound designer's brief, written once for the same beats", async () => {
+    const studio = await services()
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    await finishAuthoredFilmStage(studio, { ...video, authored })
+    await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    expect(studio.prompts).toEqual([
+      'Bright electronic pop, 112 BPM, instrumental, no vocals, ending on the end.',
+    ])
+    expect(studio.scoreBriefs).toBe(1)
+  }, 600_000)
+
   it('writes the film and takes a still of each beat in each language', async () => {
     const studio = await services()
     const video = state()

@@ -43,9 +43,9 @@ over is your folder. End every round by calling \`submit_round\`:
 - \`{"status": "done", "title", "beats", "music", "open"}\` once the film passes the checklist and
   \`check_film\` returns no problems. A done submission the check refuses comes back to you.
   Each beat is \`{"start", "end", "text"}\`: its seconds in the film, in order and without
-  overlap, and what the viewer sees and reads. \`music\` is the prompt for the score, at most
-  500 characters: genre, instruments, tempo, and where it builds, set to your beats (quiet under
-  the pain, the lift at the turn, resolved under the end card). No vocals.
+  overlap, and what the viewer sees and reads. \`music\` is your note to the sound designer, at
+  most 500 characters: the second the story turns, the second the logo lands, and the mood of the
+  product. The sound designer writes the score from it; you do not pick instruments or tempo.
 
 Every turn calls a tool: a turn of words alone ends the round, and what you meant to do in it is lost. Spend a round on one thing: the plan, the first full page, one look-and-fix pass. Write big
 pages with \`write_file\` once, then change them with \`edit_file\`.

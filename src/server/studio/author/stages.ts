@@ -19,6 +19,8 @@ import {
 } from '@loopreel/render'
 import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
 import { floorProblems, measureFilm } from '../director/floor'
+import { z } from 'zod'
+
 import { mixScore } from '../composer/ace-step'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
 import { videoDirOf } from '../../platform/video-files'
@@ -78,6 +80,17 @@ export type AuthoredServices = {
     signal?: AbortSignal
   }) => Promise<AuthoredFilm>
   compose: ComposeScore
+  /**
+   * The sound designer: writes the brief the score is composed from, given the film's beats and
+   * the author's notes on the music. Left out, the score is composed from the author's notes.
+   */
+  scoreBrief?: (input: {
+    productName: string
+    seconds: number
+    beats: AuthoredFilm['beats']
+    authorNotes: string
+    signal?: AbortSignal
+  }) => Promise<string>
   /** Where each video's files go. */
   videoDir?: string
   limits?: FilmLimits
@@ -160,7 +173,33 @@ async function effectTracks(
 }
 
 /**
- * Renders the authored film in both languages, scores it from the author's prompt, mixes each
+ * The sound designer's brief for these beats, asked once: a rerun of the stage with the same
+ * beats, notes and length reads it back from `score-brief.json`, so it composes nothing new.
+ */
+async function keptScoreBrief(
+  dir: string,
+  write: NonNullable<AuthoredServices['scoreBrief']>,
+  input: Parameters<NonNullable<AuthoredServices['scoreBrief']>>[0],
+): Promise<string> {
+  const file = join(dir, 'score-brief.json')
+  const key = JSON.stringify({
+    seconds: input.seconds,
+    beats: input.beats,
+    authorNotes: input.authorNotes,
+  })
+  const kept = keptBriefSchema.safeParse(
+    JSON.parse(await readFile(file, 'utf8').catch(() => 'null')),
+  )
+  if (kept.success && kept.data.key === key) return kept.data.caption
+  const caption = await write(input)
+  await writeFile(file, JSON.stringify({ key, caption }))
+  return caption
+}
+
+const keptBriefSchema = z.object({ key: z.string(), caption: z.string() })
+
+/**
+ * Renders the authored film in both languages, scores it from the sound designer's brief, mixes each
  * language, and reviews the result: the floor of each delivered film, the page's own check, and a
  * frame of each beat.
  */
@@ -187,11 +226,20 @@ export async function finishAuthoredFilmStage(
   }
   const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
   const score = join(dir, 'score.mp3')
-  const order = JSON.stringify({ prompt: authored.music, seconds })
+  const prompt = services.scoreBrief
+    ? await keptScoreBrief(dir, services.scoreBrief, {
+        productName: state.request.productName,
+        seconds,
+        beats: authored.beats,
+        authorNotes: authored.music,
+        ...(ctx?.signal ? { signal: ctx.signal } : {}),
+      })
+    : authored.music
+  const order = JSON.stringify({ prompt, seconds })
   const kept = await readFile(join(dir, 'score-order.json'), 'utf8').catch(() => '')
   if (kept !== order) {
     const audio = await services.compose(
-      authored.music,
+      prompt,
       Math.ceil(seconds + SCORE_TAIL_SECONDS),
       ctx?.signal,
     )

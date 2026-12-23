@@ -13,6 +13,7 @@ import type { VideoState } from './state'
 import { studioSounds } from '../studio/sound/cues'
 import { chosenComposer } from '../studio/composer/chosen'
 import { MissingFilmAuthorError } from './workflow'
+import { writeScoreBrief } from '../studio/sound/score-brief'
 import {
   authorFilmStage,
   finishAuthoredFilmStage,
@@ -220,6 +221,7 @@ function authoredServices(services: StudioServices): AuthoredServices {
     compose,
     workers,
     sounds: studioSounds,
+    scoreBrief: writeScoreBrief,
     ...(services.videoDir ? { videoDir: services.videoDir } : {}),
   }
 }
