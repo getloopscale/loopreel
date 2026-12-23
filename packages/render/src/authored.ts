@@ -9,8 +9,8 @@
  */
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { availableParallelism } from 'node:os'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { availableParallelism, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -576,6 +576,58 @@ export async function sceneJumps(file: string, score = SCENE_JUMP_SCORE): Promis
     { maxBuffer: 16 * 1024 * 1024 },
   )
   return [...stderr.matchAll(/lavfi\.scd\.time:\s*([\d.]+)/g)].map((m) => Number(m[1]))
+}
+
+/** The least a frame must differ from each neighbour, as a mean on a 0 to 255 scale, to be a pop. */
+const POP_DIFFERENCE = 1
+/** Its neighbours, and the frames around them, change at most this share of that difference. */
+const POP_CALM_SHARE = 0.25
+
+/**
+ * The mean difference, at 320x180, of each frame of `file` from the frame before it (`next`) and
+ * from the frame two before it (`across`), from one decode.
+ */
+async function frameDifferences(file: string): Promise<{ next: number[]; across: number[] }> {
+  const dir = await mkdtemp(join(tmpdir(), 'pops-'))
+  try {
+    const nextLog = join(dir, 'next.txt')
+    const acrossLog = join(dir, 'across.txt')
+    const graph = [
+      '[0:v]scale=320:180,format=gray,split=3[n][a][b]',
+      `[n]tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${nextLog}`,
+      '[b]trim=start_frame=2,setpts=PTS-STARTPTS[c]',
+      `[a][c]blend=all_mode=difference:shortest=1,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${acrossLog}`,
+    ].join(';')
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-an', '-filter_complex', graph, '-f', 'null', '-'])
+    const values = async (log: string) =>
+      [...(await readFile(log, 'utf8')).matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]))
+    return { next: await values(nextLog), across: await values(acrossLog) }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The frames of `file` that pop: one frame that differs from both neighbours while they match
+ * each other and the frames around them hold still, as an element shown or moved for a single
+ * frame does. A shake moves the frames around it too, so it is not one.
+ */
+export async function framePops(file: string): Promise<number[]> {
+  // next[k] is frame k+1 against frame k; across[k] is frame k+2 against frame k.
+  const { next, across } = await frameDifferences(file)
+  const pops: number[] = []
+  for (let i = 2; i + 1 < next.length; i++) {
+    const into = next[i - 1] ?? 0
+    const out = next[i] ?? 0
+    const change = Math.min(into, out)
+    const calm = change * POP_CALM_SHARE
+    const before = next[i - 2] ?? 0
+    const after = next[i + 1] ?? 0
+    if (change >= POP_DIFFERENCE && (across[i - 1] ?? 0) <= calm && before <= calm && after <= calm)
+      pops.push(i)
+  }
+  return pops
 }
 
 /**

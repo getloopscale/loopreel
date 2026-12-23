@@ -14,6 +14,7 @@ import { formatOf, isCarousel, VIDEO_LANGUAGES } from '../../../shared/video'
 import {
   authoredStills,
   AUTHORED_FPS,
+  framePops,
   measureAuthoredFilm,
   openAuthoredFilm,
   sceneJumps,
@@ -80,6 +81,14 @@ export function jumpProblems(jumps: readonly number[], cues: readonly Cue[]): st
       (at) =>
         `the whole picture jumps at ${at.toFixed(2)} s with no sound cue there; carry the subject across the change, or cut on a cue`,
     )
+}
+
+/** The frames, numbered at `fps`, that show something for one frame alone, named with their time. */
+export function popProblems(pops: readonly number[], fps: number): string[] {
+  return pops.map(
+    (frame) =>
+      `one frame at ${(frame / fps).toFixed(2)} s differs from both frames around it while they match; show or move it over more than one frame`,
+  )
 }
 
 const STILL_SHARE_MAX = 0.1
@@ -355,6 +364,7 @@ export async function finishAuthoredFilmStage(
     for (const problem of [
       ...fileProblems(still, AUTHORED_FPS),
       ...jumpProblems(await sceneJumps(output), cues[language] ?? []),
+      ...popProblems(await framePops(output), AUTHORED_FPS),
     ])
       problems.push(`${language}: ${problem}`)
     for (const problem of floorProblems(await measureFilm(output), 1))

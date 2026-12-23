@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The finishing stage names a frame of a delivered film that shows or moves something for that frame alone, while the frames around it hold still. `framePops` in `@loopreel/render` lists those frames (#37)
 - The finishing stage finds each instant the whole picture of a delivered film jumps at once and names the ones with no sound cue within 0.05 s. `sceneJumps` in `@loopreel/render` lists those instants (#34)
 - The finishing stage decodes each delivered film in full and names a decode error, or a frame count off from its length at 60 fps, which a lost or doubled render segment leaves. `measureAuthoredFilm` in `@loopreel/render` reports `frames` and `decodeErrors` (#33)
 - The film author's check names a story line under 2.6 % of the frame's short side, 28 px on a 1080 frame, so every line still reads on a phone (#32)

@@ -205,6 +205,25 @@ describe('the film author method in the studio', () => {
     )
   }, 600_000)
 
+  it('names a frame that shows something for itself alone', async () => {
+    const pop = PAGE.replace(
+      '<script>',
+      '<div id="flash" style="position:absolute;top:0;left:0;width:1920px;height:160px;background:#111;opacity:0"></div>\n<script>',
+    ).replace(
+      'window.seek = t => {',
+      "window.seek = t => { document.getElementById('flash').style.opacity = Math.round(t * 60) === 120 ? '1' : '0';",
+    )
+    const studio = await services(pop)
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    const { review } = await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    expect(review.problems.join('\n')).toMatch(
+      /en-US: one frame at 2\.00 s differs from both frames around it/,
+    )
+  }, 600_000)
+
   it('plays a sound at each cue the page declares, over the score', async () => {
     const studio = await services()
     const click = join(studio.videoDir, 'click.wav')

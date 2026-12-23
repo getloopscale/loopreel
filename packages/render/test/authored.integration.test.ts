@@ -11,6 +11,7 @@ import {
   measureAuthoredFilm,
   openAuthoredFilm,
   paintCost,
+  framePops,
   renderAuthoredFilm,
   sceneJumps,
   stillsToPdf,
@@ -442,6 +443,32 @@ window.seek(0); window.READY = true;
     await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
 
     expect(await sceneJumps(output)).toEqual([])
+  }, 300_000)
+
+  it('finds a frame where a shape shows for that frame alone', async () => {
+    const dir = await filmDir(
+      page()
+        .replace(
+          '<script>',
+          '<div id="flash" style="position:absolute;top:0;left:0;width:1920px;height:300px;background:#fff;opacity:0"></div>\n<script>',
+        )
+        .replace(
+          'window.seek = t => {',
+          "window.seek = t => { document.getElementById('flash').style.opacity = Math.round(t * 60) === 60 ? '1' : '0';",
+        ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([60])
+  }, 300_000)
+
+  it('finds no pop in a film that only moves', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([])
   }, 300_000)
 
   it('counts every frame of a rendered film and finds no decode error', async () => {

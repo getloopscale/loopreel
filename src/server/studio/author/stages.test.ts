@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf, fileProblems, jumpProblems } from './stages'
+import { authorBriefOf, fileProblems, jumpProblems, popProblems } from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -80,5 +80,17 @@ describe('jumps of the whole picture', () => {
     expect(jumpProblems([12.5], [{ t: 12, sound: 'whoosh' }])).toEqual([
       'the whole picture jumps at 12.50 s with no sound cue there; carry the subject across the change, or cut on a cue',
     ])
+  })
+})
+
+describe('frames that pop', () => {
+  it('names each frame that shows for itself alone, with its time', () => {
+    expect(popProblems([120], 60)).toEqual([
+      'one frame at 2.00 s differs from both frames around it while they match; show or move it over more than one frame',
+    ])
+  })
+
+  it('passes a film without one', () => {
+    expect(popProblems([], 60)).toEqual([])
   })
 })
