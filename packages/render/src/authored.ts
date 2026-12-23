@@ -457,6 +457,14 @@ const COUNT_FILTERED = `[...document.querySelectorAll('*')].filter((e) => { cons
 /** A style sheet that wins over the page's own, plus the SVG filter attributes removed. */
 const STRIP_FILTERS = `(() => { if (!document.getElementById('loopreel-no-filters')) { const style = document.createElement('style'); style.id = 'loopreel-no-filters'; style.textContent = '*{filter:none!important;backdrop-filter:none!important}'; document.head.appendChild(style) } document.querySelectorAll('[filter]').forEach((e) => e.removeAttribute('filter')); return 0 })()`
 
+/**
+ * The YAVG values ffmpeg's signalstats prints, one per frame, in order. A value near 0 comes in
+ * exponent form (1.73611e-05), and read without its exponent it would count as movement.
+ */
+export function signalAverages(log: string): number[] {
+  return [...log.matchAll(/YAVG=(\d+(?:\.\d+)?(?:e[-+]?\d+)?)/g)].map((m) => Number(m[1]))
+}
+
 export type AuthoredMeasure = {
   seconds: number
   /** Share of the film where nothing on screen moves, sampled five times a second. */
@@ -512,9 +520,7 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   )
-  const differences = [...motion.stdout.matchAll(/YAVG=([\d.]+)/g)]
-    .map((m) => Number(m[1]))
-    .slice(1)
+  const differences = signalAverages(motion.stdout).slice(1)
   if (differences.length === 0)
     throw new AuthoredFilmError(file, 'gave no motion samples to measure')
   let longest = 0
@@ -600,8 +606,7 @@ async function frameDifferences(file: string): Promise<{ next: number[]; across:
     ].join(';')
     // prettier-ignore
     await run('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-an', '-filter_complex', graph, '-f', 'null', '-'])
-    const values = async (log: string) =>
-      [...(await readFile(log, 'utf8')).matchAll(/YAVG=([\d.]+)/g)].map((m) => Number(m[1]))
+    const values = async (log: string) => signalAverages(await readFile(log, 'utf8'))
     return { next: await values(nextLog), across: await values(acrossLog) }
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -662,7 +667,7 @@ export async function frameIsBlank(png: Uint8Array): Promise<boolean> {
   child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
   child.stdin.end(png)
   const [code] = await once(child, 'close')
-  const edges = Number(/YAVG=([\d.]+)/.exec(stdout)?.[1])
+  const edges = signalAverages(stdout)[0] ?? Number.NaN
   if (code !== 0 || Number.isNaN(edges))
     throw new FrameMeasureError(
       `ffmpeg could not measure a frame (exit ${String(code)}): ${stderr.trim()}`,

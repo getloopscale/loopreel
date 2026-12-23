@@ -515,6 +515,19 @@ window.seek(0); window.READY = true;
     expect(measure.longestStill).toBeGreaterThanOrEqual(2.6)
   }, 300_000)
 
+  it('finds no pop in a film that holds still between moves', async () => {
+    const dir = await filmDir(
+      page().replace(
+        "window.seek = t => { document.getElementById('box').style.left = (t / 2) * 1720 + 'px'; };",
+        "window.seek = t => { const u = t < 0.5 ? t : t < 1.5 ? 0.5 : t - 1; document.getElementById('box').style.left = u * 860 + 'px'; };",
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([])
+  }, 300_000)
+
   it('counts a black stretch inside the film but not a fade at its ends', async () => {
     const dark = (from: number, to: number) => `(t >= ${from} && t < ${to})`
     const html = page({ duration: 4 }).replace(
