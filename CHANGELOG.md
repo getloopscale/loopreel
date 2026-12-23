@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The studio renders an authored film's pictures in a Modal sandbox of 8 cores instead of on the machine that runs it. The sandbox has no network and gets only the render package and the film's folder; the mix, the measures and the review frames stay local. `@loopreel/render` gains a command line entry, `src/cli.ts` (#27)
 - A sound designer bot writes the brief each score is composed from, out of the film's beats and the author's note on where the film turns. A brief that asks for a warm, soft or quiet track, or sets no tempo from 96 to 132 BPM, goes back to it. The screen of ACE-Step candidates now refuses a dark track (spectral centroid under 2000 Hz) or one that swells from a quiet opening (loudness range over 9 LU), and keeps the brightest track that passes instead of the one that builds the most (#23)
 - The film renderer draws motion blur in the browser and captures each frame once: every element that moves within a frame gets a filter that lays copies of it along its path, so a 45 s film renders in about a minute instead of five to six on 8 cores. The shutter is open half a frame by default (`motionBlur: { shutterAngle }`, or `false` for none), the render uses one browser per core up to 16, and it reports the frames, captures and blur filters it drew. The `samples` option is gone (#22)
 

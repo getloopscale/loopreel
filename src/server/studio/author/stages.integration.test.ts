@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { renderAuthoredFilm } from '@loopreel/render'
 import { measureLoudness } from 'loopzero-sdk-tools/media'
 import { describe, expect, it } from 'vitest'
 
@@ -14,6 +15,7 @@ import {
   finishAuthoredFilmStage,
   finishCarouselStage,
   type AuthoredServices,
+  type RenderPictures,
 } from './stages'
 import { carouselPiece, FILM_PAGE, prepareFilmFolder } from './film-author'
 
@@ -156,6 +158,33 @@ describe('the film author method in the studio', () => {
       'review-en-US-2.jpg',
       'review-en-US-3.jpg',
     ])
+  }, 600_000)
+
+  it('renders both pictures through the renderer it is given, once, instead of here', async () => {
+    const calls: { page: string; languages: string[] }[] = []
+    const studio = await services()
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+    // Another machine's render, stood in for by a local one of the same page.
+    const renderPictures: RenderPictures = async (page, pictures) => {
+      calls.push({ page, languages: pictures.map((p) => p.language) })
+      for (const { language, output } of pictures)
+        await renderAuthoredFilm(page, output, { language, workers: 2 })
+    }
+
+    const { render, review } = await finishAuthoredFilmStage(
+      { ...studio, renderPictures },
+      { ...video, authored },
+    )
+
+    expect(calls).toEqual([
+      {
+        page: join(studio.videoDir, video.request.videoId, authored.dir, FILM_PAGE),
+        languages: ['pt-BR', 'en-US'],
+      },
+    ])
+    expect(review.problems).toEqual([])
+    expect(render.films.map((f) => f.seconds)).toEqual([expect.closeTo(4, 1), expect.closeTo(4, 1)])
   }, 600_000)
 
   it('plays a sound at each cue the page declares, over the score', async () => {

@@ -19,9 +19,11 @@ import {
   authorFilmStage,
   finishAuthoredFilmStage,
   finishCarouselStage,
+  type RenderPictures,
   type AuthoredServices,
 } from '../studio/author/stages'
 import { authorFilm } from '../studio/author/film-author'
+import { modalFilmRenderer } from '../platform/modal-render'
 import { modalClient } from '../platform/modal'
 import { spendLedger } from '../platform/spend'
 import { buildAnimatic } from '../methods/storyboard/animatic'
@@ -194,6 +196,8 @@ export type StudioServices = {
   film: FilmTools
   /** The film author, for videos ordered by the author's method. */
   writeFilm?: AuthoredServices['write']
+  /** Renders an authored film's pictures on another machine; left out, they render here. */
+  renderPictures?: RenderPictures
   /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
   videoDir?: string
 }
@@ -206,6 +210,8 @@ const realServices: StudioServices = {
   compose: chosenComposer,
   film: realFilmTools,
   writeFilm: authorFilm,
+  // Drawing 60 frames a second in Chrome is the studio's heaviest work: it runs on Modal.
+  renderPictures: modalFilmRenderer(),
 }
 
 /** A video ordered by the author's method on a studio with no composer for its score. */
@@ -224,6 +230,7 @@ function authoredServices(services: StudioServices): AuthoredServices {
     workers,
     sounds: studioSounds,
     scoreBrief: writeScoreBrief,
+    ...(services.renderPictures ? { renderPictures: services.renderPictures } : {}),
     ...(services.videoDir ? { videoDir: services.videoDir } : {}),
   }
 }

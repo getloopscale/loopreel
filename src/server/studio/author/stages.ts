@@ -123,11 +123,23 @@ export type AuthoredServices = {
   /** Where each video's files go. */
   videoDir?: string
   limits?: FilmLimits
-  /** Browser workers per render. */
+  /** Browser workers per render on this machine. */
   workers?: number
+  /**
+   * Renders the page's picture in each language to its MP4, on another machine. Left out, the
+   * pictures render here with `workers` browsers.
+   */
+  renderPictures?: RenderPictures
   /** The studio's sound effects: a file for each kind asked for. Left out, films have no effects. */
   sounds?: (kinds: SoundKind[], signal?: AbortSignal) => Promise<Partial<Record<SoundKind, string>>>
 }
+
+/** Renders a film page in each language to its MP4: one output per language. */
+export type RenderPictures = (
+  page: string,
+  pictures: { language: string; output: string }[],
+  signal?: AbortSignal,
+) => Promise<void>
 
 const middle = (beat: { start: number; end: number }) =>
   Number(((beat.start + beat.end) / 2).toFixed(2))
@@ -247,13 +259,15 @@ export async function finishAuthoredFilmStage(
   const problems: string[] = []
 
   const pictures: Record<string, string> = {}
-  for (const language of VIDEO_LANGUAGES) {
-    pictures[language] = join(dir, `picture-${language}.mp4`)
-    await renderAuthoredFilm(page, pictures[language], {
-      language,
-      ...(services.workers ? { workers: services.workers } : {}),
-    })
-  }
+  for (const language of VIDEO_LANGUAGES) pictures[language] = join(dir, `picture-${language}.mp4`)
+  const jobs = VIDEO_LANGUAGES.map((language) => ({ language, output: pictures[language] ?? '' }))
+  if (services.renderPictures) await services.renderPictures(page, jobs)
+  else
+    for (const { language, output } of jobs)
+      await renderAuthoredFilm(page, output, {
+        language,
+        ...(services.workers ? { workers: services.workers } : {}),
+      })
   const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
   const score = join(dir, 'score.mp3')
   const prompt = services.scoreBrief
