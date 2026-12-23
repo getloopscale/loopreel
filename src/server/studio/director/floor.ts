@@ -140,7 +140,8 @@ export function floorProblems(measure: FilmMeasure, share: number): string[] {
     problems.push(
       `the picture is black from ${seconds(span.start)} to ${seconds(span.end)}; a scene did not render`,
     )
-  for (const span of measure.frozen)
+  // A film measured finer, as the film author's stage does, holds shorter spans for its own check.
+  for (const span of measure.frozen.filter((f) => f.end - f.start > FROZEN_MAX_SECONDS))
     problems.push(
       `nothing moves from ${seconds(span.start)} to ${Number.isFinite(span.end) ? seconds(span.end) : 'the end'}, longer than ${FROZEN_MAX_SECONDS} s; animate the state or cut sooner`,
     )

@@ -92,7 +92,28 @@ export function popProblems(pops: readonly number[], fps: number): string[] {
 }
 
 const STILL_SHARE_MAX = 0.1
-const LONGEST_STILL_MAX = 1.5
+/** Nothing moving for this long, 15 frames at 60 fps, is a dead moment in a film (cinetic fails 15). */
+const STILL_SECONDS = 0.25
+/** The closing frame may hold still for this share of the film, and at most {@link CLOSING_HOLD_MAX_SECONDS}. */
+const CLOSING_HOLD_SHARE = 0.15
+const CLOSING_HOLD_MAX_SECONDS = 3
+
+/**
+ * The stretches where nothing moves, measured at {@link STILL_SECONDS}, that start before the
+ * closing hold of a film `seconds` long: {@link CLOSING_HOLD_SHARE} of it, 3 s at most.
+ */
+export function stillProblems(
+  frozen: readonly { start: number; end: number }[],
+  seconds: number,
+): string[] {
+  const closing = seconds - Math.min(CLOSING_HOLD_MAX_SECONDS, seconds * CLOSING_HOLD_SHARE)
+  return frozen
+    .filter((span) => span.start < closing)
+    .map(
+      (span) =>
+        `nothing moves from ${span.start.toFixed(2)} s to ${Number.isFinite(span.end) ? `${span.end.toFixed(2)} s` : 'the end'}; keep something moving through a hold (a slow drift of the camera or the subject) or cut sooner`,
+    )
+}
 
 export class AuthoredStageError extends Error {
   override name = 'AuthoredStageError'
@@ -367,15 +388,15 @@ export async function finishAuthoredFilmStage(
       ...popProblems(await framePops(output), AUTHORED_FPS),
     ])
       problems.push(`${language}: ${problem}`)
-    for (const problem of floorProblems(await measureFilm(output), 1))
+    const measure = await measureFilm(output, STILL_SECONDS)
+    for (const problem of [
+      ...floorProblems(measure, 1),
+      ...stillProblems(measure.frozen, still.seconds),
+    ])
       problems.push(`${language}: ${problem}`)
     if (still.stillShare > STILL_SHARE_MAX)
       problems.push(
         `${language}: the picture is still ${Math.round(still.stillShare * 100)} % of the film (at most ${STILL_SHARE_MAX * 100} %)`,
-      )
-    if (still.longestStill > LONGEST_STILL_MAX)
-      problems.push(
-        `${language}: the picture sits still for ${still.longestStill.toFixed(1)} s at once (at most ${LONGEST_STILL_MAX} s)`,
       )
     // Written where the film gate looks for frames: review-<language>-<n>.jpg.
     const frames: FilmReview['films'][number]['frames'] = []

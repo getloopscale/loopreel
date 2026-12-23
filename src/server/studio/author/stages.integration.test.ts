@@ -224,6 +224,20 @@ describe('the film author method in the studio', () => {
     )
   }, 600_000)
 
+  it('names a stretch where nothing moves', async () => {
+    const held = PAGE.replace(
+      "(100 + t * 120) + 'px'",
+      "(100 + (t < 1.5 ? t : t < 2.2 ? 1.5 : t - 0.7) * 120) + 'px'",
+    )
+    const studio = await services(held)
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    const { review } = await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    expect(review.problems.join('\n')).toMatch(/en-US: nothing moves from 1\.5\d s to 2\.2\d s/)
+  }, 600_000)
+
   it('plays a sound at each cue the page declares, over the score', async () => {
     const studio = await services()
     const click = join(studio.videoDir, 'click.wav')

@@ -65,6 +65,12 @@ describe('floorProblems', () => {
     ])
   })
 
+  it('leaves a still stretch of 6 s or less to a finer check', () => {
+    const measure = { ...clean, frozen: [{ start: 10, end: 11 }] }
+
+    expect(floorProblems(measure, 0.8)).toEqual([])
+  })
+
   it('flags a sound track too quiet or peaking too high', () => {
     const measure = { ...clean, loudness: { integrated: -21.8, truePeak: -0.2 } }
 

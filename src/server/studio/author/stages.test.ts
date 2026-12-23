@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf, fileProblems, jumpProblems, popProblems } from './stages'
+import { authorBriefOf, fileProblems, jumpProblems, popProblems, stillProblems } from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -92,5 +92,22 @@ describe('frames that pop', () => {
 
   it('passes a film without one', () => {
     expect(popProblems([], 60)).toEqual([])
+  })
+})
+
+describe('stretches where nothing moves', () => {
+  it('names a stretch of 15 frames or more before the closing hold', () => {
+    expect(stillProblems([{ start: 10, end: 10.4 }], 45)).toEqual([
+      'nothing moves from 10.00 s to 10.40 s; keep something moving through a hold (a slow drift of the camera or the subject) or cut sooner',
+    ])
+  })
+
+  it('lets a short film hold its closing frame for 15 % of its length', () => {
+    expect(stillProblems([{ start: 3.5, end: Number.POSITIVE_INFINITY }], 4)).toEqual([])
+    expect(stillProblems([{ start: 3.3, end: Number.POSITIVE_INFINITY }], 4)).toHaveLength(1)
+  })
+
+  it('lets the last 3 s hold still for the closing frame', () => {
+    expect(stillProblems([{ start: 42.9, end: Number.POSITIVE_INFINITY }], 45)).toEqual([])
   })
 })
