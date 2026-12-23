@@ -162,6 +162,27 @@ describe('the film author method in the studio', () => {
     ])
   }, 600_000)
 
+  it('shows the director four frames of each beat, across the join into it', async () => {
+    const studio = await services()
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    const { review } = await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    const second = review.films[1]?.frames[1]
+    expect(second?.times).toEqual([1.3, 1.7, 2.25, 2.75])
+    const { stdout } = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=width,height',
+      '-of',
+      'csv=p=0',
+      join(studio.videoDir, video.request.videoId, second?.file ?? ''),
+    ])
+    expect(stdout.trim()).toBe('1920,1080')
+  }, 600_000)
+
   it('renders both pictures through the renderer it is given, once, instead of here', async () => {
     const calls: { page: string; languages: string[] }[] = []
     const studio = await services()

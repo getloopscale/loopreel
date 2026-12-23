@@ -28,6 +28,7 @@ import { z } from 'zod'
 import { mixScore } from '../composer/ace-step'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
 import { videoDirOf } from '../../platform/video-files'
+import { stripAt } from '../../methods/storyboard/frames'
 import {
   carouselPiece,
   checkFilm,
@@ -211,6 +212,25 @@ export type RenderPictures = (
 
 const middle = (beat: { start: number; end: number }) =>
   Number(((beat.start + beat.end) / 2).toFixed(2))
+
+/** How far from the join into a beat its first two frames of review sit. */
+const JOIN_SIDE_SECONDS = 0.2
+/** How far before the end of a beat its last frame of review sits. */
+const BEAT_END_SECONDS = 0.25
+
+/**
+ * The four instants the director sees of a beat, in one picture: just before and just after the
+ * join into it, so a cut or a carried object shows, then the beat settled and near its end.
+ */
+export function beatStripTimes(beat: { start: number; end: number }): number[] {
+  const at = (t: number) => Number(t.toFixed(2))
+  return [
+    at(Math.max(0, beat.start - JOIN_SIDE_SECONDS)),
+    at(beat.start + JOIN_SIDE_SECONDS),
+    middle(beat),
+    at(beat.end - BEAT_END_SECONDS),
+  ]
+}
 
 /** Writes the film with the author and takes a still of each beat in each language. */
 export async function authorFilmStage(
@@ -398,26 +418,13 @@ export async function finishAuthoredFilmStage(
       problems.push(
         `${language}: the picture is still ${Math.round(still.stillShare * 100)} % of the film (at most ${STILL_SHARE_MAX * 100} %)`,
       )
-    // Written where the film gate looks for frames: review-<language>-<n>.jpg.
+    // Written where the film gate looks for frames: review-<language>-<n>.jpg, four frames each.
     const frames: FilmReview['films'][number]['frames'] = []
     for (const [chapter, beat] of authored.beats.entries()) {
-      const at = middle(beat)
+      const times = beatStripTimes(beat)
       const file = `review-${language}-${chapter + 1}.jpg`
-      await run('ffmpeg', [
-        '-v',
-        'error',
-        '-y',
-        '-ss',
-        String(at),
-        '-i',
-        output,
-        '-frames:v',
-        '1',
-        '-q:v',
-        '3',
-        join(videoDir, file),
-      ])
-      frames.push({ chapter, at, file })
+      await stripAt(output, times, join(videoDir, file))
+      frames.push({ chapter, at: middle(beat), file, times })
     }
     reviewed.push({ language, frames })
   }

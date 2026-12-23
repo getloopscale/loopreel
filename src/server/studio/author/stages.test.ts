@@ -4,7 +4,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf, fileProblems, jumpProblems, popProblems, stillProblems } from './stages'
+import {
+  authorBriefOf,
+  beatStripTimes,
+  fileProblems,
+  jumpProblems,
+  popProblems,
+  stillProblems,
+} from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -109,5 +116,15 @@ describe('stretches where nothing moves', () => {
 
   it('lets the last 3 s hold still for the closing frame', () => {
     expect(stillProblems([{ start: 42.9, end: Number.POSITIVE_INFINITY }], 45)).toEqual([])
+  })
+})
+
+describe('the four frames the director sees of a beat', () => {
+  it('spans the join into the beat, the beat settled and its end', () => {
+    expect(beatStripTimes({ start: 10, end: 14 })).toEqual([9.8, 10.2, 12, 13.75])
+  })
+
+  it('starts the first beat at the first frame', () => {
+    expect(beatStripTimes({ start: 0, end: 2 })).toEqual([0, 0.2, 1, 1.75])
   })
 })

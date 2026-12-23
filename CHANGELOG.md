@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The creative director sees four frames of each beat of an authored film, across the join into it, as the film gate's criteria describe, instead of one still (#40)
 - `@loopreel/render` reads the frame means ffmpeg prints in exponent form, such as `1.73611e-05`, as the small numbers they are, so a hold no longer counts as movement or as a one-frame pop (#38)
 - The film author's seek check draws eight instants spread over the film backwards and then forwards, so a page whose picture depends on a stretch drawn earlier no longer passes (#36)
 - Every page `@loopreel/render` opens draws the same picture for an instant: `Math.random` gives one fixed sequence and `Date` stands at one instant, so a page that uses either at load no longer jumps where the segments of a parallel render meet (#35)
