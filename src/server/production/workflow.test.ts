@@ -7,7 +7,8 @@ import { Workflow, type WorkflowPersistenceOptions } from 'loopzero-sdk/workflow
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { MAX_REVISIONS, type GateDecision, type VideoRequest } from '../../shared/video.js'
-import { createMakeVideoWorkflow, type VideoStages } from './workflow.js'
+import { createMakeVideoWorkflow, STAGES_RUN_SECONDS, type VideoStages } from './workflow.js'
+import { AUTHOR_MINUTES } from '../studio/author/film-author.js'
 import { gateAt, videoStateSchema, type VideoState } from './state.js'
 import {
   sampleAnimatic,
@@ -348,5 +349,11 @@ describe('make-video workflow, written by the film author', () => {
 
     expect(run.status).toBe('failed')
     expect(run.error?.name).toBe('MissingFilmAuthorError')
+  })
+})
+
+describe('the time a job may run between two gates', () => {
+  it('covers the longest the film author may work on a film, and the stills after it', () => {
+    expect(STAGES_RUN_SECONDS).toBeGreaterThanOrEqual(AUTHOR_MINUTES * 60 + 30 * 60)
   })
 })

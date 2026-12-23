@@ -18,8 +18,4 @@ export const makeVideo = createMakeVideoWorkflow({
   persistence: { backend: 'json', dir: WORKFLOW_DIR, durability: 'step', keepHistory: true },
 })
 
-/**
- * The longest a job may run the stages between two gates. Rendering both films in Chrome takes
- * minutes, far past the worker's 30 second lease, and a job without this loses its lease mid render.
- */
-export const STAGES_RUN_SECONDS = 30 * 60
+export { STAGES_RUN_SECONDS } from './workflow.js'

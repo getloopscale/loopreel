@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- A video no longer fails when the film author works past 30 minutes: the stretch a job may run between two gates now covers the author's 150 minutes and 30 more for the stills or the render (#42)
 - The film author is told which frames the creative director judges, the middle of each beat at the storyboard and four frames per beat at the film, and to finish each beat's action in its first half; its stillness rule now matches the finishing stage's 15 frames (#41)
 - The creative director sees four frames of each beat of an authored film, across the join into it, as the film gate's criteria describe, instead of one still (#40)
 - `@loopreel/render` reads the frame means ffmpeg prints in exponent form, such as `1.73611e-05`, as the small numbers they are, so a hold no longer counts as movement or as a one-frame pop (#38)

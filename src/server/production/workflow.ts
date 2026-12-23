@@ -8,6 +8,7 @@ import {
 } from 'loopzero-sdk/workflow'
 
 import { type BuiltScreens } from '../../shared/screen.js'
+import { AUTHOR_MINUTES } from '../studio/author/film-author.js'
 
 import {
   APPROVAL_GATES,
@@ -94,6 +95,13 @@ function authorOf(stages: VideoStages, state: VideoState) {
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
+/**
+ * The longest a job may run the stages between two gates: the most the film author may work on a
+ * film, which falls between two gates, and 30 minutes for the stills or the render after it. A job
+ * without this loses its worker's 30 second lease mid stage; one shorter than the author aborts it.
+ */
+export const STAGES_RUN_SECONDS = AUTHOR_MINUTES * 60 + 30 * 60
+
 export const pendingStages: Pick<VideoStages, 'buildScreens'> = {
   buildScreens: () => Promise.resolve({ stage: 'screens', built: false }),
 }
