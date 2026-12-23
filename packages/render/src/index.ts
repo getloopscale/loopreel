@@ -4,3 +4,4 @@
  */
 export { CHROME } from './browser'
 export * from './authored'
+export * from './blur'

@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- The film renderer draws motion blur in the browser and captures each frame once: every element that moves within a frame gets a filter that lays copies of it along its path, so a 45 s film renders in about a minute instead of five to six on 8 cores. The shutter is open half a frame by default (`motionBlur: { shutterAngle }`, or `false` for none), the render uses one browser per core up to 16, and it reports the frames, captures and blur filters it drew. The `samples` option is gone (#22)
+
+### Fixed
+
+- Fast moving text no longer shows as separate offset copies: copies of a moving element sit at most 1.5 px apart, and longer streaks are softened along their direction. A line pushed by a new one, a text that grows as it is typed and the shapes inside a zooming camera stay sharp (#17)
+
 ### Added
 
 - `LOOPREEL_COMPOSER` picks the model that composes each score: `ace-step` on Modal by default, or `elevenlabs` for ElevenLabs music; an unknown value fails naming the two it can be (#21)

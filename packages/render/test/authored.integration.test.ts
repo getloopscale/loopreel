@@ -102,7 +102,7 @@ window.seek = t => { document.getElementById('l').style.left = (100 + t * 2400) 
 window.seek(0); window.READY = true;
 </script></body></html>`)
     const output = join(dir, 'film.mp4')
-    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 4 })
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
     const { stdout } = await run(
       'ffmpeg',
       ['-v', 'error', '-i', output, '-vf', 'crop=1920:2:0:520,format=gray', '-f', 'rawvideo', '-'],
@@ -118,10 +118,167 @@ window.seek(0); window.READY = true;
     expect(broken).toEqual([])
   }, 120_000)
 
+  /** Two rows of the film's frames, as gray levels, read straight from the delivered file. */
+  async function rowsOf(output: string, y: number): Promise<Buffer> {
+    const { stdout } = await run(
+      'ffmpeg',
+      ['-v', 'error', '-i', output, '-vf', `crop=1920:2:0:${y},format=gray`, '-f', 'rawvideo', '-'],
+      { encoding: 'buffer', maxBuffer: 1 << 25 },
+    )
+    return stdout
+  }
+  const rowAt = (rows: Buffer, frame: number) => rows.subarray(frame * 3840, frame * 3840 + 1920)
+  /** Where a row's leading edge starts to light up and where it is fully lit. */
+  const rampOf = (row: Buffer) => ({
+    start: row.findIndex((v) => v > 12),
+    end: row.findIndex((v) => v > 243),
+  })
+  const piecesOf = (row: Buffer) => [...row].filter((v, x) => v > 12 && !(row[x - 1]! > 12)).length
+
+  /** A film of 1.5 s on black whose body is `html`, and whose `seek` runs `move` with `t`. */
+  const film = (
+    html: string,
+    move: string,
+  ) => `<!DOCTYPE html><html><body style="margin:0;background:#000">
+${html}
+<script>
+window.FILM = { duration: 1.5, fps: 60 };
+window.seek = t => { ${move} };
+window.seek(0); window.READY = true;
+</script></body></html>`
+  const BAR =
+    '<div id="bar" style="position:absolute;top:400px;left:0;width:300px;height:300px;background:#fff"></div>'
+  // 2400 px a second is 40 px a frame: with the shutter open the whole frame, a 40 px ramp.
+  const crossing = (speed: number) =>
+    film(
+      BAR,
+      `document.getElementById('bar').style.transform = 'translateX(' + (100 + t * ${speed}) + 'px)'`,
+    )
+  const OPEN = { workers: 2, motionBlur: { shutterAngle: 360 } }
+
+  it('blurs a fast shape into one continuous streak as long as its travel in a frame', async () => {
+    const dir = await filmDir(crossing(2400))
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const row = rowAt(await rowsOf(output, 550), 30)
+    const { start, end } = rampOf(row)
+    expect(piecesOf(row)).toBe(1)
+    expect(end - start).toBeGreaterThan(30)
+    expect(end - start).toBeLessThan(50)
+  }, 300_000)
+
+  it('captures each frame once, whatever moves in it', async () => {
+    const dir = await filmDir(crossing(2400))
+
+    const stats = await renderAuthoredFilm(join(dir, 'index.html'), join(dir, 'film.mp4'), OPEN)
+
+    expect(stats).toMatchObject({ frames: 90, captures: 90 })
+  }, 300_000)
+
+  it('keeps a shape that holds still sharp while another one moves', async () => {
+    const dir = await filmDir(
+      film(
+        `${BAR}<div id="still" style="position:absolute;top:400px;left:1500px;width:200px;height:300px;background:#fff"></div>`,
+        `document.getElementById('bar').style.transform = 'translateX(' + (100 + t * 2400) + 'px)'`,
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const row = rowAt(await rowsOf(output, 550), 30).subarray(1400)
+    const { start, end } = rampOf(row)
+    expect(end - start).toBeLessThanOrEqual(2)
+  }, 300_000)
+
+  it('streaks a shape carried by a moving parent once, not once for each', async () => {
+    // The parent moves 40 px a frame and the bar rides it without moving inside it.
+    const dir = await filmDir(
+      film(
+        `<div id="world" style="position:absolute;inset:0">${BAR}</div>`,
+        `document.getElementById('world').style.transform = 'translateX(' + (100 + t * 2400) + 'px)'`,
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const { start, end } = rampOf(rowAt(await rowsOf(output, 550), 30))
+    expect(end - start).toBeGreaterThan(30)
+    expect(end - start).toBeLessThan(50)
+  }, 300_000)
+
+  it('measures the streak on screen when a zoomed camera carries the shape', async () => {
+    // The camera doubles everything; the bar moves 20 px a frame inside it, 40 px on screen.
+    const dir = await filmDir(
+      film(
+        `<div id="camera" style="position:absolute;left:0;top:0;width:960px;height:540px;transform-origin:0 0;transform:scale(2)"><div id="bar" style="position:absolute;top:200px;left:0;width:150px;height:150px;background:#fff"></div></div>`,
+        `document.getElementById('bar').style.transform = 'translateX(' + (50 + t * 1200) + 'px)'`,
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const { start, end } = rampOf(rowAt(await rowsOf(output, 550), 30))
+    expect(end - start).toBeGreaterThan(30)
+    expect(end - start).toBeLessThan(50)
+  }, 300_000)
+
+  it('keeps sharp a shape that jumps to a new place inside the shutter', async () => {
+    // A line pushed down by a new one jumps 60 px at once: that is a cut, not motion.
+    const dir = await filmDir(
+      film(
+        BAR,
+        `document.getElementById('bar').style.transform = 'translateX(' + (t < 0.5 + 1 / 240 ? 100 : 160) + 'px)'`,
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const { start, end } = rampOf(rowAt(await rowsOf(output, 550), 30))
+    expect(end - start).toBeLessThanOrEqual(2)
+  }, 300_000)
+
+  it('keeps sharp a text whose words change without moving', async () => {
+    // The text grows to the right by 40 px a frame; its left edge, where it is anchored, stays.
+    const dir = await filmDir(
+      film(
+        '<div id="field" style="position:absolute;top:400px;left:100px;height:300px;background:#fff"></div>',
+        `document.getElementById('field').style.width = (300 + t * 2400) + 'px'`,
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+
+    await renderAuthoredFilm(join(dir, 'index.html'), output, OPEN)
+
+    const row = rowAt(await rowsOf(output, 550), 30)
+    expect(row.findIndex((v) => v > 12)).toBeGreaterThanOrEqual(98)
+    const { start, end } = rampOf(row)
+    expect(end - start).toBeLessThanOrEqual(2)
+  }, 300_000)
+
+  it('leaves the shapes inside a zooming camera to the camera', async () => {
+    // The camera zooms in fast; the bars inside it hold still within it and get no filter of their own.
+    const dir = await filmDir(
+      film(
+        `<div id="camera" style="position:absolute;inset:0;transform-origin:960px 540px"><div style="position:absolute;top:500px;left:600px;width:100px;height:80px;background:#fff"></div><div style="position:absolute;top:450px;left:1200px;width:80px;height:100px;background:#fff"></div></div>`,
+        `document.getElementById('camera').style.transform = 'scale(' + (1 + t * 1.2) + ')'`,
+      ),
+    )
+
+    const stats = await renderAuthoredFilm(join(dir, 'index.html'), join(dir, 'film.mp4'), OPEN)
+
+    expect(stats.filtered).toBeLessThanOrEqual(stats.frames)
+  }, 300_000)
+
   it('renders every frame at 60 fps, split across workers, with motion blur', async () => {
     const dir = await filmDir(page())
     const output = join(dir, 'film.mp4')
-    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 2 })
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
     const { stdout } = await run('ffprobe', [
       '-v',
       'error',
@@ -156,7 +313,7 @@ window.seek(0); window.READY = true;
   it('measures a film that keeps moving as never still', async () => {
     const dir = await filmDir(page({ duration: 3 }))
     const output = join(dir, 'film.mp4')
-    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, motionBlur: false })
     const measure = await measureAuthoredFilm(output)
     expect(measure).toMatchObject({ stillShare: 0, longestStill: 0, blackRuns: 0 })
     expect(measure.seconds).toBeCloseTo(3, 1)
@@ -165,7 +322,7 @@ window.seek(0); window.READY = true;
   it('measures a film whose picture never changes as still throughout', async () => {
     const dir = await filmDir(page({ duration: 3 }).replace("+ 'px'; };", "* 0 + 'px'; };"))
     const output = join(dir, 'film.mp4')
-    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, motionBlur: false })
     const measure = await measureAuthoredFilm(output)
     expect(measure.stillShare).toBe(1)
     expect(measure.longestStill).toBeGreaterThanOrEqual(2.6)
@@ -179,7 +336,7 @@ window.seek(0); window.READY = true;
     )
     const dir = await filmDir(html.replace('background:#101010', 'background:#000'))
     const output = join(dir, 'film.mp4')
-    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, samples: 1 })
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2, motionBlur: false })
     expect((await measureAuthoredFilm(output)).blackRuns).toBe(1)
   }, 300_000)
 })

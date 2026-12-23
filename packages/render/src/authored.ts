@@ -10,6 +10,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -17,6 +18,7 @@ import { promisify } from 'node:util'
 import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
+import { applyStreaksScript, measureMoversScript, moversSchema, streakOf } from './blur'
 import { CHROME } from './browser'
 
 const run = promisify(execFile)
@@ -41,6 +43,8 @@ export type AuthoredFilm = {
   duration: number
   /** Lossless PNG of the instant `t`, in seconds. */
   frame(t: number): Promise<Buffer>
+  /** Lossless PNG of the page as it stands, without seeking. */
+  capture(): Promise<Buffer>
   /** Requests the page made that were refused because they left its folder. */
   blockedRequests(): string[]
   /** Runs `script` (an expression) in the page and returns its value. */
@@ -100,17 +104,22 @@ export async function openAuthoredFilm(
         `declares duration ${duration} and fps ${fps}; it must last 1 to ${MAX_SECONDS} s at ${AUTHORED_FPS} fps`,
       )
     const devtools = await tab.createCDPSession()
+    const capture = async () => {
+      if (errors.length) throw new AuthoredFilmError(page, `failed: ${errors[0]}`)
+      const { data } = await devtools.send('Page.captureScreenshot', {
+        format: 'png',
+        optimizeForSpeed: true,
+      })
+      return Buffer.from(data, 'base64')
+    }
     return {
       duration,
       async frame(t) {
         await tab.evaluate((at) => Reflect.get(window, 'seek')(at), t)
         if (errors.length) throw new AuthoredFilmError(page, `failed at ${t} s: ${errors[0]}`)
-        const { data } = await devtools.send('Page.captureScreenshot', {
-          format: 'png',
-          optimizeForSpeed: true,
-        })
-        return Buffer.from(data, 'base64')
+        return capture()
       },
+      capture,
       blockedRequests: () => [...blocked],
       evaluate: (script) => tab.evaluate(script),
       close: () => browser.close(),
@@ -145,11 +154,25 @@ export async function authoredStills(
 
 export type AuthoredRenderOptions = {
   language?: string
-  /** Browsers drawing at once, each with its own encoder. */
+  /** Browsers drawing at once, each with its own encoder; by default one per core, at most 16. */
   workers?: number
-  /** Instants blended into each frame for motion blur; 1 draws each frame once. */
-  samples?: number
+  /**
+   * Motion blur drawn by the browser on each element that moves (see `./blur`), or `false` for
+   * none. `shutterAngle` is how long the shutter stays open, in degrees of a frame.
+   */
+  motionBlur?: false | { shutterAngle?: number }
 }
+
+/** What a render drew: the frames delivered and the pictures captured to make them. */
+export type AuthoredRenderStats = {
+  frames: number
+  captures: number
+  /** Motion blur filters drawn, summed over the frames: one for each element moving in each. */
+  filtered: number
+}
+
+/** How long the shutter stays open by default, in degrees of a frame: a film camera's half. */
+export const DEFAULT_SHUTTER_ANGLE = 180
 
 /**
  * Renders the page to an H.264 MP4 at 1920x1080 and 60 fps, without sound. The timeline is cut
@@ -160,10 +183,17 @@ export type AuthoredRenderOptions = {
 export async function renderAuthoredFilm(
   page: string,
   output: string,
-  { language, workers = 4, samples = 4 }: AuthoredRenderOptions = {},
-): Promise<void> {
-  if (!Number.isInteger(workers) || workers < 1 || !Number.isInteger(samples) || samples < 1)
-    throw new RangeError(`workers ${workers} and samples ${samples} must be positive integers`)
+  {
+    language,
+    workers = Math.min(16, availableParallelism()),
+    motionBlur = {},
+  }: AuthoredRenderOptions = {},
+): Promise<AuthoredRenderStats> {
+  const shutterAngle = motionBlur === false ? 0 : (motionBlur.shutterAngle ?? DEFAULT_SHUTTER_ANGLE)
+  if (!Number.isInteger(workers) || workers < 1)
+    throw new RangeError(`workers ${workers} must be a positive integer`)
+  if (!(shutterAngle >= 0 && shutterAngle <= 360))
+    throw new RangeError(`shutterAngle ${shutterAngle} must be between 0 and 360 degrees`)
   await mkdir(dirname(output), { recursive: true })
   const work = await mkdtemp(join(dirname(output), '.render-'))
   try {
@@ -176,10 +206,10 @@ export async function renderAuthoredFilm(
       segments.push([first, Math.min(first + size, frames)])
     const parts = await Promise.all(
       segments.map(([first, last], index) =>
-        renderSegment(page, language, work, index, first, last, samples),
+        renderSegment(page, language, work, index, first, last, shutterAngle / 360),
       ),
     )
-    await writeFile(join(work, 'parts.txt'), parts.map((p) => `file '${p}'\n`).join(''))
+    await writeFile(join(work, 'parts.txt'), parts.map((p) => `file '${p.part}'\n`).join(''))
     const joined = join(work, 'film.mp4')
     await run('ffmpeg', [
       '-nostdin',
@@ -199,46 +229,19 @@ export async function renderAuthoredFilm(
       joined,
     ])
     await rename(joined, output)
+    return { frames, captures: frames, filtered: parts.reduce((sum, p) => sum + p.filtered, 0) }
   } finally {
     await rm(work, { recursive: true, force: true })
   }
 }
 
-/** The widest step, in px, between two samples of moving text before it reads as separate copies. */
-export const MAX_SAMPLE_STEP_PX = 1.5
-
-/**
- * The share of a frame the shutter stays open: the whole frame for still or slow text, less as text
- * moves faster, so its samples never land more than `MAX_SAMPLE_STEP_PX` apart. Blurred over a
- * whole frame, a 40 px move in four samples draws four copies 10 px apart, wider than a stroke.
- */
-export function shutterFor(travelPx: number, samples: number): number {
-  if (travelPx <= 0) return 1
-  return Math.min(1, (MAX_SAMPLE_STEP_PX * samples) / travelPx)
-}
-
-const TEXT_BOXES = `[...document.querySelectorAll('body *')]
-  .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
-  .map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top] })`
-
-const boxesSchema = z.array(z.tuple([z.number(), z.number()]))
-
-/** How far, in px, the fastest text on the page travels across the frame at `t`. */
-async function textTravel(film: AuthoredFilm, t: number): Promise<number> {
-  const half = 1 / (2 * AUTHORED_FPS)
-  const boxesAt = async (at: number) => {
-    await film.evaluate(`window.seek(${Math.max(0, at)})`)
-    return boxesSchema.parse(await film.evaluate(TEXT_BOXES))
-  }
-  const before = await boxesAt(t - half)
-  const after = await boxesAt(t + half)
-  let travel = 0
-  for (let i = 0; i < Math.min(before.length, after.length); i++) {
-    const [x0, y0] = before[i] ?? [0, 0]
-    const [x1, y1] = after[i] ?? [0, 0]
-    travel = Math.max(travel, Math.hypot(x1 - x0, y1 - y0))
-  }
-  return travel
+/** Gives every element moving at `t` the filter of its streak, measured in the page. */
+async function exposeMotion(film: AuthoredFilm, t: number, shutter: number): Promise<number> {
+  const movers = moversSchema.parse(
+    await film.evaluate(measureMoversScript(t, 1 / AUTHORED_FPS, shutter)),
+  )
+  await film.evaluate(applyStreaksScript(movers.map(streakOf)))
+  return movers.length
 }
 
 async function renderSegment(
@@ -248,13 +251,9 @@ async function renderSegment(
   index: number,
   first: number,
   last: number,
-  samples: number,
-): Promise<string> {
+  shutter: number,
+): Promise<{ part: string; filtered: number }> {
   const part = join(dir, `part-${String(index).padStart(3, '0')}.mp4`)
-  const blend =
-    samples === 1
-      ? ''
-      : `tmix=frames=${samples}:weights='${Array(samples).fill(1).join(' ')}',select='eq(mod(n\\,${samples})\\,${samples - 1})',setpts=N/(${AUTHORED_FPS}*TB),`
   const encoder = spawn(
     'ffmpeg',
     [
@@ -267,14 +266,12 @@ async function renderSegment(
       '-c:v',
       'png',
       '-framerate',
-      String(AUTHORED_FPS * samples),
+      String(AUTHORED_FPS),
       '-i',
       '-',
       '-vf',
-      `${blend}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+      'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
       '-an',
-      '-r',
-      String(AUTHORED_FPS),
       '-c:v',
       'libx264',
       '-preset',
@@ -301,18 +298,14 @@ async function renderSegment(
   let pipeError: Error | undefined
   encoder.stdin.on('error', (error) => (pipeError = error))
   const film = await openAuthoredFilm(page, language)
+  let filtered = 0
   try {
     for (let frame = first; frame < last; frame++) {
       const at = frame / AUTHORED_FPS
-      const shutter = samples === 1 ? 0 : shutterFor(await textTravel(film, at), samples)
-      for (let sample = 0; sample < samples; sample++) {
-        // Instants spread evenly across the part of the frame the shutter stays open.
-        const offset =
-          samples === 1 ? 0 : ((sample - (samples - 1) / 2) * shutter) / (samples * AUTHORED_FPS)
-        const png = await film.frame(Math.max(0, at + offset))
-        if (pipeError) throw pipeError
-        if (!encoder.stdin.write(png)) await once(encoder.stdin, 'drain')
-      }
+      if (shutter > 0) filtered += await exposeMotion(film, at, shutter)
+      const png = shutter > 0 ? await film.capture() : await film.frame(at)
+      if (pipeError) throw pipeError
+      if (!encoder.stdin.write(png)) await once(encoder.stdin, 'drain')
     }
   } finally {
     encoder.stdin.end()
@@ -324,7 +317,7 @@ async function renderSegment(
       page,
       `segment ${index} failed to encode (ffmpeg ${code}): ${stderr.trim()}`,
     )
-  return part
+  return { part, filtered }
 }
 
 export type PaintCost = {
