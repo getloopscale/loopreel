@@ -126,13 +126,18 @@ export function streakOf(mover: Mover): Streak {
 }
 
 /**
- * Runs in the page. Seeks to `MEASURED_INSTANTS` instants across the shutter, then back to `t`,
- * and returns every element that moves relative to its nearest moving ancestor (keeping them in
- * `window.__loopreelMovers` for the filters). `t`, `frame` and `shutter` are seconds, seconds and
- * the share of the frame the shutter stays open.
+ * Defines, once in each page, the two functions the render calls on every frame, so a frame sends
+ * a short call instead of the whole script:
+ *
+ * - `measure(t, half)` seeks to `MEASURED_INSTANTS` instants from `t - half` to `t + half`, then
+ *   back to `t`, and returns every element that moves against whatever carries it (keeping them in
+ *   `window.__loopreelMovers` for the filters);
+ * - `apply(streaks)` gives each kept mover the filter of its streak, and takes the filter off every
+ *   element that moved in the previous frame and holds still in this one.
  */
-export const measureMoversScript = (t: number, frame: number, shutter: number) => `(() => {
-  const t = ${t}, half = ${frame * shutter} / 2, count = ${MEASURED_INSTANTS}, still = ${MIN_TRAVEL_PX};
+export const blurRuntimeScript = `window.__loopreelBlur = {
+measure(t, half) {
+  const count = ${MEASURED_INSTANTS}, still = ${MIN_TRAVEL_PX};
   const defs = document.getElementById('__loopreel_blur');
   const els = [...document.body.querySelectorAll('*')].filter((el) =>
     (el instanceof HTMLElement || el instanceof SVGGraphicsElement) &&
@@ -213,13 +218,8 @@ export const measureMoversScript = (t: number, frame: number, shutter: number) =
   }
   window.__loopreelMovers = kept;
   return movers;
-})()`
-
-/**
- * Runs in the page after `measureMoversScript`: gives each kept mover the filter of its streak, and
- * takes the filter off every element that moved in the previous frame and holds still in this one.
- */
-export const applyStreaksScript = (streaks: readonly Streak[]) => `((streaks) => {
+},
+apply(streaks) {
   const NS = 'http://www.w3.org/2000/svg';
   let defs = document.getElementById('__loopreel_blur');
   if (!defs) {
@@ -229,7 +229,7 @@ export const applyStreaksScript = (streaks: readonly Streak[]) => `((streaks) =>
     defs.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
     document.body.append(defs);
   }
-  const state = window.__loopreelBlur ??= { filtered: new Map(), next: 0 };
+  const state = window.__loopreelBlurState ??= { filtered: new Map(), next: 0 };
   const movers = window.__loopreelMovers || [];
   const now = new Set(movers);
   for (const [el, entry] of state.filtered) {
@@ -279,4 +279,13 @@ export const applyStreaksScript = (streaks: readonly Streak[]) => `((streaks) =>
     entry.filter.setAttribute('width', width.toFixed(1)); entry.filter.setAttribute('height', height.toFixed(1));
   });
   return movers.length;
-})(${JSON.stringify(streaks)})`
+},
+};`
+
+/** Measures the movers at `t`, in seconds, with the shutter open `shutter` of a `frame` long. */
+export const measureMoversScript = (t: number, frame: number, shutter: number) =>
+  `window.__loopreelBlur.measure(${t}, ${(frame * shutter) / 2})`
+
+/** Gives the movers just measured the filters of their `streaks`, in the same order. */
+export const applyStreaksScript = (streaks: readonly Streak[]) =>
+  `window.__loopreelBlur.apply(${JSON.stringify(streaks)})`

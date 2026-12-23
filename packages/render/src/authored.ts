@@ -18,7 +18,13 @@ import { promisify } from 'node:util'
 import puppeteer from 'puppeteer-core'
 import { z } from 'zod'
 
-import { applyStreaksScript, measureMoversScript, moversSchema, streakOf } from './blur'
+import {
+  applyStreaksScript,
+  blurRuntimeScript,
+  measureMoversScript,
+  moversSchema,
+  streakOf,
+} from './blur'
 import { CHROME } from './browser'
 
 const run = promisify(execFile)
@@ -300,6 +306,7 @@ async function renderSegment(
   const film = await openAuthoredFilm(page, language)
   let filtered = 0
   try {
+    if (shutter > 0) await film.evaluate(blurRuntimeScript)
     for (let frame = first; frame < last; frame++) {
       const at = frame / AUTHORED_FPS
       if (shutter > 0) filtered += await exposeMotion(film, at, shutter)
