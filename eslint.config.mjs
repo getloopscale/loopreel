@@ -32,4 +32,46 @@ export default tseslint.config(
       '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'always' }],
     },
   },
+  {
+    // The engines under packages/ are libraries: they take paths and options and know nothing of
+    // the studio, the app or LoopZero, so they can be measured, tested and published on their own.
+    files: ['packages/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/src/server/**', '**/src/shared/**', '**/src/app/**'],
+              message: 'An engine package does not import the app.',
+            },
+            {
+              group: ['loopzero', 'loopzero/*', 'loopzero-*'],
+              message: 'An engine package does not depend on LoopZero.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The bots sit under the production line that runs them: they read the state contract and
+    // nothing else of production/, so the workflow can change without touching a bot.
+    files: ['src/server/studio/**/*.ts', 'src/server/methods/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: 'production/(?!state$)',
+              message:
+                'A bot reads production/state only; the workflow imports the bots, not the reverse.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )

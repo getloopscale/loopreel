@@ -3,12 +3,13 @@ import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { gateDecisionSchema } from '../../../../shared/video'
-import { reviewStepId } from '../../../pipeline/make-video'
-import { videoStatus } from '../../../pipeline/video-status'
-import { makeVideo } from '../../../pipeline/videos'
-import { reviewByOwner } from '../../../studio/decide-gate'
-import { studioRuntimeOn } from '../../../studio/runtime'
-import { studioStore } from '../../../studio/store'
+import { reviewStepId } from '../../../production/state'
+import { videoStatus } from '../../../production/video-status'
+import { makeVideo } from '../../../production/videos'
+import { memorySettings } from '../../../memory/bot-memory'
+import { reviewByOwner } from '../../../studio/director/decide-gate'
+import { studioRuntimeOn } from '../../../production/runtime'
+import { studioStore } from '../../../production/store'
 
 const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', message })
 
@@ -20,6 +21,9 @@ const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', mess
  * The review is recorded in the studio team as the owner's. It is refused with 409 when the gate was
  * already decided, by the creative director or by an earlier review, so a 202 always means this is
  * the review the video goes on with.
+ *
+ * Notes the review carries are kept in the memory of the bots whose work it judged, when LoopMem
+ * is configured.
  *
  * Public while LoopReel has no sign-in, like the route that orders a video.
  */
@@ -43,6 +47,18 @@ export const POST = route()
     )
     if (result.status === 'already_decided') {
       throw conflict(`${status.gate} round ${status.round} was already decided by ${result.by}`)
+    }
+    if (body.notes && memorySettings()) {
+      const review = {
+        videoId: params.id,
+        gate: status.gate,
+        round: status.round,
+        decision: body.decision,
+        notes: body.notes,
+      }
+      await ctx.queue.enqueue('remember-owner-review', review, {
+        idempotencyKey: `${params.id}:${stepId}:memory`,
+      })
     }
     return Response.json({ gate: status.gate, round: status.round }, { status: 202 })
   })

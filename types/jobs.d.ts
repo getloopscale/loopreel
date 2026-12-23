@@ -9,6 +9,9 @@ declare module 'loopzero/server/jobs' {
       import('../src/shared/video').GateDecision
     >
     'decide-video-gate': { videoId: string; stepId: string }
+    'remember-owner-review': import('zod').input<
+      typeof import('../src/server/jobs/remember-owner-review').ownerReviewInput
+    >
   }
 }
 

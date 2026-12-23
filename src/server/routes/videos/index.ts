@@ -5,9 +5,10 @@ import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { videoOrderSchema, type VideoOrder } from '../../../shared/video'
-import { videoIdFor } from '../../pipeline/video-id'
-import { orderedRequest } from '../../pipeline/video-status'
-import { makeVideo } from '../../pipeline/videos'
+import { videoIdFor } from '../../production/video-id'
+import { listVideos, recordOrder } from '../../production/video-list'
+import { orderedRequest } from '../../production/video-status'
+import { makeVideo } from '../../production/videos'
 
 const idempotencyKeySchema = z.string().trim().min(8).max(200)
 
@@ -15,7 +16,10 @@ const sameOrder = (a: VideoOrder, b: VideoOrder) =>
   a.kind === b.kind &&
   a.productName === b.productName &&
   a.brief === b.brief &&
-  a.autopilot === b.autopilot
+  a.autopilot === b.autopilot &&
+  a.narration === b.narration &&
+  a.format === b.format &&
+  a.method === b.method
 
 /**
  * Orders a video and queues the work; the response does not wait for it. The video id is minted
@@ -51,6 +55,7 @@ export const POST = route()
       })
     }
     if (!started) {
+      await recordOrder({ ...body, videoId }, new Date())
       ctx.queue.enqueue(
         'make-video',
         { ...body, videoId },
@@ -59,4 +64,10 @@ export const POST = route()
     }
     return Response.json({ videoId }, { status: 201 })
   })
+  .build()
+
+/** Every video ordered here, the latest first, with where each one is now. */
+export const GET = route()
+  .policy('public')
+  .handler(() => listVideos(makeVideo))
   .build()

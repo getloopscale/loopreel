@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Carousel</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url(fonts/SchibstedGrotesk.ttf) format('truetype');
+        font-weight: 400 900;
+      }
+      @font-face {
+        font-family: Text;
+        src: url(fonts/Inter.ttf) format('truetype');
+        font-weight: 100 900;
+      }
+      :root {
+        --ink: #121314;
+        --mute: #686c70;
+        --accent: #ff6a3d;
+        --ground: #f4f1ea;
+        /* The slide's size: 1080x1350 (4:5) or 1080x1080 (1:1), the same as SIZE below. */
+        --w: 1080px;
+        --h: 1350px;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      #stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: var(--w);
+        height: var(--h);
+        transform-origin: 0 0;
+        overflow: hidden;
+        font-family: Text, system-ui, sans-serif;
+        color: var(--ink);
+        background: var(--ground);
+        -webkit-font-smoothing: antialiased;
+      }
+      .slide {
+        position: absolute;
+        inset: 0;
+        padding: 96px 88px;
+        display: none;
+      }
+      .h {
+        font-family: Display, Text, sans-serif;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.05;
+        font-size: 84px;
+      }
+      .screen {
+        position: absolute;
+        left: 88px;
+        right: 88px;
+        bottom: 96px;
+        height: 640px;
+        background: #fff;
+        border-radius: 28px;
+        box-shadow:
+          0 40px 90px -30px rgba(16, 42, 66, 0.4),
+          0 6px 18px rgba(16, 42, 66, 0.1);
+        padding: 40px;
+        font-size: 30px;
+      }
+      .count {
+        position: absolute;
+        right: 88px;
+        top: 96px;
+        font-size: 26px;
+        color: var(--mute);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage" role="img" aria-label="Carousel">
+      <!-- One slide per second of the page: slide i shows from i to i + 1. The renderer draws each
+       slide at i + 0.5. Every slide but the last shows the product, marked data-product. -->
+      <section class="slide" id="s0">
+        <div class="h" id="cover"></div>
+        <div class="screen" data-product>Product screen</div>
+      </section>
+      <section class="slide" id="s1">
+        <div class="h" id="one"></div>
+        <div class="count">2/5</div>
+        <div class="screen" data-product>Product screen</div>
+      </section>
+      <section class="slide" id="s2">
+        <div class="h" id="two"></div>
+        <div class="count">3/5</div>
+        <div class="screen" data-product>Product screen</div>
+      </section>
+      <section class="slide" id="s3">
+        <div class="h" id="three"></div>
+        <div class="count">4/5</div>
+        <div class="screen" data-product>Product screen</div>
+      </section>
+      <section class="slide" id="s4">
+        <div class="h" id="cta"></div>
+      </section>
+    </div>
+    <script src="kit.js"></script>
+    <script>
+      {
+        const { $ } = Film
+        const SIZE = { width: 1080, height: 1350 }
+        // One page, two languages: the renderer opens it with ?lang=en-US or ?lang=pt-BR. Every line
+        // the reader sees comes from COPY; the layout is the same in both languages.
+        const LANG =
+          new URLSearchParams(location.search).get('lang') === 'pt-BR' ? 'pt-BR' : 'en-US'
+        const COPY = {
+          'en-US': {
+            cover: 'The promise,<br>in a few words.',
+            one: 'One idea.',
+            two: 'The next idea.',
+            three: 'The result.',
+            cta: 'Try it today.<br>example.com',
+          },
+          'pt-BR': {
+            cover: 'A promessa,<br>em poucas palavras.',
+            one: 'Uma ideia.',
+            two: 'A próxima ideia.',
+            three: 'O resultado.',
+            cta: 'Experimente hoje.<br>example.com',
+          },
+        }[LANG]
+        document.documentElement.lang = LANG
+        for (const [id, html] of Object.entries(COPY)) $(id).innerHTML = html
+        const SLIDES = 5
+
+        function seek(t) {
+          const shown = Math.min(SLIDES - 1, Math.floor(t))
+          for (let i = 0; i < SLIDES; i++) $(`s${i}`).style.display = i === shown ? 'block' : 'none'
+        }
+
+        Film.start(seek, SLIDES, [], SIZE)
+      }
+    </script>
+  </body>
+</html>

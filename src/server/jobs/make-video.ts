@@ -1,8 +1,9 @@
 import { defineWorkflowJob } from 'loopzero/server/jobs'
 
 import { videoRequestSchema } from '../../shared/video'
-import { makeVideo } from '../pipeline/videos'
-import { decideOnSuspend } from '../studio/runtime'
+import { markAbandoned } from '../production/abandoned'
+import { makeVideo, STAGES_RUN_SECONDS } from '../production/videos'
+import { decideOnSuspend } from '../production/runtime'
 
 /**
  * Makes one video, from the brief to the first gate and, after each review, to the next one. The
@@ -16,5 +17,8 @@ export default defineWorkflowJob('make-video', {
   // second attempt still waiting in the queue. Automatic retries come back once the job can tell
   // its last attempt apart (getloopscale/loopzero#142).
   maxAttempts: 1,
+  maxRunSeconds: STAGES_RUN_SECONDS,
   onSuspended: decideOnSuspend,
+  // A worker that dies mid stage leaves the run listed as running; recording it lets it be retried.
+  onFailed: (failure) => markAbandoned(failure),
 })

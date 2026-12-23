@@ -1,8 +1,8 @@
 import { route } from 'loopzero/server/define'
 import { z } from 'zod'
 
-import { videoStatus } from '../../pipeline/video-status'
-import { makeVideo } from '../../pipeline/videos'
+import { videoStatus } from '../../production/video-status'
+import { makeVideo } from '../../production/videos'
 
 /** Where a video is: not started, working, waiting for a review at a gate, approved or rejected. */
 export const GET = route()

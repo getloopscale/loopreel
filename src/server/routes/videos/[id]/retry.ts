@@ -2,8 +2,10 @@ import { route } from 'loopzero/server/define'
 import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
-import { orderedRequest, videoStatus } from '../../../pipeline/video-status'
-import { makeVideo } from '../../../pipeline/videos'
+import { abandonedOf } from '../../../production/abandoned'
+import { recordedOrder } from '../../../production/video-list'
+import { orderedRequest, videoStatus } from '../../../production/video-status'
+import { makeVideo } from '../../../production/videos'
 
 /**
  * Tries a failed video again, from the last step that finished: nothing done before the failure is
@@ -23,16 +25,18 @@ export const POST = route()
         message: `Video ${params.id} is ${status.status}; only a failed video can be tried again`,
       })
     }
-    const request = await orderedRequest(makeVideo, params.id)
+    const request = (await orderedRequest(makeVideo, params.id)) ?? (await recordedOrder(params.id))
     const run = (await makeVideo.listRuns()).find((listed) => listed.runId === params.id)
-    if (!request || !run) {
+    const abandoned = await abandonedOf(params.id)
+    // A video whose first job died before its run started has no run, only its order.
+    if (!request || (!run && !abandoned)) {
       throw new LoopZeroError({
         code: 'CONFLICT',
         message: `Video ${params.id} has no stored run to try again`,
       })
     }
     ctx.queue.enqueue('make-video', request, {
-      idempotencyKey: `make-video:${params.id}:retry:${run.updatedAt}`,
+      idempotencyKey: `make-video:${params.id}:retry:${run?.updatedAt ?? 0}:${abandoned?.at ?? 0}`,
     })
     return Response.json({ videoId: params.id, afterStep: status.afterStep }, { status: 202 })
   })
