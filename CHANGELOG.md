@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - The film author can give a moment a background texture: `Film.texture` draws film grain, dots, lines, a grid, or a quiet repeat of the product's symbol, capped in strength and kept large. `Film.clearAround` cuts clear space around a logo or a line, following it as it moves. A flat ground stays the default, and the author's check names text under 40 px on a texture, and any text on the symbol's pattern, without a solid panel or clear space (#26)
