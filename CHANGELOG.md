@@ -6,18 +6,6 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
-### Changed
-
-- The studio renders an authored film's pictures in a Modal sandbox of 8 cores instead of on the machine that runs it. The sandbox has no network and gets only the render package and the film's folder; the mix, the measures and the review frames stay local. `@loopreel/render` gains a command line entry, `src/cli.ts` (#27)
-- A sound designer bot writes the brief each score is composed from, out of the film's beats and the author's note on where the film turns. A brief that asks for a warm, soft or quiet track, or sets no tempo from 96 to 132 BPM, goes back to it. The screen of ACE-Step candidates now refuses a dark track (spectral centroid under 2000 Hz) or one that swells from a quiet opening (loudness range over 9 LU), and keeps the brightest track that passes instead of the one that builds the most (#23)
-- The film renderer draws motion blur in the browser and captures each frame once: every element that moves within a frame gets a filter that lays copies of it along its path, so a 45 s film renders in about a minute instead of five to six on 8 cores. The shutter is open half a frame by default (`motionBlur: { shutterAngle }`, or `false` for none), the render uses one browser per core up to 16, and it reports the frames, captures and blur filters it drew. The `samples` option is gone (#22)
-
-### Fixed
-
-- The renderer draws images a page carries inline as `data:` URLs instead of blocking them as requests outside the film's folder (#26)
-- Films open on a composed frame instead of fading from black, so a player that previews the first frame shows the film rather than a black box. The author's check names a film whose first frame is blank, before the film is rendered and again at the film gate (#24)
-- Fast moving text no longer shows as separate offset copies: copies of a moving element sit at most 1.5 px apart, and longer streaks are softened along their direction. A line pushed by a new one, a text that grows as it is typed and the shapes inside a zooming camera stay sharp (#17)
-
 ### Added
 
 - The film author can give a moment a background texture: `Film.texture` draws film grain, dots, lines, a grid, or a quiet repeat of the product's symbol, capped in strength and kept large. `Film.clearAround` cuts clear space around a logo or a line, following it as it moves. A flat ground stays the default, and the author's check names text under 40 px on a texture, and any text on the symbol's pattern, without a solid panel or clear space (#26)
@@ -59,6 +47,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The studio renders an authored film's pictures in a Modal sandbox of 8 cores instead of on the machine that runs it. The sandbox has no network and gets only the render package and the film's folder; the mix, the measures and the review frames stay local. `@loopreel/render` gains a command line entry, `src/cli.ts` (#27)
+- A sound designer bot writes the brief each score is composed from, out of the film's beats and the author's note on where the film turns. A brief that asks for a warm, soft or quiet track, or sets no tempo from 96 to 132 BPM, goes back to it. The screen of ACE-Step candidates now refuses a dark track (spectral centroid under 2000 Hz) or one that swells from a quiet opening (loudness range over 9 LU), and keeps the brightest track that passes instead of the one that builds the most (#23)
+- The film renderer draws motion blur in the browser and captures each frame once: every element that moves within a frame gets a filter that lays copies of it along its path, so a 45 s film renders in about a minute instead of five to six on 8 cores. The shutter is open half a frame by default (`motionBlur: { shutterAngle }`, or `false` for none), the render uses one browser per core up to 16, and it reports the frames, captures and blur filters it drew. The `samples` option is gone (#22)
 - Each film's score is composed by ACE-Step 1.5, an MIT music model, on a Modal GPU sandbox with no network while it generates, in place of ElevenLabs Music. Four tracks are made per film; any that is clipped or does not build from its opening is set aside, the one that builds most is kept, and the GPU time is booked under the Modal cap (#15)
 - If a delivery check fails, the film waits for your decision even with autopilot on (#13)
 
@@ -76,6 +67,9 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The renderer draws images a page carries inline as `data:` URLs instead of blocking them as requests outside the film's folder (#26)
+- Films open on a composed frame instead of fading from black, so a player that previews the first frame shows the film rather than a black box. The author's check names a film whose first frame is blank, before the film is rendered and again at the film gate (#24)
+- Fast moving text no longer shows as separate offset copies: copies of a moving element sit at most 1.5 px apart, and longer streaks are softened along their direction. A line pushed by a new one, a text that grows as it is typed and the shapes inside a zooming camera stay sharp (#17)
 - A film whose sound effects are loud next to a quiet score no longer fails the film stage: the mix sets its gain from the score and the effects together, not from the score alone (#19)
 - Fast moving text in a film made by the film author is no longer drawn as stacked copies of itself: the renderer shortens the motion blur where text moves fast, so its samples land at most 1.5 px apart, and keeps the full blur for still and slow text (#17)
 - A zoom keeps a fixed point steady, and the camera waits for field edits and scrolling to finish before it drifts (#13)
