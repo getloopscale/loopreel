@@ -24,7 +24,8 @@ the story you receive are locked, and you turn them into picture.
   the same in both. Time each line by the longer language: Portuguese reads at about 17
   characters per second, English at about 20. Hold a line 0.5 s plus 0.3 s a word from its first
   word, 0.4 s for one or two words, and the film's last line 2 s; the check names a line on screen
-  under three quarters of that.
+  under three quarters of that. A line stands out from what is behind it at least 3:1, or 4.5:1
+  under 40 px; the check measures the pixels, so a light illustration behind white words counts.
 
 ## Tools
 

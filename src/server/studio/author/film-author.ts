@@ -18,7 +18,13 @@ import { Tool, type CustomTool } from 'loopzero-sdk'
 import { createEditFileTool, createReadFileTool, createWriteFileTool } from 'loopzero-sdk-tools'
 import { z } from 'zod'
 
-import { authoredStills, frameIsBlank, openAuthoredFilm, paintCost } from '@loopreel/render'
+import {
+  authoredStills,
+  frameIsBlank,
+  openAuthoredFilm,
+  paintCost,
+  type AuthoredFilm as OpenFilm,
+} from '@loopreel/render'
 import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
 import { CAROUSEL_CRAFT } from './carousel-craft'
 import { FILM_AUTHOR_CRAFT } from './craft'
@@ -247,7 +253,9 @@ export async function checkFilm(
         problems.push(
           `${language}: the first frame is blank; players show it before play, so open on the first composed frame and fade only at the end`,
         )
-      problems.push(...(await readingProblems(film, language, piece.moving)))
+      const reading = await readingProblems(film, language, piece.moving)
+      problems.push(...reading.problems)
+      problems.push(...(await contrastProblems(film, language, reading.moments)))
       if (piece.sound)
         problems.push(
           ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
@@ -434,6 +442,35 @@ export function readingFloorSeconds(line: string, last = false): number {
 }
 
 /**
+ * The instant to look at each story line: the middle of the longest stretch it is on screen, from
+ * samples taken every `step` seconds.
+ */
+export function lineMoments(
+  reads: readonly (readonly string[])[],
+  step: number,
+): Map<string, number> {
+  const longest = new Map<string, { start: number; length: number }>()
+  const running = new Map<string, number>()
+  const close = (line: string, start: number, end: number) => {
+    if (end - start > (longest.get(line)?.length ?? 0))
+      longest.set(line, { start, length: end - start })
+  }
+  for (const [i, lines] of reads.entries()) {
+    for (const [line, start] of running)
+      if (!lines.includes(line)) {
+        close(line, start, i)
+        running.delete(line)
+      }
+    for (const line of lines) if (!running.has(line)) running.set(line, i)
+  }
+  for (const [line, start] of running) close(line, start, reads.length)
+  const moments = new Map<string, number>()
+  for (const [line, { start, length }] of longest)
+    moments.set(line, Number(((start + (length - 1) / 2) * step).toFixed(2)))
+  return moments
+}
+
+/**
  * The story lines a viewer cannot finish: for each line, the longest stretch it is on screen, from
  * samples taken every `step` seconds, against the least time its words need. The line still shown
  * at the film's end is its last line.
@@ -470,6 +507,141 @@ export function shortLines(
     .filter(({ shown, needed }) => shown + 1e-6 < needed)
 }
 
+/** WCAG contrast a line needs over what is really behind it: large text, and smaller text. */
+const LARGE_TEXT_CONTRAST = 3
+const SMALL_TEXT_CONTRAST = 4.5
+/** The darkest 15 % of the background may fall to this share of the needed contrast. */
+const CONTRAST_LOW_SHARE = 0.85
+
+/**
+ * WCAG contrast of a story line against the pixels behind it: `rgb` is its text colour and
+ * `pixels` the RGBA bytes of its box on the frame. Pixels close to the text colour are its glyphs
+ * and are left out. Returns the median and the 15th percentile, or null when no background shows.
+ * Plain JavaScript on purpose: the check runs it inside the page by its source.
+ */
+export function boxContrast(
+  rgb: readonly [number, number, number],
+  pixels: ArrayLike<number>,
+): { median: number; low: number } | null {
+  const channel = (v: number) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  }
+  const luminance = (r: number, g: number, b: number) =>
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+  const text = luminance(rgb[0], rgb[1], rgb[2])
+  const ratios: number[] = []
+  for (let i = 0; i + 2 < pixels.length; i += 4) {
+    const l = luminance(pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0)
+    const ratio = (Math.max(l, text) + 0.05) / (Math.min(l, text) + 0.05)
+    // A pixel within 1.15:1 of the text colour is the glyph itself or its antialiased edge.
+    if (ratio >= 1.15) ratios.push(ratio)
+  }
+  if (!ratios.length) return null
+  ratios.sort((a, b) => a - b)
+  const at = (q: number) => ratios[Math.min(ratios.length - 1, Math.floor(q * ratios.length))] ?? 0
+  return { median: at(0.5), low: at(0.15) }
+}
+
+/** The contrast a story line `height` pixels tall needs. */
+export function neededContrast(height: number): number {
+  return height >= BARE_TEXT_PX ? LARGE_TEXT_CONTRAST : SMALL_TEXT_CONTRAST
+}
+
+const contrastLine = z.object({
+  text: z.string(),
+  rgb: z.tuple([z.number(), z.number(), z.number()]),
+  box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  height: z.number(),
+})
+
+/** Runs in the page after `seek(t)`: the story lines shown whole, their boxes and text colours. */
+const CONTRAST_LINES_SCRIPT = (t: number) => `(() => {
+  window.seek(${t});
+  const seen = (e) => {
+    let o = 1;
+    for (let n = e; n && n.nodeType === 1; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.display === 'none' || s.visibility === 'hidden') return 0;
+      o *= Number(s.opacity);
+    }
+    return o;
+  };
+  const paint = document.createElement('canvas').getContext('2d');
+  const resolve = (color) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, 1, 1);
+    const d = paint.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  };
+  return [...document.querySelectorAll('.h')]
+    .filter((e) => e.textContent.trim() && seen(e) >= 0.9)
+    .map((e) => {
+      const r = e.getBoundingClientRect();
+      const glyph = [...e.querySelectorAll('*')].find((c) => c.childElementCount === 0 && c.textContent.trim()) || e;
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const rects = [...range.getClientRects()].filter((x) => x.width > 0);
+      return {
+        text: e.textContent.replace(/\\s+/g, ' ').trim(),
+        rgb: resolve(getComputedStyle(glyph).color),
+        box: [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)].map(Math.round),
+        height: rects.length ? Math.min(...rects.map((x) => x.height)) : r.height,
+      };
+    })
+    .filter((l) => l.box[2] - l.box[0] > 4 && l.box[3] - l.box[1] > 4);
+})()`
+
+/** Runs in the page: measures a line's capture `png` against its text colour, with {@link boxContrast}. */
+const CONTRAST_MEASURE_SCRIPT = (
+  png: string,
+  rgb: readonly [number, number, number],
+) => `(async () => {
+  // A build may wrap functions in __name to keep their names; the page has no such helper.
+  const __name = (f) => f;
+  const boxContrast = ${boxContrast.toString()};
+  const image = new Image();
+  image.src = 'data:image/png;base64,${png}';
+  await image.decode();
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const draw = canvas.getContext('2d');
+  draw.drawImage(image, 0, 0);
+  return boxContrast(${JSON.stringify(rgb)}, draw.getImageData(0, 0, image.width, image.height).data);
+})()`
+
+const contrastResult = z.object({ median: z.number(), low: z.number() }).nullable()
+
+/**
+ * Story lines that do not stand out from what is really behind them on the frame, each looked at
+ * once at its moment: the median contrast under what the line's size needs, or its darkest part
+ * under {@link CONTRAST_LOW_SHARE} of it.
+ */
+async function contrastProblems(
+  film: OpenFilm,
+  language: string,
+  moments: ReadonlyMap<string, number>,
+): Promise<string[]> {
+  const problems: string[] = []
+  for (const [text, at] of moments) {
+    const lines = z.array(contrastLine).parse(await film.evaluate(CONTRAST_LINES_SCRIPT(at)))
+    const line = lines.find((l) => l.text === text)
+    if (!line) continue
+    const [x0, y0, x1, y1] = line.box
+    const png = await film.capture({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 })
+    const result = contrastResult.parse(
+      await film.evaluate(CONTRAST_MEASURE_SCRIPT(png.toString('base64'), line.rgb)),
+    )
+    if (!result) continue
+    const needed = neededContrast(line.height)
+    if (result.median < needed || result.low < needed * CONTRAST_LOW_SHARE)
+      problems.push(
+        `${language}: the line "${text.slice(0, 60)}" stands out ${result.median.toFixed(1)}:1 from what is behind it at ${at.toFixed(1)} s (its darkest part ${result.low.toFixed(1)}:1), under the ${needed}:1 its size needs; give it a darker or lighter ground, or a solid panel`,
+      )
+  }
+  return problems
+}
+
 /** Stretches of `times` where `flagged` holds, as [first, last] instants. */
 function stretches(times: number[], flagged: boolean[]): [number, number][] {
   const found: [number, number][] = []
@@ -488,12 +660,13 @@ function stretches(times: number[], flagged: boolean[]): [number, number][] {
 /**
  * What a viewer cannot read in the film in `language`: story lines that show over each other, and
  * stretches longer than {@link SMALL_MAX_SECONDS} where most of the text on screen is too small.
+ * Also the moment to look at each story line, for the contrast check.
  */
 async function readingProblems(
   film: { duration: number; evaluate: (script: string) => Promise<unknown> },
   language: string,
   moving: boolean,
-): Promise<string[]> {
+): Promise<{ problems: string[]; moments: Map<string, number> }> {
   const times: number[] = []
   for (let t = 0; t < film.duration; t += READING_STEP) times.push(Number(t.toFixed(2)))
   const samples = []
@@ -549,7 +722,13 @@ async function readingProblems(
       problems.push(
         `${language}: the text on screen is too small to read from ${from.toFixed(1)} s to ${to.toFixed(1)} s (most of it under ${SMALL_TEXT_PX} px on the frame); push the camera in or redraw the view with fewer, larger rows`,
       )
-  return problems
+  return {
+    problems,
+    moments: lineMoments(
+      samples.map((s) => s.read),
+      READING_STEP,
+    ),
+  }
 }
 
 const lookInput = z.object({

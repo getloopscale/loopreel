@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { readingFloorSeconds, readingSeconds, shortLines } from './film-author'
+import {
+  boxContrast,
+  lineMoments,
+  neededContrast,
+  readingFloorSeconds,
+  readingSeconds,
+  shortLines,
+} from './film-author'
 
 describe('the time a story line needs on screen', () => {
   it('asks 0.5 s and 0.3 s a word to read a line comfortably', () => {
@@ -55,5 +62,54 @@ describe('the story lines a viewer cannot finish', () => {
     expect(shortLines(reads, step)).toEqual([
       expect.objectContaining({ line: 'You cook', shown: 1, needed: 2 }),
     ])
+  })
+})
+
+describe('the contrast of a story line against what is behind it', () => {
+  const box = (...colours: [number, number, number][]) =>
+    colours.flatMap(([r, g, b]) => [r, g, b, 255])
+
+  it('measures white text over black as 21:1', () => {
+    expect(boxContrast([255, 255, 255], box([0, 0, 0], [0, 0, 0]))?.median).toBeCloseTo(21)
+  })
+
+  it('leaves out the pixels of the glyphs themselves', () => {
+    const pixels = box([255, 255, 255], [254, 254, 254], [0, 0, 0])
+
+    expect(boxContrast([255, 255, 255], pixels)?.median).toBeCloseTo(21)
+  })
+
+  it('reports the darkest part of a ground that changes behind the line', () => {
+    const ground = Array.from({ length: 20 }, (_, i): [number, number, number] =>
+      i < 4 ? [200, 200, 200] : [0, 0, 0],
+    )
+
+    const result = boxContrast([255, 255, 255], box(...ground))
+
+    expect(result?.median).toBeCloseTo(21)
+    expect(result?.low).toBeLessThan(2)
+  })
+
+  it('finds no ground when the box is all glyph', () => {
+    expect(boxContrast([255, 255, 255], box([255, 255, 255]))).toBeNull()
+  })
+
+  it('asks 3:1 of a line 40 px tall or more and 4.5:1 below', () => {
+    expect(neededContrast(40)).toBe(3)
+    expect(neededContrast(39)).toBe(4.5)
+  })
+})
+
+describe('the moment to look at each story line', () => {
+  it('takes the middle of its longest stretch on screen', () => {
+    const reads = [[], ['A line'], ['A line'], ['A line'], [], ['A line'], []]
+
+    expect(lineMoments(reads, 0.1).get('A line')).toBeCloseTo(0.2)
+  })
+
+  it('takes a line still on screen at the end up to the last sample', () => {
+    const reads = [[], [], ['Last'], ['Last'], ['Last']]
+
+    expect(lineMoments(reads, 0.5).get('Last')).toBeCloseTo(1.5)
   })
 })

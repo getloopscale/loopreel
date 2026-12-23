@@ -153,6 +153,28 @@ describe('the reading checks of a film', () => {
     )
   }, 300_000)
 
+  it('names a story line that does not stand out from the ground behind it', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:620px;font-size:112px;color:#2a2c30">Hard to see</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), t >= 1 && t < 3 ? 1 : 0);",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/the line "Hard to see" stands out 1\.\d:1/)
+  }, 300_000)
+
   it('names a stretch where the text on screen is too small to read', async () => {
     const dir = await startedFolder()
     const page = join(dir, FILM_PAGE)
