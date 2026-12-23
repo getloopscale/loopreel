@@ -1,10 +1,10 @@
 import { defineJob } from 'loopzero/server/jobs'
 import { z } from 'zod'
 
-import { makeVideo } from '../pipeline/videos'
-import { decideVideoGate } from '../studio/decide-gate'
-import { enqueueReviewOn, studioRuntimeOn } from '../studio/runtime'
-import { studioStore } from '../studio/store'
+import { makeVideo } from '../production/videos'
+import { decideVideoGate } from '../studio/director/decide-gate'
+import { enqueueReviewOn, studioRuntimeOn } from '../production/runtime'
+import { studioStore } from '../production/store'
 
 /**
  * Decides the gate a video stopped at: the creative director answers under the autopilot, and the

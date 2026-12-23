@@ -5,6 +5,7 @@ export const KIND_LABEL: Record<VideoKind, string> = {
   launch: 'Launch film',
   tutorial: 'Tutorial',
   short: 'Short',
+  carousel: 'Carousel',
 }
 
 export const GATE_LABEL: Record<ApprovalGate, string> = {

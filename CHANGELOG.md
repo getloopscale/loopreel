@@ -6,8 +6,16 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
+- The film author can give a moment a background texture: `Film.texture` draws film grain, dots, lines, a grid, or a quiet repeat of the product's symbol, capped in strength and kept large. `Film.clearAround` cuts clear space around a logo or a line, following it as it moves. A flat ground stays the default, and the author's check names text under 40 px on a texture, and any text on the symbol's pattern, without a solid panel or clear space (#26)
+- A new kind of piece, the image carousel: 5 to 10 still slides in 4:5 (portrait) or 1:1 (square), written by the film author with the product's brand and delivered in each language as one PNG per slide and one PDF. The order form offers it, the video page shows its slides and the PDF to download, and a carousel is never narrated and has no score (#25)
+- A film page can declare its size in `window.FILM { width, height }`: 1920x1080 (the default), 1080x1920, 1080x1350 or 1080x1080. The renderer, its stills and the author's checks draw and measure the page at that size, and a size no format uses is refused (#25)
+- `LOOPREEL_COMPOSER` picks the model that composes each score: `ace-step` on Modal by default, or `elevenlabs` for ElevenLabs music; an unknown value fails naming the two it can be (#21)
+- A film made by the film author can sound like its product working: the page declares a sound cue at each action on screen (click, keystrokes, notification, whoosh, a card landing, a switch, success, a mascot's wave), the author's check names a cue it cannot play and a film with fewer than 6 cues, and the film stage plays each sound at its instant over the score before the loudness pass (#18)
+- An order can have its film made by the film author: after the script is approved, the author writes the whole film as one page in words on screen, a still of each beat goes to the storyboard gate, and the film stage renders both languages, scores them with ACE-Step, mixes them and checks overlapping lines, small text, the product's share of the screen, still time, black frames and loudness before the film gate. The order form's "Made by" choice picks it; the storyboard crew stays the default (#16)
 - Open a film's review frames and select a timestamp to inspect that moment in the player (#13)
 
 - A scene can scroll a list of a product screen on camera: the screen builder marks the list, drawing a screen also draws all its rows to a still of their own, and the rows move up inside the list until the row the shot needs rests near its top, while the header and the rest of the screen hold still, in each language (#10)
@@ -41,6 +49,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The studio renders an authored film's pictures in a Modal sandbox of 8 cores instead of on the machine that runs it. The sandbox has no network and gets only the render package and the film's folder; the mix, the measures and the review frames stay local. `@loopreel/render` gains a command line entry, `src/cli.ts` (#27)
+- A sound designer bot writes the brief each score is composed from, out of the film's beats and the author's note on where the film turns. A brief that asks for a warm, soft or quiet track, or sets no tempo from 96 to 132 BPM, goes back to it. The screen of ACE-Step candidates now refuses a dark track (spectral centroid under 2000 Hz) or one that swells from a quiet opening (loudness range over 9 LU), and keeps the brightest track that passes instead of the one that builds the most (#23)
+- The film renderer draws motion blur in the browser and captures each frame once: every element that moves within a frame gets a filter that lays copies of it along its path, so a 45 s film renders in about a minute instead of five to six on 8 cores. The shutter is open half a frame by default (`motionBlur: { shutterAngle }`, or `false` for none), the render uses one browser per core up to 16, and it reports the frames, captures and blur filters it drew. The `samples` option is gone (#22)
+- Each film's score is composed by ACE-Step 1.5, an MIT music model, on a Modal GPU sandbox with no network while it generates, in place of ElevenLabs Music. Four tracks are made per film; any that is clipped or does not build from its opening is set aside, the one that builds most is kept, and the GPU time is booked under the Modal cap (#15)
 - If a delivery check fails, the film waits for your decision even with autopilot on (#13)
 
 - A film reuses a score already composed for its product when one is close to its length, at most 5% shorter, which the sound stage stretches to the film, or up to 30% longer, which it trims, kept in `_scores` among the videos, instead of paying for new music on every order, also when a storyboard revision rewrites the music prompt (#10)
@@ -57,6 +69,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The renderer draws images a page carries inline as `data:` URLs instead of blocking them as requests outside the film's folder (#26)
+- Films open on a composed frame instead of fading from black, so a player that previews the first frame shows the film rather than a black box. The author's check names a film whose first frame is blank, before the film is rendered and again at the film gate (#24)
+- Fast moving text no longer shows as separate offset copies: copies of a moving element sit at most 1.5 px apart, and longer streaks are softened along their direction. A line pushed by a new one, a text that grows as it is typed and the shapes inside a zooming camera stay sharp (#17)
+- A film whose sound effects are loud next to a quiet score no longer fails the film stage: the mix sets its gain from the score and the effects together, not from the score alone (#19)
+- Fast moving text in a film made by the film author is no longer drawn as stacked copies of itself: the renderer shortens the motion blur where text moves fast, so its samples land at most 1.5 px apart, and keeps the full blur for still and slow text (#17)
 - A zoom keeps a fixed point steady, and the camera waits for field edits and scrolling to finish before it drifts (#13)
 - Review frames follow playback order and include the settled view of each chapter in both languages (#13)
 - Product time now counts visible frames in the composition. Extra storyboard stills, decorative panels and assets marked as title cards no longer add time (#13)

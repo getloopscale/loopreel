@@ -53,4 +53,26 @@ describe('the order form', () => {
 
     expect(screen.getByLabelText<HTMLSelectElement>('Format').value).toBe('vertical')
   })
+
+  it('orders a film made by the film author, in words on screen and landscape', async () => {
+    render(<VideosPage />, { wrapper: MemoryRouter })
+    fill()
+
+    fireEvent.change(screen.getByLabelText('Made by'), { target: { value: 'author' } })
+    fireEvent.click(screen.getByRole('button', { name: /order/i }))
+
+    await waitFor(() => expect(order).toHaveBeenCalledOnce())
+    expect(order).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'author', narration: 'none', format: 'landscape' }),
+    )
+  })
+
+  it('locks the story and the format while the film author makes the film', () => {
+    render(<VideosPage />, { wrapper: MemoryRouter })
+
+    fireEvent.change(screen.getByLabelText('Made by'), { target: { value: 'author' } })
+
+    expect(screen.getByLabelText<HTMLSelectElement>('Story told by').disabled).toBe(true)
+    expect(screen.getByLabelText<HTMLSelectElement>('Format').disabled).toBe(true)
+  })
 })

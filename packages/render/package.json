@@ -1,0 +1,15 @@
+{
+  "name": "@loopreel/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Renders a film written as one HTML page, a pure function of time, to stills and a 60 fps MP4",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "puppeteer-core": "25.19.0",
+    "zod": "^4.0.0"
+  }
+}

@@ -239,17 +239,58 @@ function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number
   )
 }
 
+/** A delivered carousel of one language: its slides in order, each one and the PDF to download. */
+function CarouselSlides({
+  film,
+  slides,
+}: {
+  film: NonNullable<VideoMaterial['films']>[number]
+  slides: readonly string[]
+}) {
+  const language = LANGUAGE_LABEL[film.language] ?? film.language
+  return (
+    <figure className="flex min-w-0 flex-col gap-2">
+      <ol className="grid grid-cols-3 gap-2">
+        {slides.map((slide, i) => (
+          <li key={slide}>
+            <a href={slide} target="_blank" rel="noreferrer">
+              <img
+                loading="lazy"
+                src={slide}
+                alt={`Slide ${i + 1} in ${language}`}
+                className="w-full rounded-md"
+              />
+            </a>
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-center justify-between text-muted-foreground text-xs">
+        <span>
+          {language} · {slides.length} slides
+        </span>
+        <a href={film.url} download className="hover:text-foreground">
+          Download PDF
+        </a>
+      </div>
+    </figure>
+  )
+}
+
 /** Everything made so far, the latest work first. */
 function Material({ video }: { video: VideoMaterial }) {
   const vertical = video.storyboard?.ratio === '9:16'
   return (
     <div className="flex flex-col gap-8">
       {video.films && (
-        <Panel title="Films">
+        <Panel title={video.request.kind === 'carousel' ? 'Carousel' : 'Films'}>
           <div className={`grid gap-4 ${vertical ? 'sm:grid-cols-3' : 'md:grid-cols-2'}`}>
-            {video.films.map((film) => (
-              <FilmPlayer key={film.language} film={film} />
-            ))}
+            {video.films.map((film) =>
+              film.slides ? (
+                <CarouselSlides key={film.language} film={film} slides={film.slides} />
+              ) : (
+                <FilmPlayer key={film.language} film={film} />
+              ),
+            )}
           </div>
           {video.problems.length > 0 && <Problems items={video.problems} />}
         </Panel>

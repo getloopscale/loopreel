@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startFakeElevenLabs } from '../../../test/fake-elevenlabs'
 import { startFakeModel } from '../../../test/fake-model'
 import { APPROVAL_GATES, videoStatusSchema, type VideoStatus } from '../../shared/video'
-import { sampleArtPlan, sampleBrief, sampleScript } from '../pipeline/sample-stages'
+import { sampleArtPlan, sampleBrief, sampleScript } from '../production/sample-stages'
 
 /**
  * The video API as a caller uses it: a real server, its job worker and its workflow store on disk.
@@ -91,6 +91,8 @@ beforeAll(async () => {
       LOOPREEL_VIDEO_DIR: join(workflowDir, 'videos'),
       LOOPREEL_SPEECH_DIR: join(workflowDir, 'speech'),
       ELEVENLABS_API_KEY: 'fake-key',
+      // The fake ElevenLabs composes the score, so the run needs no Modal credentials.
+      LOOPREEL_COMPOSER: 'elevenlabs',
       ELEVENLABS_BASE_URL: `${voice.url}/v1`,
       DATABASE_URL: TEST_DATABASE_URL,
       LOOPREEL_TEST_JOB_TABLE: queue.tableName,

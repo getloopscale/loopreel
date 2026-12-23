@@ -5,18 +5,21 @@ import { assetNameSchema } from './scene'
 import { TRANSITIONS } from './timeline'
 
 /**
- * The four kinds of video LoopReel makes. Each one has its own story shape and pacing; anything
- * that is not about a software product is out of scope (README, "What it makes").
+ * The kinds of piece LoopReel makes: four kinds of video, each with its own story shape and
+ * pacing, and an image carousel of slides for LinkedIn and Instagram. Anything that is not about a
+ * software product is out of scope (README, "What it makes").
  */
-export const VIDEO_KINDS = ['demo', 'launch', 'tutorial', 'short'] as const
+export const VIDEO_KINDS = ['demo', 'launch', 'tutorial', 'short', 'carousel'] as const
 export const videoKindSchema = z.enum(VIDEO_KINDS)
 export type VideoKind = z.infer<typeof videoKindSchema>
 
 /**
- * Where the film plays: "landscape" (16:9) for YouTube, a site or a demo, "vertical" (9:16) for
- * Shorts, Reels and TikTok. Unset, a short is vertical and every other kind landscape.
+ * Where the piece plays: a film is "landscape" (16:9) for YouTube, a site or a demo, or "vertical"
+ * (9:16) for Shorts, Reels and TikTok; a carousel is "portrait" (4:5, the size feeds show largest)
+ * or "square" (1:1). Unset, a short is vertical, a carousel portrait and every other kind landscape.
  */
-export const VIDEO_FORMATS = ['landscape', 'vertical'] as const
+export const VIDEO_FORMATS = ['landscape', 'vertical', 'portrait', 'square'] as const
+const FILM_FORMATS: readonly VideoFormat[] = ['landscape', 'vertical']
 export const videoFormatSchema = z.enum(VIDEO_FORMATS)
 export type VideoFormat = z.infer<typeof videoFormatSchema>
 
@@ -28,6 +31,15 @@ export const NARRATIONS = ['voice', 'none'] as const
 export const narrationSchema = z.enum(NARRATIONS)
 export type Narration = z.infer<typeof narrationSchema>
 
+/**
+ * How the film is made after the script is approved: "storyboard" by the art director, screen
+ * builder, narrator and animatic stages, or "author" by the film author, who writes the whole film
+ * as one page in words on screen and is scored and rendered from it. Unset, "storyboard".
+ */
+export const FILM_METHODS = ['storyboard', 'author'] as const
+export const filmMethodSchema = z.enum(FILM_METHODS)
+export type FilmMethod = z.infer<typeof filmMethodSchema>
+
 /** Every video ships in both languages. */
 export const VIDEO_LANGUAGES = ['pt-BR', 'en-US'] as const
 export const videoLanguageSchema = z.enum(VIDEO_LANGUAGES)
@@ -38,7 +50,7 @@ export type VideoLanguage = z.infer<typeof videoLanguageSchema>
  * caller can follow and approve the video with it. With `autopilot` on (the default), the creative
  * director decides every gate; with it off, every gate waits for the owner's review.
  */
-export const videoRequestSchema = z.object({
+const videoRequestFields = z.object({
   videoId: z.uuid(),
   kind: videoKindSchema,
   // One line: the name reaches the bots' prompts as is, and a line break would let it pose as a
@@ -53,16 +65,59 @@ export const videoRequestSchema = z.object({
   autopilot: z.boolean().default(true),
   narration: narrationSchema.optional(),
   format: videoFormatSchema.optional(),
+  method: filmMethodSchema.optional(),
 })
+
+/**
+ * A request whose kind, format and method go together: a carousel is portrait or square and made
+ * by the film author; a film is landscape or vertical.
+ */
+function consistentPiece(
+  request: Pick<z.infer<typeof videoRequestFields>, 'kind' | 'format' | 'method'>,
+  ctx: z.RefinementCtx,
+) {
+  const carousel = request.kind === 'carousel'
+  if (request.format && carousel === FILM_FORMATS.includes(request.format))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['format'],
+      message: carousel
+        ? `a carousel is portrait or square, not ${request.format}`
+        : `a film is landscape or vertical, not ${request.format}`,
+    })
+  if (carousel && request.method === 'storyboard')
+    ctx.addIssue({
+      code: 'custom',
+      path: ['method'],
+      message: 'only the film author makes a carousel',
+    })
+}
+
+export const videoRequestSchema = videoRequestFields.superRefine(consistentPiece)
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 
-/** Whether a requested film is narrated: unset, as in every video ordered before the choice, it is. */
-export const narrationOf = (request: Pick<VideoRequest, 'narration'>): Narration =>
-  request.narration ?? 'voice'
+/** Whether the request is for an image carousel rather than a film. */
+export const isCarousel = (request: Pick<VideoRequest, 'kind'>): boolean =>
+  request.kind === 'carousel'
+
+/**
+ * How the requested piece is made: the method asked for, or the storyboard stages; a carousel is
+ * always the film author's.
+ */
+export const methodOf = (request: Pick<VideoRequest, 'kind' | 'method'>): FilmMethod =>
+  isCarousel(request) ? 'author' : (request.method ?? 'storyboard')
+
+/**
+ * Whether a requested film is narrated: unset, as in every video ordered before the choice, it is.
+ * A carousel is read, never narrated.
+ */
+export const narrationOf = (request: Pick<VideoRequest, 'kind' | 'narration'>): Narration =>
+  isCarousel(request) ? 'none' : (request.narration ?? 'voice')
 
 /** Where a requested film plays: the format asked for, or the one its kind implies. */
 export const formatOf = (request: Pick<VideoRequest, 'kind' | 'format'>): VideoFormat =>
-  request.format ?? (request.kind === 'short' ? 'vertical' : 'landscape')
+  request.format ??
+  (request.kind === 'short' ? 'vertical' : request.kind === 'carousel' ? 'portrait' : 'landscape')
 
 /**
  * The brief the strategist closes before anyone writes: who the film is for, the one promise, and
@@ -232,7 +287,9 @@ export const gateDecisionSchema = z.discriminatedUnion('decision', [
 export type GateDecision = z.infer<typeof gateDecisionSchema>
 
 /** What a person sends to order a video: the request without its id, which the server mints. */
-export const videoOrderSchema = videoRequestSchema.omit({ videoId: true })
+export const videoOrderSchema = videoRequestFields
+  .omit({ videoId: true })
+  .superRefine(consistentPiece)
 export type VideoOrder = z.infer<typeof videoOrderSchema>
 
 /**
@@ -262,7 +319,7 @@ export const videoStatusSchema = z.discriminatedUnion('status', [
 export type VideoStatus = z.infer<typeof videoStatusSchema>
 
 /** One video in the list: what was ordered, when, and where it is now. */
-export const videoSummarySchema = videoRequestSchema.extend({
+export const videoSummarySchema = videoRequestFields.extend({
   orderedAt: z.iso.datetime(),
   state: videoStatusSchema,
 })

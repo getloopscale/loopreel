@@ -3,13 +3,13 @@ import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { gateDecisionSchema } from '../../../../shared/video'
-import { reviewStepId } from '../../../pipeline/make-video'
-import { videoStatus } from '../../../pipeline/video-status'
-import { makeVideo } from '../../../pipeline/videos'
+import { reviewStepId } from '../../../production/state'
+import { videoStatus } from '../../../production/video-status'
+import { makeVideo } from '../../../production/videos'
 import { memorySettings } from '../../../memory/bot-memory'
-import { reviewByOwner } from '../../../studio/decide-gate'
-import { studioRuntimeOn } from '../../../studio/runtime'
-import { studioStore } from '../../../studio/store'
+import { reviewByOwner } from '../../../studio/director/decide-gate'
+import { studioRuntimeOn } from '../../../production/runtime'
+import { studioStore } from '../../../production/store'
 
 const conflict = (message: string) => new LoopZeroError({ code: 'CONFLICT', message })
 

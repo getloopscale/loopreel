@@ -2,9 +2,9 @@ import { defineWorkflowResumeJob } from 'loopzero/server/jobs'
 import { z } from 'zod'
 
 import { gateDecisionSchema, type GateDecision } from '../../shared/video'
-import { markAbandoned } from '../pipeline/abandoned'
-import { makeVideo, STAGES_RUN_SECONDS } from '../pipeline/videos'
-import { decideOnSuspend } from '../studio/runtime'
+import { markAbandoned } from '../production/abandoned'
+import { makeVideo, STAGES_RUN_SECONDS } from '../production/videos'
+import { decideOnSuspend } from '../production/runtime'
 
 /**
  * Applies one review to a video waiting at a gate, and runs the work up to the next gate. A

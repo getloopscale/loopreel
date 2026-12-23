@@ -5,10 +5,10 @@ import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
 import { videoOrderSchema, type VideoOrder } from '../../../shared/video'
-import { videoIdFor } from '../../pipeline/video-id'
-import { listVideos, recordOrder } from '../../pipeline/video-list'
-import { orderedRequest } from '../../pipeline/video-status'
-import { makeVideo } from '../../pipeline/videos'
+import { videoIdFor } from '../../production/video-id'
+import { listVideos, recordOrder } from '../../production/video-list'
+import { orderedRequest } from '../../production/video-status'
+import { makeVideo } from '../../production/videos'
 
 const idempotencyKeySchema = z.string().trim().min(8).max(200)
 
@@ -18,7 +18,8 @@ const sameOrder = (a: VideoOrder, b: VideoOrder) =>
   a.brief === b.brief &&
   a.autopilot === b.autopilot &&
   a.narration === b.narration &&
-  a.format === b.format
+  a.format === b.format &&
+  a.method === b.method
 
 /**
  * Orders a video and queues the work; the response does not wait for it. The video id is minted

@@ -2,8 +2,8 @@ import { route } from 'loopzero/server/define'
 import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
-import { reviewMaterial } from '../../../pipeline/review-material'
-import { makeVideo } from '../../../pipeline/videos'
+import { reviewMaterial } from '../../../production/review-material'
+import { makeVideo } from '../../../production/videos'
 
 /**
  * What a reviewer judges, from the brief to the delivered films: the brief, the script, the art

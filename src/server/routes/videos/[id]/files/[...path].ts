@@ -5,11 +5,14 @@ import { route } from 'loopzero/server/define'
 import { LoopZeroError } from 'loopzero/server/http'
 import { z } from 'zod'
 
-import { videoDirOf } from '../../../../video-files'
+import { videoDirOf } from '../../../../platform/video-files'
 
-/** What a video's files may be named: a file at the top or in one film folder, nothing else. */
+/**
+ * What a video's files may be named: a file at the top or in the film or carousel folder of one
+ * language, nothing else.
+ */
 export const VIDEO_FILE =
-  /^(film-(pt-BR|en-US)\/)?[a-z0-9][a-zA-Z0-9.-]{0,120}\.(jpg|png|mp4|mp3|wav)$/
+  /^((film|carousel)-(pt-BR|en-US)\/)?[a-z0-9][a-zA-Z0-9.-]{0,120}\.(jpg|png|mp4|mp3|wav|pdf)$/
 
 const TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -17,10 +20,12 @@ const TYPES: Record<string, string> = {
   mp4: 'video/mp4',
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
+  pdf: 'application/pdf',
 }
 
 /**
- * One file of a video: a contact sheet still, an object, a voice line, a delivered film. Only
+ * One file of a video: a contact sheet still, an object, a voice line, a delivered film or
+ * carousel. Only
  * names of the shape the stages write are served, so no path leaves the video's folder.
  *
  * Public while LoopReel has no sign-in, like the routes that order and review a video.

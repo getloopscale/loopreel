@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Launch film</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url(fonts/SchibstedGrotesk.ttf) format('truetype');
+        font-weight: 400 900;
+      }
+      @font-face {
+        font-family: Text;
+        src: url(fonts/Inter.ttf) format('truetype');
+        font-weight: 100 900;
+      }
+      :root {
+        --ink: #121314;
+        --mute: #686c70;
+        --hair: #e4e5e4;
+        --accent: #ff6a3d;
+        --accentD: #b93508;
+        --sky: #a9d2f3;
+        --night: #0d0e10;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      #stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+        transform-origin: 0 0;
+        overflow: hidden;
+        font-family: Text, system-ui, sans-serif;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+      #stage * {
+        position: absolute;
+        white-space: nowrap;
+      }
+      #stage span,
+      #stage b,
+      #stage i {
+        position: static;
+        font-style: normal;
+      }
+      #stage .w {
+        display: inline-block;
+        position: static;
+        white-space: pre;
+      }
+      .full {
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+      .h {
+        font-family: Display, Text, sans-serif;
+        font-weight: 500;
+        letter-spacing: -0.035em;
+        line-height: 1.04;
+      }
+      #world {
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        transform-origin: 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage" role="img" aria-label="Launch film">
+      <div id="ground" class="full"></div>
+      <!-- The world: every surface (app window, phone, documents) placed once in one
+       coordinate space; the camera moves over it. -->
+      <div id="world">
+        <div
+          id="win"
+          data-product
+          style="
+            left: 0;
+            top: 0;
+            width: 1720px;
+            height: 980px;
+            background: #fff;
+            border-radius: 26px;
+            box-shadow:
+              0 50px 110px -30px rgba(16, 42, 66, 0.42),
+              0 6px 18px rgba(16, 42, 66, 0.1);
+          "
+        ></div>
+      </div>
+      <!-- Lines in screen space, outside the world, so the camera does not move them. -->
+      <div id="l1" class="h" style="left: 140px; top: 400px; font-size: 112px; color: #fff"></div>
+      <div id="black" class="full" style="background: var(--night)"></div>
+    </div>
+    <script src="kit.js"></script>
+    <script>
+      {
+        const { $, seg, ioc, col, track, op, tf, words } = Film
+        const DUR = 40
+        // One page, two languages: the renderer opens it with ?lang=en-US or ?lang=pt-BR. Every line the
+        // viewer reads comes from COPY; timing, camera and layout are the same in both languages.
+        const LANG =
+          new URLSearchParams(location.search).get('lang') === 'pt-BR' ? 'pt-BR' : 'en-US'
+        const COPY = {
+          'en-US': { l1: 'First line<br>of the story.' },
+          'pt-BR': { l1: 'Primeira linha<br>da história.' },
+        }[LANG]
+        document.documentElement.lang = LANG
+        for (const [id, html] of Object.entries(COPY)) $(id).innerHTML = html
+        const L = { l1: words('l1') }
+        // Camera keys: [t, x, y, ln(zoom), roll]; x and y are the world point at frame centre.
+        const cam = track([
+          [0, 860, 490, Math.log(0.9), 0],
+          [6, 860, 490, Math.log(1.0), 0],
+        ])
+
+        function seek(t) {
+          const [cx, cy, lz, roll] = cam(t),
+            cz = Math.exp(lz)
+          $('ground').style.background = col('#0d0e10', '#a9d2f3', ioc(seg(t, 5, 6)))
+          tf(
+            $('world'),
+            `translate(960px,540px) rotate(${roll}deg) scale(${cz}) translate(${-cx}px,${-cy}px)`,
+          )
+          op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line
+          // The first frame is already composed: players show it before play, so the opening line
+          // is in place at 0 s (its words rose before the film starts) and nothing fades from black.
+          L.l1(t, -1.5, 4.2)
+          op($('black'), ioc(seg(t, DUR - 0.6, DUR - 0.05)))
+        }
+        // Sound cues: one for each thing on screen that would make a sound, at the instant it
+        // happens (a click, a run of keystrokes, a card landing, a notification). Same in both languages.
+        const CUES = [
+          { t: 0.6, sound: 'whoosh' }, // the opening line arrives
+          { t: 4.6, sound: 'pop' }, // the product window lands
+          { t: 8, sound: 'click' },
+          { t: 9, sound: 'type' },
+          { t: 14, sound: 'notify' },
+          { t: 36, sound: 'success' },
+        ]
+        Film.start(seek, DUR, CUES)
+      }
+    </script>
+  </body>
+</html>

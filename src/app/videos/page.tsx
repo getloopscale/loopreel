@@ -4,11 +4,13 @@ import { Link, Metadata } from 'loopzero/client'
 import { useNavigate } from 'react-router'
 
 import {
+  filmMethodSchema,
   formatOf,
   narrationSchema,
   VIDEO_KINDS,
   videoFormatSchema,
   videoKindSchema,
+  type FilmMethod,
   type Narration,
   type VideoFormat,
   type VideoKind,
@@ -74,8 +76,13 @@ function OrderForm() {
   const navigate = useNavigate()
   const [productName, setProductName] = useState('')
   const [kind, setKind] = useState<VideoKind>('launch')
+  const [method, setMethod] = useState<FilmMethod>('storyboard')
   const [narration, setNarration] = useState<Narration>('voice')
   const [format, setFormat] = useState<VideoFormat>('landscape')
+  // A carousel is the film author's, read and never narrated, in 4:5 or 1:1.
+  const carousel = kind === 'carousel'
+  // The film author writes a film in words on screen, at 16:9.
+  const byAuthor = carousel || method === 'author'
   const [brief, setBrief] = useState('')
   const [autopilot, setAutopilot] = useState(true)
   const [sending, setSending] = useState(false)
@@ -91,8 +98,9 @@ function OrderForm() {
         kind,
         brief,
         autopilot,
-        narration,
-        format,
+        method: byAuthor ? 'author' : method,
+        narration: byAuthor ? 'none' : narration,
+        format: carousel ? format : byAuthor ? 'landscape' : format,
       })
       void navigate(`/videos/${videoId}`)
     } catch (caught) {
@@ -140,27 +148,52 @@ function OrderForm() {
           </select>
         </label>
       </div>
+      <label className="flex flex-col gap-1.5 text-sm">
+        Made by
+        <select
+          disabled={carousel}
+          value={carousel ? 'author' : method}
+          onChange={(event) => setMethod(filmMethodSchema.parse(event.target.value))}
+          className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+        >
+          <option value="storyboard">The storyboard crew: art, screens, narration, animatic</option>
+          <option value="author">The film author: one page, words on screen</option>
+        </select>
+      </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm">
           Story told by
           <select
-            value={narration}
+            disabled={byAuthor}
+            value={byAuthor ? 'none' : narration}
             onChange={(event) => setNarration(narrationSchema.parse(event.target.value))}
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             <option value="voice">A narrator, over the score</option>
-            <option value="none">Words on screen, over the score</option>
+            <option value="none">
+              {carousel ? 'Words on each slide' : 'Words on screen, over the score'}
+            </option>
           </select>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           Format
           <select
-            value={format}
+            disabled={byAuthor && !carousel}
+            value={byAuthor && !carousel ? 'landscape' : format}
             onChange={(event) => setFormat(videoFormatSchema.parse(event.target.value))}
             className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
-            <option value="landscape">Landscape 16:9 (YouTube, site, demo)</option>
-            <option value="vertical">Vertical 9:16 (Shorts, Reels, TikTok)</option>
+            {carousel ? (
+              <>
+                <option value="portrait">Portrait 4:5 (LinkedIn, Instagram feed)</option>
+                <option value="square">Square 1:1</option>
+              </>
+            ) : (
+              <>
+                <option value="landscape">Landscape 16:9 (YouTube, site, demo)</option>
+                <option value="vertical">Vertical 9:16 (Shorts, Reels, TikTok)</option>
+              </>
+            )}
           </select>
         </label>
       </div>
