@@ -287,11 +287,12 @@ async function pageCues(page: string): Promise<Record<string, Cue[]>> {
   return cues
 }
 
-/** The effects track of each language, one sound at each of its cues. */
+/** The effects track of each language, one sound at each of its cues, set over `score`. */
 async function effectTracks(
   cues: Record<string, Cue[]>,
   dir: string,
   seconds: number,
+  score: string,
   sounds: NonNullable<AuthoredServices['sounds']>,
   signal?: AbortSignal,
 ): Promise<Record<string, string>> {
@@ -302,7 +303,7 @@ async function effectTracks(
   for (const [language, list] of Object.entries(cues)) {
     if (list.length === 0) continue
     const output = join(dir, `effects-${language}.wav`)
-    await effectsTrack({ cues: list, sounds: files, seconds, output })
+    await effectsTrack({ cues: list, sounds: files, seconds, output, bed: score })
     tracks[language] = output
   }
   return tracks
@@ -387,7 +388,7 @@ export async function finishAuthoredFilmStage(
 
   const cues = await pageCues(page)
   const effects = services.sounds
-    ? await effectTracks(cues, dir, seconds, services.sounds, ctx?.signal)
+    ? await effectTracks(cues, dir, seconds, score, services.sounds, ctx?.signal)
     : {}
 
   const films: RenderResult['films'] = []

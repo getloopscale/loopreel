@@ -180,6 +180,29 @@ describe('mixing a score and sound effects under a film', () => {
     expect(loudness.truePeakDbtp).toBeLessThanOrEqual(TRUE_PEAK_MAX)
   }, 120_000)
 
+  it('keeps each effect within a frame and a half of its instant in the delivered film', async () => {
+    const dir = await folder()
+    const score = join(dir, 'score.wav')
+    await chord(score, '0.02')
+    const effects = join(dir, 'effects.wav')
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='if(between(t,4,4.002),0.8,0)':s=48000:d=8", effects])
+    const film = join(dir, 'film.mp4')
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=320x180:r=60:d=8', '-c:v', 'libx264', film])
+    const out = join(dir, 'mixed.mp4')
+
+    await mixScore({ film, score, effects, output: out })
+
+    // prettier-ignore
+    const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', out, '-ss', '3.5', '-t', '1', '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 })
+    const x = new Float32Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.byteLength / 4))
+    let loudest = 0
+    for (let i = 1; i < x.length; i++)
+      if (Math.abs(x[i] ?? 0) > Math.abs(x[loudest] ?? 0)) loudest = i
+    expect(Math.abs(3.5 + loudest / 48_000 - 4)).toBeLessThanOrEqual(1.5 / 60)
+  }, 120_000)
+
   it('reaches the target when loud effects carry most of a quiet score', async () => {
     const dir = await folder()
     const score = join(dir, 'score.wav')
