@@ -82,7 +82,7 @@ export async function contactSheetOfFilm(
     const font = join(FILM_AUTHOR_ASSETS, 'fonts', 'Inter.ttf').replaceAll(':', '\\:')
     const cells = stills.map(
       (_, i) =>
-        `[${i}:v]scale=${CELL_WIDTH}:${CELL_HEIGHT},drawtext=fontfile=${font}:text='${times[i]?.toFixed(2)} s':x=12:y=10:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6[c${i}]`,
+        `[${i}:v]scale=${CELL_WIDTH}:${CELL_HEIGHT}:force_original_aspect_ratio=decrease,pad=${CELL_WIDTH}:${CELL_HEIGHT}:(ow-iw)/2:(oh-ih)/2,drawtext=fontfile=${font}:text='${times[i]?.toFixed(2)} s':x=12:y=10:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=6[c${i}]`,
     )
     const rows = Math.ceil(stills.length / COLUMNS)
     // Fill the last row with black cells so the sheet stays a grid.
@@ -282,7 +282,7 @@ const READING_SCRIPT = (t: number) => `(() => {
     if (!length || !node.parentElement || seen(node.parentElement) < 0.3) continue;
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();
-    if (box.width === 0 || box.right < 0 || box.bottom < 0 || box.left > 1920 || box.top > 1080) continue;
+    if (box.width === 0 || box.right < 0 || box.bottom < 0 || box.left > innerWidth || box.top > innerHeight) continue;
     const rects = [...range.getClientRects()];
     const height = rects.length ? Math.min(...rects.map((r) => r.height)) : box.height;
     characters += length;
@@ -292,9 +292,9 @@ const READING_SCRIPT = (t: number) => `(() => {
   const product = marked.some((e) => {
     if (seen(e) < 0.3) return false;
     const r = e.getBoundingClientRect();
-    const w = Math.max(0, Math.min(r.right, 1920) - Math.max(r.left, 0));
-    const h = Math.max(0, Math.min(r.bottom, 1080) - Math.max(r.top, 0));
-    return (w * h) / (1920 * 1080) >= ${PRODUCT_MIN_AREA};
+    const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+    const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    return (w * h) / (innerWidth * innerHeight) >= ${PRODUCT_MIN_AREA};
   });
   return { overlaps, characters, small, productMarked: marked.length > 0, product };
 })()`
@@ -379,7 +379,7 @@ export function filmAuthorTools(dir: string, limits: FilmLimits): CustomTool[] {
   let looks = 0
   const look = Tool.create({
     name: 'look_at_film',
-    description: `Draws the given instants of the film (${FILM_PAGE} in your folder) at 1920x1080 and shows them to you as one contact sheet, four per row, each labelled with its time. Use it to judge layout, legibility, motion between instants and transitions.`,
+    description: `Draws the given instants of the film (${FILM_PAGE} in your folder) at its size and shows them to you as one contact sheet, four per row, each labelled with its time. Use it to judge layout, legibility, motion between instants and transitions.`,
     inputSchema: lookInput,
     // The handler keeps only the sheet's path in its result. The picture is read when it is shown,
     // so a transcript that repeats raw tool output repeats a path, not a megabyte of base64.

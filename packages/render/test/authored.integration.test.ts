@@ -21,15 +21,22 @@ const run = promisify(execFile)
  * alone, declares itself in `window.FILM` and says when it is ready. A square crosses the frame
  * and its label shows the language the page was opened in.
  */
-function page(options: { duration?: number; ready?: boolean; fetches?: boolean } = {}): string {
-  const { duration = 2, ready = true, fetches = false } = options
+function page(
+  options: {
+    duration?: number
+    ready?: boolean
+    fetches?: boolean
+    size?: { width: number; height: number }
+  } = {},
+): string {
+  const { duration = 2, ready = true, fetches = false, size } = options
   return `<!DOCTYPE html><html><body style="margin:0;background:#101010">
 <div id="box" style="position:absolute;top:440px;width:200px;height:200px;background:#ff6a3d"></div>
 <div id="lang" style="position:absolute;top:40px;left:40px;color:#fff;font:40px sans-serif"></div>
 <script>
 const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
 document.getElementById('lang').textContent = lang;
-window.FILM = { duration: ${duration}, fps: 60 };
+window.FILM = { duration: ${duration}, fps: 60${size ? `, width: ${size.width}, height: ${size.height}` : ''} };
 window.seek = t => { document.getElementById('box').style.left = (t / ${duration}) * 1720 + 'px'; };
 ${fetches ? "fetch('https://example.com/beacon').catch(() => {});" : ''}
 ${ready ? 'window.seek(0); window.READY = true;' : ''}
@@ -43,6 +50,45 @@ async function filmDir(html: string): Promise<string> {
 }
 
 describe('an authored film', () => {
+  it('draws a page at the size it declares, such as a 4:5 carousel', async () => {
+    const dir = await filmDir(page({ size: { width: 1080, height: 1350 } }))
+
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      const png = await film.frame(0.5)
+
+      expect({ width: film.width, height: film.height }).toEqual({ width: 1080, height: 1350 })
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+        width: 1080,
+        height: 1350,
+      })
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
+  it('draws a page that declares no size at 1920x1080', async () => {
+    const dir = await filmDir(page())
+
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      const png = await film.frame(0.5)
+
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+        width: 1920,
+        height: 1080,
+      })
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
+  it('refuses a page whose size no format uses', async () => {
+    const dir = await filmDir(page({ size: { width: 1000, height: 1350 } }))
+
+    await expect(openAuthoredFilm(join(dir, 'index.html'))).rejects.toThrow(/1000x1350/)
+  }, 120_000)
+
   it('draws the same picture for an instant whatever was drawn before it', async () => {
     const dir = await filmDir(page())
     const film = await openAuthoredFilm(join(dir, 'index.html'))

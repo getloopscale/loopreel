@@ -30,8 +30,18 @@ import { CHROME } from './browser'
 const run = promisify(execFile)
 
 export const AUTHORED_FPS = 60
-const WIDTH = 1920
-const HEIGHT = 1080
+/**
+ * The sizes a film page may declare in `window.FILM { width, height }`, one per format: landscape
+ * 16:9, vertical 9:16, a 4:5 portrait carousel and a square one. A page that declares none is
+ * landscape.
+ */
+export const FILM_SIZES = [
+  { width: 1920, height: 1080 },
+  { width: 1080, height: 1920 },
+  { width: 1080, height: 1350 },
+  { width: 1080, height: 1080 },
+] as const
+const DEFAULT_SIZE = FILM_SIZES[0]
 /** The longest film the studio makes, with room for credits. */
 const MAX_SECONDS = 120
 
@@ -43,10 +53,18 @@ export class AuthoredFilmError extends Error {
   }
 }
 
-const filmSchema = z.object({ duration: z.number(), fps: z.number() })
+const filmSchema = z.object({
+  duration: z.number(),
+  fps: z.number(),
+  width: z.number().default(DEFAULT_SIZE.width),
+  height: z.number().default(DEFAULT_SIZE.height),
+})
 
 export type AuthoredFilm = {
   duration: number
+  /** The page's size in pixels, as it declares it; every frame is this size. */
+  width: number
+  height: number
   /** Lossless PNG of the instant `t`, in seconds. */
   frame(t: number): Promise<Buffer>
   /** Lossless PNG of the page as it stands, without seeking. */
@@ -59,8 +77,8 @@ export type AuthoredFilm = {
 }
 
 /**
- * Opens the page offline at 1920x1080 in `language` (passed as `?lang=`) and waits up to `readyMs`
- * for it to say it is ready.
+ * Opens the page offline in `language` (passed as `?lang=`) at the size it declares, 1920x1080
+ * unless it says otherwise, and waits up to `readyMs` for it to say it is ready.
  */
 export async function openAuthoredFilm(
   page: string,
@@ -80,7 +98,7 @@ export async function openAuthoredFilm(
   })
   try {
     const tab = await browser.newPage()
-    await tab.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 })
+    await tab.setViewport({ ...DEFAULT_SIZE, deviceScaleFactor: 1 })
     const blocked: string[] = []
     await tab.setRequestInterception(true)
     tab.on('request', (request) => {
@@ -91,24 +109,40 @@ export async function openAuthoredFilm(
     const errors: string[] = []
     tab.on('pageerror', (error) => errors.push(String(error)))
     const query = new URLSearchParams({ render: '1', ...(language ? { lang: language } : {}) })
-    await tab.goto(`${pathToFileURL(page).href}?${query}`, { waitUntil: 'load', timeout: 30_000 })
-    try {
-      await tab.waitForFunction(() => Reflect.get(window, 'READY') === true, { timeout: readyMs })
-    } catch (error) {
-      throw new AuthoredFilmError(
-        page,
-        `did not set window.READY within ${readyMs} ms${errors.length ? `; it threw ${errors[0]}` : ''}`,
-        { cause: error },
-      )
+    const load = async () => {
+      errors.length = 0
+      await tab.goto(`${pathToFileURL(page).href}?${query}`, { waitUntil: 'load', timeout: 30_000 })
+      try {
+        await tab.waitForFunction(() => Reflect.get(window, 'READY') === true, { timeout: readyMs })
+      } catch (error) {
+        throw new AuthoredFilmError(
+          page,
+          `did not set window.READY within ${readyMs} ms${errors.length ? `; it threw ${errors[0]}` : ''}`,
+          { cause: error },
+        )
+      }
+      const declared = filmSchema.safeParse(await tab.evaluate(() => Reflect.get(window, 'FILM')))
+      if (!declared.success)
+        throw new AuthoredFilmError(page, 'has no window.FILM { duration, fps }')
+      return declared.data
     }
-    const declared = filmSchema.safeParse(await tab.evaluate(() => Reflect.get(window, 'FILM')))
-    if (!declared.success) throw new AuthoredFilmError(page, 'has no window.FILM { duration, fps }')
-    const { duration, fps } = declared.data
+    const declared = await load()
+    const { duration, fps, width, height } = declared
     if (!(duration > 1 && duration <= MAX_SECONDS) || fps !== AUTHORED_FPS)
       throw new AuthoredFilmError(
         page,
         `declares duration ${duration} and fps ${fps}; it must last 1 to ${MAX_SECONDS} s at ${AUTHORED_FPS} fps`,
       )
+    if (!FILM_SIZES.some((size) => size.width === width && size.height === height))
+      throw new AuthoredFilmError(
+        page,
+        `declares the size ${width}x${height}; it can be ${FILM_SIZES.map((size) => `${size.width}x${size.height}`).join(', ')}`,
+      )
+    // A page lays itself out for the window it opens in, so another size opens it again.
+    if (width !== DEFAULT_SIZE.width || height !== DEFAULT_SIZE.height) {
+      await tab.setViewport({ width, height, deviceScaleFactor: 1 })
+      await load()
+    }
     const devtools = await tab.createCDPSession()
     const capture = async () => {
       if (errors.length) throw new AuthoredFilmError(page, `failed: ${errors[0]}`)
@@ -120,6 +154,8 @@ export async function openAuthoredFilm(
     }
     return {
       duration,
+      width,
+      height,
       async frame(t) {
         await tab.evaluate((at) => Reflect.get(window, 'seek')(at), t)
         if (errors.length) throw new AuthoredFilmError(page, `failed at ${t} s: ${errors[0]}`)
