@@ -352,7 +352,10 @@ export async function finishAuthoredFilmStage(
     })
     const still = await measureAuthoredFilm(output)
     films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
-    for (const problem of fileProblems(still, AUTHORED_FPS))
+    for (const problem of [
+      ...fileProblems(still, AUTHORED_FPS),
+      ...jumpProblems(await sceneJumps(output), cues[language] ?? []),
+    ])
       problems.push(`${language}: ${problem}`)
     for (const problem of floorProblems(await measureFilm(output), 1))
       problems.push(`${language}: ${problem}`)

@@ -44,7 +44,9 @@ const film = {
   open: [],
 }
 
-async function services(): Promise<
+async function services(
+  page = PAGE,
+): Promise<
   AuthoredServices & { videoDir: string; briefs: string[]; prompts: string[]; scoreBriefs: number }
 > {
   const videoDir = await mkdtemp(join(tmpdir(), 'authored-stages-'))
@@ -65,7 +67,7 @@ async function services(): Promise<
     write: async ({ dir, brief }) => {
       briefs.push(brief)
       await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, FILM_PAGE), PAGE)
+      await writeFile(join(dir, FILM_PAGE), page)
       return film
     },
     // The sound designer: a bright brief naming the film's last beat.
@@ -185,6 +187,22 @@ describe('the film author method in the studio', () => {
     ])
     expect(review.problems).toEqual([])
     expect(render.films.map((f) => f.seconds)).toEqual([expect.closeTo(4, 1), expect.closeTo(4, 1)])
+  }, 600_000)
+
+  it('names a hard cut that no sound cue marks', async () => {
+    const cut = PAGE.replace(
+      'window.seek = t => {',
+      "window.seek = t => { document.body.style.background = t < 2 ? '#f4efe6' : '#1d2b3a';",
+    )
+    const studio = await services(cut)
+    const video = state()
+    const authored = await authorFilmStage(studio, video)
+
+    const { review } = await finishAuthoredFilmStage(studio, { ...video, authored })
+
+    expect(review.problems.join('\n')).toMatch(
+      /en-US: the whole picture jumps at 2\.0\d s with no sound cue there/,
+    )
   }, 600_000)
 
   it('plays a sound at each cue the page declares, over the score', async () => {
