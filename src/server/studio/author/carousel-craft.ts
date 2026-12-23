@@ -51,6 +51,11 @@ Every turn calls a tool. Write the page with \`write_file\` once, then change it
 - One look for every slide: the same ground, type, margins and the product's accent. A slide
   number in a corner (2/7) helps the reader know there is more.
 - Leave margins of at least 80 px: feeds crop and overlay the edges.
+- A flat ground is the default. A texture marks a slide that should feel different, most often
+  the cover or the call to action: \`Film.texture(el, kind, opts)\` on its own layer behind the
+  slide, with \`grain\`, \`dots\`, \`lines\`, \`grid\`, or \`mark\` (the product's symbol as SVG
+  markup in a 100x100 box, \`opts.mark\`). The kit keeps it quiet; text under 40 px over it sits on
+  a solid panel, and the check names any that does not.
 - Mark every product screen with \`data-product\`; the product is on most slides.
 
 ## Checklist

@@ -94,6 +94,46 @@
   const typed = (text, t, start, rate = 30) =>
     text.slice(0, Math.max(0, Math.floor((t - start) * rate)))
 
+  // Background texture for a ground or a panel, drawn as a CSS background image and marked
+  // data-texture so the checks can find it. kind: 'grain' (film grain), 'dots', 'lines', 'grid' or
+  // 'mark' (a pattern of the product's symbol: opts.mark is SVG markup drawn in a 100x100 box).
+  // Brand guides keep such patterns quiet and large, so the kit caps the opacity and keeps the
+  // motif big enough not to shimmer on screen; asking for more is clamped. Static: to drift it,
+  // set el.style.backgroundPosition from t in seek.
+  const TEXTURE = {
+    grain: { opacity: 0.08, size: 240 },
+    dots: { opacity: 0.1, size: 24 },
+    lines: { opacity: 0.1, size: 24 },
+    grid: { opacity: 0.1, size: 48 },
+    mark: { opacity: 0.06, size: 160 },
+  }
+  function texture(el, kind, opts = {}) {
+    const limit = TEXTURE[kind]
+    if (!limit)
+      throw new Error(`texture: unknown kind ${kind}; use ${Object.keys(TEXTURE).join(', ')}`)
+    if (kind === 'mark' && !opts.mark)
+      throw new Error(
+        'texture: a mark pattern needs opts.mark, the symbol as SVG markup in a 100x100 box',
+      )
+    const color = opts.color ?? '#000'
+    const opacity = Math.min(opts.opacity ?? limit.opacity, limit.opacity)
+    const size = Math.max(opts.size ?? limit.size, limit.size)
+    const angle = opts.angle ?? -18
+    const tile = {
+      grain: `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter><rect width="100" height="100" filter="url(#n)" fill="${color}"/>`,
+      dots: `<circle cx="50" cy="50" r="7" fill="${color}"/>`,
+      lines: `<path d="M-10 110 L110 -10" stroke="${color}" stroke-width="5"/>`,
+      grid: `<path d="M0 0.5 H100 M0.5 0 V100" stroke="${color}" stroke-width="2" fill="none"/>`,
+      mark: `<g transform="rotate(${angle} 50 50) translate(22 22) scale(0.56)" fill="${color}" color="${color}">${opts.mark}</g>`,
+    }[kind]
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" opacity="${opacity}">${tile}</svg>`
+    el.dataset.texture = kind
+    el.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+    el.style.backgroundSize = `${size}px ${size}px`
+    el.style.backgroundRepeat = 'repeat'
+    return { opacity, size }
+  }
+
   // Player: fits the stage (1920x1080 unless `size` says otherwise) to the window, plays and
   // loops, and exposes the render contract: window.film {duration, seek, play, pause},
   // window.seek, window.FILM {duration, fps: 60, cues, width, height} and window.READY once fonts
@@ -161,5 +201,23 @@
     })
   }
 
-  window.Film = { $, cl, seg, mix, out, io, ioc, inn, spr, col, track, op, tf, words, typed, start }
+  window.Film = {
+    $,
+    cl,
+    seg,
+    mix,
+    out,
+    io,
+    ioc,
+    inn,
+    spr,
+    col,
+    track,
+    op,
+    tf,
+    words,
+    typed,
+    texture,
+    start,
+  }
 })()

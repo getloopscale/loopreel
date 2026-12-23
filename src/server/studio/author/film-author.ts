@@ -292,8 +292,18 @@ export const PRODUCT_MIN_SHARE = 0.7
 /** A product element counts as on screen when this share of the frame shows it. */
 const PRODUCT_MIN_AREA = 0.15
 
+/**
+ * Text under this height reads on a texture only from a solid panel: brand guides put text over a
+ * pattern on a solid container, and the kit's textures are quiet enough for headlines alone.
+ */
+export const BARE_TEXT_PX = 40
+
+/** A background whose alpha is at least this hides the texture behind it. */
+const SOLID_ALPHA = 0.85
+
 const readingSample = z.object({
   overlaps: z.array(z.tuple([z.string(), z.string()])),
+  bare: z.string().nullable(),
   characters: z.number(),
   small: z.number(),
   productMarked: z.boolean(),
@@ -340,6 +350,29 @@ const READING_SCRIPT = (t: number) => `(() => {
     characters += length;
     if (height < ${SMALL_TEXT_PX}) small += length;
   }
+  const textures = [...document.querySelectorAll('[data-texture]')].filter((e) => seen(e) > 0.05);
+  const alpha = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return 0; const p = m[1].split(',').map(Number); return p.length > 3 ? p[3] : 1; };
+  let bare = null;
+  if (textures.length) {
+    const walkBare = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walkBare.nextNode(); node && bare === null; node = walkBare.nextNode()) {
+      const text = node.textContent.trim();
+      if (!text || !node.parentElement || seen(node.parentElement) < 0.3) continue;
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+      if (!rects.length || Math.min(...rects.map((r) => r.height)) >= ${BARE_TEXT_PX}) continue;
+      const box = range.getBoundingClientRect();
+      for (const t of textures) {
+        const r = t.getBoundingClientRect();
+        if (!(box.left < r.right && r.left < box.right && box.top < r.bottom && r.top < box.bottom)) continue;
+        // A solid panel counts only between the text and the texture, not behind the texture.
+        let solid = false;
+        for (let n = node.parentElement; n && !n.contains(t); n = n.parentElement)
+          if (alpha(getComputedStyle(n).backgroundColor) >= ${SOLID_ALPHA}) { solid = true; break; }
+        if (!solid) { bare = text.slice(0, 40); break; }
+      }
+    }
+  }
   const marked = [...document.querySelectorAll('[data-product]')];
   const product = marked.some((e) => {
     if (seen(e) < 0.3) return false;
@@ -348,7 +381,7 @@ const READING_SCRIPT = (t: number) => `(() => {
     const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
     return (w * h) / (innerWidth * innerHeight) >= ${PRODUCT_MIN_AREA};
   });
-  return { overlaps, characters, small, productMarked: marked.length > 0, product };
+  return { overlaps, bare, characters, small, productMarked: marked.length > 0, product };
 })()`
 
 /** Stretches of `times` where `flagged` holds, as [first, last] instants. */
@@ -387,6 +420,15 @@ async function readingProblems(
     const pair = samples[times.indexOf(from)]?.overlaps[0] ?? ['', '']
     problems.push(
       `${language}: two story lines show over each other from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${pair[0]}" and "${pair[1]}"); let one leave before the next comes in`,
+    )
+  }
+  for (const [from, to] of stretches(
+    times,
+    samples.map((s) => s.bare !== null),
+  )) {
+    const text = samples[times.indexOf(from)]?.bare ?? ''
+    problems.push(
+      `${language}: text under ${BARE_TEXT_PX} px sits right on a texture from ${from.toFixed(1)} s to ${to.toFixed(1)} s ("${text}"); put it on a solid panel or keep the texture away from it`,
     )
   }
   const unreadable = stretches(

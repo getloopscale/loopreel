@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
-import { authoredStills } from '@loopreel/render'
+import { authoredStills, openAuthoredFilm } from '@loopreel/render'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -261,4 +261,62 @@ describe('the carousel author folder', () => {
       })
     }
   }, 300_000)
+})
+
+describe('a texture behind the words', () => {
+  const CAROUSEL = { minSeconds: 5, maxSeconds: 10 }
+
+  /** The starting carousel with a dot texture over its ground, under every slide. */
+  async function texturedCarousel(countStyle = ''): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'texture-'))
+    await prepareFilmFolder(dir, carouselPiece('portrait'))
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<section class="slide" id="s0">',
+          '<div id="tex" style="position:absolute;inset:0"></div>\n<section class="slide" id="s0">',
+        )
+        .replaceAll('<div class="count">', `<div class="count" style="${countStyle}">`)
+        .replace(
+          'Film.start(seek, SLIDES, [], SIZE)',
+          "Film.texture($('tex'), 'dots')\nFilm.start(seek, SLIDES, [], SIZE)",
+        ),
+    )
+    return dir
+  }
+
+  it('names small text that sits right on the texture', async () => {
+    const dir = await texturedCarousel()
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
+
+    expect(check.problems.join('\n')).toMatch(
+      /text under 40 px sits right on a texture from 1\.0 s .*"2\/5"/,
+    )
+  }, 300_000)
+
+  it('accepts small text on a solid panel over the texture', async () => {
+    const dir = await texturedCarousel('background:#f4f1ea;padding:4px 10px')
+
+    const check = await checkFilm(dir, CAROUSEL, carouselPiece('portrait'))
+
+    expect(check.problems).toEqual([])
+  }, 300_000)
+
+  it('keeps a brand mark pattern quiet and large, whatever the page asks', async () => {
+    const dir = await texturedCarousel()
+    const film = await openAuthoredFilm(join(dir, FILM_PAGE))
+    try {
+      const drawn = await film.evaluate(
+        `Film.texture(document.getElementById('tex'), 'mark', { mark: '<circle cx="50" cy="50" r="40"/>', opacity: 0.5, size: 20 })`,
+      )
+
+      expect(drawn).toEqual({ opacity: 0.06, size: 160 })
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
 })

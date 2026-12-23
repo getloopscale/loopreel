@@ -160,6 +160,18 @@ Rules: one ground per chapter; at most five ground colours in the film; the grou
 at story turns, never inside a beat; the product window stays white with a large soft
 shadow (\`0 50px 110px -30px rgba(16,42,66,.42)\`), so it reads against every ground.
 
+A flat ground is the default. A texture is a choice you make for a moment, not a coat for the
+film: the opening, the logo landing, or one story turn whose ground should feel different. Draw
+it with \`Film.texture(el, kind, opts)\` on its own full-frame layer above the ground (seek
+repaints the ground's background, which would wipe a texture set on it):
+- \`grain\` gives a printed, analogue feel; \`dots\`, \`lines\` and \`grid\` give a technical
+  one; \`mark\` repeats the product's symbol (\`opts.mark\`, the SVG markup you drew for the logo,
+  in a 100x100 box), the brand pattern of the close.
+- The kit keeps every texture quiet (at most 6 % for the mark, 10 % for the others) and its motif
+  large enough not to shimmer. Fade it in and out with the layer's opacity at a turn, and drift
+  it slowly with \`backgroundPosition\` from \`t\` if it should feel alive.
+- Text under 40 px over a texture sits on a solid panel; the check names any that does not.
+
 ## 4. Type
 
 - Display: Schibsted Grotesk, weight 500, tracking -0.035em, line height 1.04, 112 px for
