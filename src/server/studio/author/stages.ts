@@ -100,6 +100,9 @@ const STILL_SECONDS = 0.25
 const CLOSING_HOLD_SHARE = 0.15
 const CLOSING_HOLD_MAX_SECONDS = 3
 
+/** The longest change, in seconds, that still leaves two stretches of stillness one hold: two frames. */
+const HOLD_BREAK_SECONDS = 2 / 60
+
 /**
  * The stretches where nothing moves, measured at {@link STILL_SECONDS}, that start before the
  * closing hold of a film `seconds` long: {@link CLOSING_HOLD_SHARE} of it, 3 s at most.
@@ -109,7 +112,14 @@ export function stillProblems(
   seconds: number,
 ): string[] {
   const closing = seconds - Math.min(CLOSING_HOLD_MAX_SECONDS, seconds * CLOSING_HOLD_SHARE)
-  return frozen
+  // A hold that one changed frame breaks in two still reads as one hold.
+  const holds: { start: number; end: number }[] = []
+  for (const span of [...frozen].sort((a, b) => a.start - b.start)) {
+    const last = holds.at(-1)
+    if (last && span.start - last.end <= HOLD_BREAK_SECONDS) last.end = Math.max(last.end, span.end)
+    else holds.push({ ...span })
+  }
+  return holds
     .filter((span) => span.start < closing)
     .map(
       (span) =>

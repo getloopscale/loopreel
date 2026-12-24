@@ -109,6 +109,21 @@ describe('stretches where nothing moves', () => {
     ])
   })
 
+  it('names a hold broken by a single changed frame as one stretch', () => {
+    // As measured on a delivered film: one frame changes at 14.42 s inside a 0.6 s hold.
+    expect(
+      stillProblems(
+        [
+          { start: 14.1, end: 14.42 },
+          { start: 14.42, end: 14.7 },
+        ],
+        45,
+      ),
+    ).toEqual([
+      'nothing moves from 14.10 s to 14.70 s; keep something moving through a hold (a slow drift of the camera or the subject) or cut sooner',
+    ])
+  })
+
   it('lets a short film hold its closing frame for 15 % of its length', () => {
     expect(stillProblems([{ start: 3.5, end: Number.POSITIVE_INFINITY }], 4)).toEqual([])
     expect(stillProblems([{ start: 3.3, end: Number.POSITIVE_INFINITY }], 4)).toHaveLength(1)
