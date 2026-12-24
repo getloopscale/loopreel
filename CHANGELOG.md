@@ -23,6 +23,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
+- The creative director fails a script or a film that would still make sense with a rival's name in place of the product's (#50)
 - The studio runs on `loopzero-ui` 0.12: menus, dialogs and fields show a visible keyboard focus and meet AA contrast
 
 ### Fixed
