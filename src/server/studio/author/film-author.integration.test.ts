@@ -26,10 +26,12 @@ async function startedFolder(): Promise<string> {
 }
 
 describe('the film author folder', () => {
-  it('starts from a page the renderer accepts in both languages', async () => {
+  it('starts from a page the renderer accepts in both languages, still to be animated', async () => {
     const dir = await startedFolder()
     const check = await checkFilm(dir, LIMITS)
-    expect(check.problems).toEqual([])
+    // The starting page holds its one window still after it lands: the author animates the film.
+    expect(check.problems.length).toBeGreaterThan(0)
+    for (const problem of check.problems) expect(problem).toMatch(/^en-US: nothing moves from /)
     expect(check.duration).toBe(40)
   }, 300_000)
 
@@ -293,6 +295,27 @@ describe('the product check of a film', () => {
     const check = await checkFilm(dir, LIMITS)
 
     expect(check.problems.join('\n')).toMatch(/declare window\.FILM\.bpm/)
+  }, 300_000)
+
+  it('names a stretch of the page where nothing moves, before it is rendered', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    // The window slides 30 px a second the whole film, and the page draws 10 s for every instant
+    // from 10 s to 12 s: two seconds where nothing moves.
+    await writeFile(
+      page,
+      html
+        .replace('function seek(t) {', 'function seek(t) {\n          if (t > 10 && t < 12) t = 10')
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n          tf($('win'), `translateX(${30 * t}px)`)",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/en-US: nothing moves from 10\.\d+ s to 1[12]\.\d+ s/)
   }, 300_000)
 
   it('names a film whose first frame is blank, since players show it before play', async () => {

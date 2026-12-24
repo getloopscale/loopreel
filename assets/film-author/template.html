@@ -145,6 +145,7 @@
           // The first frame is already composed: players show it before play, so the opening line
           // is in place at 0 s (its words rose before the film starts) and nothing fades from black.
           L.l1(t, -1.5, 4.2)
+          tf($('l1'), `translateX(${-12 * t}px)`) // the line drifts while it holds
           op($('black'), ioc(seg(t, DUR - 0.6, DUR - 0.05)))
         }
         // Sound cues: one for each thing on screen that would make a sound, at the instant it

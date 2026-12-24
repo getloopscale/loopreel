@@ -73,7 +73,9 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 
 - Nothing stands fully still for 15 frames (0.25 s) except the closing hold (15 % of the film,
   3 s at most), and still frames make up at most 10 % of the film: during a read the camera keeps
-  creeping 2 to 5 % in zoom.
+  creeping 2 to 5 % in zoom. A creep over a flat surface must still be seen: about 30 px a second.
+  check_film draws the page ten times a second and names each stretch where nothing moves, as the
+  rendered film's floor will.
 - The creative director judges the storyboard from the frame at the middle of each beat, and the
   finished film from four frames of each beat: just before and just after the join into it, its
   middle and near its end. Finish each beat's action in its first half, so the middle frame

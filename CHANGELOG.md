@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The film author's check draws the page ten times a second and names each stretch of 15 frames or more where nothing moves, with the floor's own threshold and rule, so the author fixes a hold before the film is rendered. The floor's message asks for about 30 px a second of movement on a flat surface (#46)
 - A film is cut to a tempo it declares in `window.FILM.bpm`, 96 to 132. The score is composed at it and fitted so a beat falls on every multiple of 60 / BPM seconds: measured, stretched by at most 6 % and cut at its start. The author's check asks every film for a tempo and names a whoosh, pop or success more than 1.5 frames off its beat (#44)
 - The finishing stage names every stretch of 15 frames or more where nothing moves, except the closing hold of 15 % of the film, 3 s at most. It replaces the 1.5 s rule (#39)
 - The finishing stage names a frame of a delivered film that shows or moves something for that frame alone, while the frames around it hold still. `framePops` in `@loopreel/render` lists those frames (#37)

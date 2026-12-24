@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { access, appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -31,6 +32,13 @@ import { FILM_AUTHOR_CRAFT } from './craft'
 import { asData } from '../team/notes'
 import { CueError, cuesOf, tempoOf, type Cue, type SoundKind } from '../sound/cues'
 import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
+import {
+  FREEZE_NOISE,
+  frozenSpans,
+  STILL_SECONDS,
+  stillProblems,
+  type Span,
+} from '../director/floor'
 
 const run = promisify(execFile)
 
@@ -252,6 +260,31 @@ function cueProblems(
   return problems
 }
 
+/**
+ * How many frames a second the page is drawn at to find where nothing moves: enough that a hold of
+ * {@link STILL_SECONDS} spans two of them. Measured on a delivered film, it finds the holds the
+ * rendered film's floor names.
+ */
+const HOLD_SAMPLE_FPS = 10
+
+/** The stretches of the page where nothing moves, measured as the floor measures the rendered film. */
+async function stillSpans(film: OpenFilm): Promise<Span[]> {
+  const dir = await mkdtemp(join(tmpdir(), 'holds-'))
+  try {
+    const count = Math.floor(film.duration * HOLD_SAMPLE_FPS)
+    for (let i = 0; i <= count; i++)
+      await writeFile(
+        join(dir, `f-${String(i).padStart(5, '0')}.png`),
+        await film.frame(i / HOLD_SAMPLE_FPS),
+      )
+    // prettier-ignore
+    const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostats', '-nostdin', '-framerate', String(HOLD_SAMPLE_FPS), '-i', join(dir, 'f-%05d.png'), '-vf', `freezedetect=n=${FREEZE_NOISE}:d=${STILL_SECONDS}`, '-f', 'null', '-'])
+    return frozenSpans(stderr)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
 /** How many instants, spread over the film, the seek check draws in both directions. */
 const SEEK_PROBES = 8
 
@@ -311,6 +344,10 @@ export async function checkFilm(
         problems.push(
           `${language}: the first frame is blank; players show it before play, so open on the first composed frame and fade only at the end`,
         )
+      // Motion is the same in both languages, so the first one is measured.
+      if (piece.moving && language === FILM_LANGUAGES[0])
+        for (const problem of stillProblems(await stillSpans(film), film.duration))
+          problems.push(`${language}: ${problem}`)
       const reading = await readingProblems(film, language, piece.moving)
       problems.push(...reading.problems)
       problems.push(...(await contrastProblems(film, language, reading.moments)))
