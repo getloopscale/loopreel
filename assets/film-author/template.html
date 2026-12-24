@@ -112,7 +112,7 @@
     <script src="kit.js"></script>
     <script>
       {
-        const { $, seg, ioc, col, track, op, tf, words } = Film
+        const { $, seg, ioc, col, camera, op, tf, words } = Film
         const DUR = 40
         // The tempo the film is cut to: the score is laid on it, a beat every 60 / BPM s (0.5 s at 120).
         const BPM = 120
@@ -128,7 +128,7 @@
         for (const [id, html] of Object.entries(COPY)) $(id).innerHTML = html
         const L = { l1: words('l1') }
         // Camera keys: [t, x, y, ln(zoom), roll]; x and y are the world point at frame centre.
-        const cam = track([
+        const cam = camera([
           [0, 860, 490, Math.log(0.9), 0],
           [6, 860, 490, Math.log(1.0), 0],
         ])

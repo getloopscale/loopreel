@@ -18,8 +18,10 @@ the story you receive are locked, and you turn them into picture.
   from \`t\` alone, \`Film.start(seek, DUR, CUES, { bpm: BPM })\` sets \`window.READY\`.
   The renderer adds motion blur itself and keeps fast text sharp: draw each instant exactly at
   \`t\`, never round or hold \`t\` to a coarser step, and never fake blur with offset copies.
-- \`kit.js\`: maths, eases, spring, colour mix, \`track\` (camera keyframes through a monotone
-  cubic), \`words\` (line reveal), \`typed\`, \`start\`. Read it once before you write.
+- \`kit.js\`: maths, eases, colour mix, \`camera\` (camera keyframes through a monotone cubic
+  that keeps a dive on its target), \`track\` (the same for any other value), motion in seconds
+  (\`settle\`, \`carry\`, \`spring\`, \`steps\`, \`drift\`), \`hash\` and \`noise\` for particles,
+  \`words\` (line reveal), \`typed\`, \`start\`. Read it once before you write.
 - \`fonts/\`: Schibsted Grotesk (display) and Inter (text), SIL OFL 1.1.
 - One page serves both languages. The renderer opens it with \`?lang=en-US\` and \`?lang=pt-BR\`;
   every line the viewer reads comes from the \`COPY\` table, and timing, camera and layout are
@@ -147,9 +149,11 @@ Rules taken from it:
 - All surfaces live in one coordinate space (\`#world\`): the app window at the origin
   (1720x980), the phone 1200 px to the right of it. Nothing is a separate "slide".
 - The camera is a keyframed track of \`[t, x, y, ln(zoom), roll]\` through a monotone cubic
-  (\`Film.track\`), applied as
+  (\`Film.camera\`), applied as
   \`translate(960px,540px) rotate(roll) scale(zoom) translate(-x,-y)\`. Continuous velocity
-  means no jolt at keyframes; zoom keyed in log space means pushes feel even.
+  means no jolt at keyframes; zoom keyed in log space means pushes feel even. Where the zoom
+  changes, \`camera\` moves x and y with 1 / zoom: key the start and end so the target sits on the
+  same pixel in both, and it stays on that pixel through the dive instead of swooping past.
 - Moves used, all on that one track: an opening on the phone at 4.3x with a small roll
   (-5 degrees) that settles to 0 while pulling back to 1.3x; a pan along the calendar at
   about 2.2x following the cards as they appear; a pull back to 0.8x to show the whole
@@ -213,8 +217,18 @@ repaints the ground's background, which would wipe a texture set on it):
 
 ## 6. Motion vocabulary
 
-- Entrances: spring (\`Film.spr\`) with scale from 0.6 to 1 for items that pop; quartic out
+- Entrances: spring with scale from 0.6 to 1 for items that pop, \`Film.spring(t, start,
+  seconds, overshoot)\`, given in seconds and the overshoot you want (0.1 is 10 %); quartic out
   for text; cubic in-out for objects travelling.
+- Settles are half-lives: \`Film.settle(t, start, halfLife)\` covers half the way left every
+  \`halfLife\` seconds (0.15 to 0.3 s reads as quick and calm).
+- A cut carries the speed: when a move crosses a cut, the shot after it starts at the speed the
+  last one had, \`Film.carry(t, at, speed, halfLife)\` in px from the cut, so the eye keeps going.
+- A mascot or hand-drawn element may hold its poses on twelfths of a second,
+  \`Film.steps(t)\`; the camera and the interface never do.
+- Through a hold, \`Film.drift(t, start)\` adds 30 px a second, the least the floor sees as motion.
+- Particles (dust, confetti, sparks) are placed and moved by \`Film.hash(i, seed)\` and
+  \`Film.noise(x, seed)\`, never \`Math.random\`, so every frame seeks.
 - A travelling object lifts while it moves: its shadow and scale grow with \`sin(pi * u)\`
   and settle on arrival; it changes size and radius as it travels, and its details
   cross-fade so it arrives already in its new form.

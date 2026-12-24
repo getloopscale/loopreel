@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The film kit's `camera` keeps the target of a dive on its pixel while the zoom changes, and the kit adds motion in seconds (`settle`, `carry`, `spring`, `steps`, `drift`) and `hash` and `noise` for particles that seek (#49)
 - Each film with sound effects is also delivered without its score, every effect as loud as in the mixed film, for an editor or a platform that lays its own music; the video page offers it as "Download without music" (#48)
 - The film author's check names a second `success` cue and any cue in the closing hold, so the result sound plays once and the ending carries the score alone (#47)
 - The film author's check draws the page ten times a second and names each stretch of 15 frames or more where nothing moves, with the floor's own threshold and rule, so the author fixes a hold before the film is rendered. The floor's message asks for about 30 px a second of movement on a flat surface (#46)
