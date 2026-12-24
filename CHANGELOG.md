@@ -23,6 +23,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- Under the autopilot, a film that fails the floor goes back to its author with the measured problems as the revision notes, instead of waiting for the owner. The owner still decides when the autopilot is off and on the review after the last revision (#45)
 - Each sound effect lands on its cue: an impact such as a pop or a whoosh is loudest on the cue instead of up to 181 ms after it, and a sound that runs on starts there. Each effect is set 7 dB over the score heard with it, the result sound 12 dB, instead of at its own level, which left effects from 22 dB under to 33 dB over the music (#43)
 - A video no longer fails when the film author works past 30 minutes: the stretch a job may run between two gates now covers the author's 150 minutes and 30 more for the stills or the render (#42)
 - The film author is told which frames the creative director judges, the middle of each beat at the storyboard and four frames per beat at the film, and to finish each beat's action in its first half; its stillness rule now matches the finishing stage's 15 frames (#41)
