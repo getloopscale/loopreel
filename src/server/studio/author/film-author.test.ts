@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   offBeatProblems,
+  soundRuleProblems,
   boxContrast,
   lineMoments,
   neededContrast,
@@ -140,5 +141,34 @@ describe('the beat the big moments of a film land on', () => {
     ]
 
     expect(offBeatProblems(cues, 120, 'en-US')).toEqual([])
+  })
+})
+
+describe('the rules of the sound of a film', () => {
+  it('keeps one result sound and a closing hold with only the score', () => {
+    const cues = [
+      { t: 2, sound: 'whoosh' as const },
+      { t: 30, sound: 'success' as const },
+      { t: 41.9, sound: 'pop' as const },
+    ]
+
+    expect(soundRuleProblems(cues, 45, 'en-US')).toEqual([])
+  })
+
+  it('names a second result sound, since the result happens once', () => {
+    const cues = [
+      { t: 20, sound: 'success' as const },
+      { t: 30, sound: 'success' as const },
+    ]
+
+    expect(soundRuleProblems(cues, 45, 'en-US')).toEqual([
+      'en-US: the film plays success 2 times (at 20.00 s, 30.00 s); keep it for the one result the film builds to and give the others pop or toggle',
+    ])
+  })
+
+  it('names a cue in the closing hold, which carries the score alone', () => {
+    expect(soundRuleProblems([{ t: 43, sound: 'click' as const }], 45, 'en-US')).toEqual([
+      'en-US: the click at 43.00 s plays in the closing hold, from 42.00 s; the ending carries the score alone, so move the action before it',
+    ])
   })
 })

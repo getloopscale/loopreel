@@ -28,7 +28,7 @@ const PAGE = `<!DOCTYPE html><html><body style="margin:0;width:1920px;height:108
 <script>
 const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
 document.getElementById('line').textContent = lang === 'pt-BR' ? 'Uma linha' : 'One line';
-window.FILM = { duration: 4, fps: 60, bpm: 120, cues: [0.4, 1, 1.6, 2.2, 2.8, 3.4].map((t) => ({ t, sound: 'click' })) };
+window.FILM = { duration: 4, fps: 60, bpm: 120, cues: [0.4, 1, 1.6, 2.2, 2.8, 3.2].map((t) => ({ t, sound: 'click' })) };
 window.seek = t => { document.getElementById('win').style.left = (100 + t * 120) + 'px'; };
 window.seek(0); window.READY = true;
 </script></body></html>`

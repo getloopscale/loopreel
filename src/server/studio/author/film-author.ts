@@ -33,6 +33,7 @@ import { asData } from '../team/notes'
 import { CueError, cuesOf, tempoOf, type Cue, type SoundKind } from '../sound/cues'
 import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
 import {
+  closingHoldStart,
   FREEZE_NOISE,
   frozenSpans,
   STILL_SECONDS,
@@ -213,6 +214,29 @@ const BEAT_SOUNDS: readonly SoundKind[] = ['whoosh', 'pop', 'success']
 /** How far from a beat a big moment may land, in seconds: a frame and a half at 60 fps. */
 const BEAT_TOLERANCE_SECONDS = 1.5 / 60
 
+/**
+ * The rules of the sound around the cues: `success` marks the one result the film builds to, and
+ * the closing hold carries the score alone.
+ */
+export function soundRuleProblems(
+  cues: readonly Cue[],
+  duration: number,
+  language: string,
+): string[] {
+  const problems: string[] = []
+  const results = cues.filter((cue) => cue.sound === 'success')
+  if (results.length > 1)
+    problems.push(
+      `${language}: the film plays success ${results.length} times (at ${results.map((cue) => `${cue.t.toFixed(2)} s`).join(', ')}); keep it for the one result the film builds to and give the others pop or toggle`,
+    )
+  const closing = closingHoldStart(duration)
+  for (const cue of cues.filter((c) => c.t >= closing))
+    problems.push(
+      `${language}: the ${cue.sound} at ${cue.t.toFixed(2)} s plays in the closing hold, from ${closing.toFixed(2)} s; the ending carries the score alone, so move the action before it`,
+    )
+  return problems
+}
+
 /** Each big moment of `cues` more than {@link BEAT_TOLERANCE_SECONDS} off a beat of `bpm`. */
 export function offBeatProblems(cues: readonly Cue[], bpm: number, language: string): string[] {
   const beat = 60 / bpm
@@ -241,7 +265,7 @@ function cueProblems(
     if (error instanceof CueError) return [`${language}: ${error.message}`]
     throw error
   }
-  const problems: string[] = []
+  const problems: string[] = soundRuleProblems(cues, duration, language)
   if (cues.length < MIN_CUES)
     problems.push(
       `${language}: the page declares ${cues.length} sound cues; at least ${MIN_CUES}, one for each click, keystroke run, card landing or notification on screen`,
