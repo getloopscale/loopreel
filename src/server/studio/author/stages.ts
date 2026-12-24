@@ -13,18 +13,24 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { formatOf, isCarousel, VIDEO_LANGUAGES } from '../../../shared/video'
 import {
   authoredStills,
+  AUTHORED_FPS,
+  framePops,
   measureAuthoredFilm,
   openAuthoredFilm,
+  sceneJumps,
   renderAuthoredFilm,
   stillsToPdf,
 } from '@loopreel/render'
-import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
-import { floorProblems, measureFilm } from '../director/floor'
+import { CueError, cuesOf, effectsTrack, tempoOf, type Cue, type SoundKind } from '../sound/cues'
+import { floorProblems, measureFilm, STILL_SECONDS, stillProblems } from '../director/floor'
+import { lessonLines, lessonsAt } from '../director/lessons'
 import { z } from 'zod'
 
 import { mixScore } from '../composer/ace-step'
+import { fitScoreToTempo, MAX_STRETCH } from '../composer/tempo'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
 import { videoDirOf } from '../../platform/video-files'
+import { stripAt } from '../../methods/storyboard/frames'
 import {
   carouselPiece,
   checkFilm,
@@ -44,9 +50,51 @@ export const AUTHORED_DIR = 'authored'
 /** Seconds of music past the film's end, so the fade out never runs out of score. */
 const SCORE_TAIL_SECONDS = 2
 /** The still-time limits measured on Anthropic's launch films: at most 10 %, no stretch over 1.5 s. */
-const STILL_SHARE_MAX = 0.1
-const LONGEST_STILL_MAX = 1.5
+/**
+ * What a full decode of a delivered film says is wrong with the file itself: decode errors, or a
+ * frame count off from its length at `fps` by more than one, which a lost or doubled segment
+ * leaves when the parallel render is joined.
+ */
+export function fileProblems(
+  measure: { seconds: number; frames: number; decodeErrors: string },
+  fps: number,
+): string[] {
+  const problems: string[] = []
+  if (measure.decodeErrors)
+    problems.push(`the file does not decode cleanly: ${measure.decodeErrors.slice(0, 200)}`)
+  const expected = Math.round(measure.seconds * fps)
+  if (Math.abs(measure.frames - expected) > 1)
+    problems.push(
+      `the picture has ${measure.frames} frames where ${measure.seconds.toFixed(2)} s at ${fps} fps has ${expected}; a part of the render was lost or doubled`,
+    )
+  return problems
+}
 
+/** A jump this close to a sound cue lands on it. */
+const JUMP_ON_CUE_SECONDS = 0.05
+
+/**
+ * The jumps of the whole picture that land on no sound cue: in one continuous world a hard cut is
+ * the exception, and when one comes it lands on a beat the sound marks.
+ */
+export function jumpProblems(jumps: readonly number[], cues: readonly Cue[]): string[] {
+  return jumps
+    .filter((at) => !cues.some((cue) => Math.abs(cue.t - at) <= JUMP_ON_CUE_SECONDS))
+    .map(
+      (at) =>
+        `the whole picture jumps at ${at.toFixed(2)} s with no sound cue there; carry the subject across the change, or cut on a cue`,
+    )
+}
+
+/** The frames, numbered at `fps`, that show something for one frame alone, named with their time. */
+export function popProblems(pops: readonly number[], fps: number): string[] {
+  return pops.map(
+    (frame) =>
+      `one frame at ${(frame / fps).toFixed(2)} s differs from both frames around it while they match; show or move it over more than one frame`,
+  )
+}
+
+const STILL_SHARE_MAX = 0.1
 export class AuthoredStageError extends Error {
   override name = 'AuthoredStageError'
 }
@@ -118,10 +166,14 @@ export type AuthoredServices = {
     seconds: number
     beats: AuthoredFilm['beats']
     authorNotes: string
+    /** The tempo the film is cut to, when the page declares one. */
+    bpm?: number
     signal?: AbortSignal
   }) => Promise<string>
   /** Where each video's files go. */
   videoDir?: string
+  /** Where the lessons the director left are read; left out, the author gets none. */
+  lessonsFile?: string
   limits?: FilmLimits
   /** Browser workers per render on this machine. */
   workers?: number
@@ -144,6 +196,25 @@ export type RenderPictures = (
 const middle = (beat: { start: number; end: number }) =>
   Number(((beat.start + beat.end) / 2).toFixed(2))
 
+/** How far from the join into a beat its first two frames of review sit. */
+const JOIN_SIDE_SECONDS = 0.2
+/** How far before the end of a beat its last frame of review sits. */
+const BEAT_END_SECONDS = 0.25
+
+/**
+ * The four instants the director sees of a beat, in one picture: just before and just after the
+ * join into it, so a cut or a carried object shows, then the beat settled and near its end.
+ */
+export function beatStripTimes(beat: { start: number; end: number }): number[] {
+  const at = (t: number) => Number(t.toFixed(2))
+  return [
+    at(Math.max(0, beat.start - JOIN_SIDE_SECONDS)),
+    at(beat.start + JOIN_SIDE_SECONDS),
+    middle(beat),
+    at(beat.end - BEAT_END_SECONDS),
+  ]
+}
+
 /** Writes the film with the author and takes a still of each beat in each language. */
 export async function authorFilmStage(
   services: AuthoredServices,
@@ -152,9 +223,12 @@ export async function authorFilmStage(
 ): Promise<Authored> {
   const videoDir = videoDirOf(state.request.videoId, services.videoDir)
   const dir = join(videoDir, AUTHORED_DIR)
+  const lessons = services.lessonsFile
+    ? await lessonsAt(services.lessonsFile, ['approve-storyboard', 'approve-film'])
+    : []
   const film = await services.write({
     dir,
-    brief: authorBriefOf(state),
+    brief: [authorBriefOf(state), ...lessonLines(lessons)].join('\n\n'),
     piece: pieceOf(state.request),
     ...(services.limits ? { limits: services.limits } : {}),
     ...(ctx?.signal ? { signal: ctx.signal } : {}),
@@ -180,16 +254,10 @@ export async function authorFilmStage(
 }
 
 /**
- * The effects track of each language, from the cues its page declares, in `dir`. A page whose cues
- * cannot be played gets no track: the page's own check names its cues as a problem.
+ * The sound cues the page declares in each language. A page whose cues cannot be played gives
+ * none: the page's own check names its cues as a problem.
  */
-async function effectTracks(
-  page: string,
-  dir: string,
-  seconds: number,
-  sounds: NonNullable<AuthoredServices['sounds']>,
-  signal?: AbortSignal,
-): Promise<Record<string, string>> {
+async function pageCues(page: string): Promise<Record<string, Cue[]>> {
   const cues: Record<string, Cue[]> = {}
   for (const language of VIDEO_LANGUAGES) {
     const film = await openAuthoredFilm(page, language)
@@ -197,10 +265,39 @@ async function effectTracks(
       cues[language] = cuesOf(await film.evaluate('window.FILM.cues'), film.duration)
     } catch (error) {
       if (!(error instanceof CueError)) throw error
+      cues[language] = []
     } finally {
       await film.close()
     }
   }
+  return cues
+}
+
+/**
+ * The tempo the page declares in `window.FILM.bpm`, or undefined. A page whose tempo cannot be
+ * used gives none: the page's own check names it as a problem.
+ */
+async function pageTempo(page: string): Promise<number | undefined> {
+  const film = await openAuthoredFilm(page, VIDEO_LANGUAGES[0])
+  try {
+    return tempoOf(await film.evaluate('window.FILM.bpm'))
+  } catch (error) {
+    if (!(error instanceof CueError)) throw error
+    return undefined
+  } finally {
+    await film.close()
+  }
+}
+
+/** The effects track of each language, one sound at each of its cues, set over `score`. */
+async function effectTracks(
+  cues: Record<string, Cue[]>,
+  dir: string,
+  seconds: number,
+  score: string,
+  sounds: NonNullable<AuthoredServices['sounds']>,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
   const kinds = [...new Set(Object.values(cues).flatMap((list) => list.map((cue) => cue.sound)))]
   if (kinds.length === 0) return {}
   const files = await sounds(kinds.sort(), signal)
@@ -208,7 +305,7 @@ async function effectTracks(
   for (const [language, list] of Object.entries(cues)) {
     if (list.length === 0) continue
     const output = join(dir, `effects-${language}.wav`)
-    await effectsTrack({ cues: list, sounds: files, seconds, output })
+    await effectsTrack({ cues: list, sounds: files, seconds, output, bed: score })
     tracks[language] = output
   }
   return tracks
@@ -269,74 +366,82 @@ export async function finishAuthoredFilmStage(
         ...(services.workers ? { workers: services.workers } : {}),
       })
   const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
-  const score = join(dir, 'score.mp3')
+  const composed = join(dir, 'score.mp3')
+  const bpm = await pageTempo(page)
   const prompt = services.scoreBrief
     ? await keptScoreBrief(dir, services.scoreBrief, {
         productName: state.request.productName,
         seconds,
         beats: authored.beats,
         authorNotes: authored.music,
+        ...(bpm !== undefined ? { bpm } : {}),
         ...(ctx?.signal ? { signal: ctx.signal } : {}),
       })
     : authored.music
-  const order = JSON.stringify({ prompt, seconds })
+  const order = JSON.stringify({ prompt, seconds, ...(bpm !== undefined ? { bpm } : {}) })
   const kept = await readFile(join(dir, 'score-order.json'), 'utf8').catch(() => '')
   if (kept !== order) {
-    const audio = await services.compose(
-      prompt,
-      Math.ceil(seconds + SCORE_TAIL_SECONDS),
-      ctx?.signal,
-    )
-    await writeFile(score, audio)
+    // A track fitted to the film's tempo may be sped up and loses up to a beat at its start.
+    const length =
+      bpm === undefined
+        ? seconds + SCORE_TAIL_SECONDS
+        : seconds * (1 + MAX_STRETCH) + 60 / bpm + SCORE_TAIL_SECONDS
+    const audio = await services.compose(prompt, Math.ceil(length), ctx?.signal, bpm)
+    await writeFile(composed, audio)
     await writeFile(join(dir, 'score-order.json'), order)
   }
+  // On the page's tempo, the score is fitted so a beat falls on every multiple of the beat length.
+  const score = bpm === undefined ? composed : join(dir, 'score-fitted.wav')
+  if (bpm !== undefined) await fitScoreToTempo({ file: composed, bpm, seconds, output: score })
 
+  const cues = await pageCues(page)
   const effects = services.sounds
-    ? await effectTracks(page, dir, seconds, services.sounds, ctx?.signal)
+    ? await effectTracks(cues, dir, seconds, score, services.sounds, ctx?.signal)
     : {}
 
   const films: RenderResult['films'] = []
   const reviewed: FilmReview['films'] = []
   for (const language of VIDEO_LANGUAGES) {
     const output = join(dir, `film-${language}.mp4`)
+    const track = effects[language]
+    const withoutMusic = track ? join(dir, `film-${language}-without-music.mp4`) : undefined
     await mixScore({
       film: pictures[language] ?? '',
       score,
       output,
-      ...(effects[language] ? { effects: effects[language] } : {}),
+      ...(track ? { effects: track } : {}),
+      ...(withoutMusic ? { withoutMusic } : {}),
     })
     const still = await measureAuthoredFilm(output)
-    films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
-    for (const problem of floorProblems(await measureFilm(output), 1))
+    films.push({
+      language,
+      file: relative(videoDir, output),
+      seconds: still.seconds,
+      ...(withoutMusic ? { withoutMusic: relative(videoDir, withoutMusic) } : {}),
+    })
+    for (const problem of [
+      ...fileProblems(still, AUTHORED_FPS),
+      ...jumpProblems(await sceneJumps(output), cues[language] ?? []),
+      ...popProblems(await framePops(output), AUTHORED_FPS),
+    ])
+      problems.push(`${language}: ${problem}`)
+    const measure = await measureFilm(output, STILL_SECONDS)
+    for (const problem of [
+      ...floorProblems(measure, 1),
+      ...stillProblems(measure.frozen, still.seconds),
+    ])
       problems.push(`${language}: ${problem}`)
     if (still.stillShare > STILL_SHARE_MAX)
       problems.push(
         `${language}: the picture is still ${Math.round(still.stillShare * 100)} % of the film (at most ${STILL_SHARE_MAX * 100} %)`,
       )
-    if (still.longestStill > LONGEST_STILL_MAX)
-      problems.push(
-        `${language}: the picture sits still for ${still.longestStill.toFixed(1)} s at once (at most ${LONGEST_STILL_MAX} s)`,
-      )
-    // Written where the film gate looks for frames: review-<language>-<n>.jpg.
+    // Written where the film gate looks for frames: review-<language>-<n>.jpg, four frames each.
     const frames: FilmReview['films'][number]['frames'] = []
     for (const [chapter, beat] of authored.beats.entries()) {
-      const at = middle(beat)
+      const times = beatStripTimes(beat)
       const file = `review-${language}-${chapter + 1}.jpg`
-      await run('ffmpeg', [
-        '-v',
-        'error',
-        '-y',
-        '-ss',
-        String(at),
-        '-i',
-        output,
-        '-frames:v',
-        '1',
-        '-q:v',
-        '3',
-        join(videoDir, file),
-      ])
-      frames.push({ chapter, at, file })
+      await stripAt(output, times, join(videoDir, file))
+      frames.push({ chapter, at: middle(beat), file, times })
     }
     reviewed.push({ language, frames })
   }

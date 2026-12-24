@@ -5,6 +5,7 @@ import {
   parseMeasure,
   productShare,
   productShareProblem,
+  stillProblems,
   type FilmMeasure,
 } from './floor'
 
@@ -65,6 +66,12 @@ describe('floorProblems', () => {
     ])
   })
 
+  it('leaves a still stretch of 6 s or less to a finer check', () => {
+    const measure = { ...clean, frozen: [{ start: 10, end: 11 }] }
+
+    expect(floorProblems(measure, 0.8)).toEqual([])
+  })
+
   it('flags a sound track too quiet or peaking too high', () => {
     const measure = { ...clean, loudness: { integrated: -21.8, truePeak: -0.2 } }
 
@@ -117,5 +124,37 @@ describe('productShareProblem', () => {
     const measured = { ...sheet, productSeconds: [1, 5, 4, 7] }
     expect(productShare(timeline, measured)).toBeCloseTo(17 / 28)
     expect(productShareProblem(timeline, measured)?.chapter).toBe(0)
+  })
+})
+
+describe('stretches where nothing moves', () => {
+  it('names a stretch of 15 frames or more before the closing hold', () => {
+    expect(stillProblems([{ start: 10, end: 10.4 }], 45)).toEqual([
+      'nothing moves from 10.00 s to 10.40 s; keep something moving through a hold, about 30 px a second on a flat surface (a drift of the camera or the subject), or cut sooner',
+    ])
+  })
+
+  it('names a hold broken by a single changed frame as one stretch', () => {
+    // As measured on a delivered film: one frame changes at 14.42 s inside a 0.6 s hold.
+    expect(
+      stillProblems(
+        [
+          { start: 14.1, end: 14.42 },
+          { start: 14.42, end: 14.7 },
+        ],
+        45,
+      ),
+    ).toEqual([
+      'nothing moves from 14.10 s to 14.70 s; keep something moving through a hold, about 30 px a second on a flat surface (a drift of the camera or the subject), or cut sooner',
+    ])
+  })
+
+  it('lets a short film hold its closing frame for 15 % of its length', () => {
+    expect(stillProblems([{ start: 3.5, end: Number.POSITIVE_INFINITY }], 4)).toEqual([])
+    expect(stillProblems([{ start: 3.3, end: Number.POSITIVE_INFINITY }], 4)).toHaveLength(1)
+  })
+
+  it('lets the last 3 s hold still for the closing frame', () => {
+    expect(stillProblems([{ start: 42.9, end: Number.POSITIVE_INFINITY }], 45)).toEqual([])
   })
 })

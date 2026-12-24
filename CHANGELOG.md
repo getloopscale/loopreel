@@ -6,6 +6,42 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- A revision can carry a lesson, the rule its notes enforce in one sentence; the studio keeps the 20 newest in `.data/studio/lessons.json` and gives each to the specialists of its gate on later films (#52)
+- The scriptwriter weighs three storylines for the promise and writes the script for the one it chooses; the creative director sees all three and can send the script back for another (#51)
+- The film kit's `camera` keeps the target of a dive on its pixel while the zoom changes, and the kit adds motion in seconds (`settle`, `carry`, `spring`, `steps`, `drift`) and `hash` and `noise` for particles that seek (#49)
+- Each film with sound effects is also delivered without its score, every effect as loud as in the mixed film, for an editor or a platform that lays its own music; the video page offers it as "Download without music" (#48)
+- The film author's check names a second `success` cue and any cue in the closing hold, so the result sound plays once and the ending carries the score alone (#47)
+- The film author's check draws the page ten times a second and names each stretch of 15 frames or more where nothing moves, with the floor's own threshold and rule, so the author fixes a hold before the film is rendered. The floor's message asks for about 30 px a second of movement on a flat surface (#46)
+- A film is cut to a tempo it declares in `window.FILM.bpm`, 96 to 132. The score is composed at it and fitted so a beat falls on every multiple of 60 / BPM seconds: measured, stretched by at most 6 % and cut at its start. The author's check asks every film for a tempo and names a whoosh, pop or success more than 1.5 frames off its beat (#44)
+- The finishing stage names every stretch of 15 frames or more where nothing moves, except the closing hold of 15 % of the film, 3 s at most. It replaces the 1.5 s rule (#39)
+- The finishing stage names a frame of a delivered film that shows or moves something for that frame alone, while the frames around it hold still. `framePops` in `@loopreel/render` lists those frames (#37)
+- The finishing stage finds each instant the whole picture of a delivered film jumps at once and names the ones with no sound cue within 0.05 s. `sceneJumps` in `@loopreel/render` lists those instants (#34)
+- The finishing stage decodes each delivered film in full and names a decode error, or a frame count off from its length at 60 fps, which a lost or doubled render segment leaves. `measureAuthoredFilm` in `@loopreel/render` reports `frames` and `decodeErrors` (#33)
+- The film author's check names a story line under 2.6 % of the frame's short side, 28 px on a 1080 frame, so every line still reads on a phone (#32)
+- The film author's check measures how each story line stands out from the pixels really behind it: once per line, in the middle of its time on screen, the median WCAG contrast must reach 3:1 for a line 40 px tall or more and 4.5:1 below, and its darkest 15 % must reach 85 % of that. `@loopreel/render` can capture one region of a frame (#31)
+- The film author's check names a story line that leaves the screen before it can be read: from its first word, a line needs three quarters of 0.5 s plus 0.3 s a word, a line of one or two words 0.4 s, and the film's last line 2 s. The author's craft asks for the full time. Carousels, which are stills, are exempt (#30)
+
+### Changed
+
+- The creative director fails a script or a film that would still make sense with a rival's name in place of the product's (#50)
+- The studio runs on `loopzero-ui` 0.12: menus, dialogs and fields show a visible keyboard focus and meet AA contrast (#53)
+
+### Fixed
+
+- Under the autopilot, a film that fails the floor goes back to its author with the measured problems as the revision notes, instead of waiting for the owner. The owner still decides when the autopilot is off and on the review after the last revision (#45)
+- The finishing stage names a hold that one changed frame breaks in two as one stretch where nothing moves, instead of two (#45)
+- Each sound effect lands on its cue: an impact such as a pop or a whoosh is loudest on the cue instead of up to 181 ms after it, and a sound that runs on starts there. Each effect is set 7 dB over the score heard with it, the result sound 12 dB, instead of at its own level, which left effects from 22 dB under to 33 dB over the music (#43)
+- A video no longer fails when the film author works past 30 minutes: the stretch a job may run between two gates now covers the author's 150 minutes and 30 more for the stills or the render (#42)
+- The film author is told which frames the creative director judges, the middle of each beat at the storyboard and four frames per beat at the film, and to finish each beat's action in its first half; its stillness rule now matches the finishing stage's 15 frames (#41)
+- The creative director sees four frames of each beat of an authored film, across the join into it, as the film gate's criteria describe, instead of one still (#40)
+- `@loopreel/render` reads the frame means ffmpeg prints in exponent form, such as `1.73611e-05`, as the small numbers they are, so a hold no longer counts as movement or as a one-frame pop (#38)
+- The film author's seek check draws eight instants spread over the film backwards and then forwards, so a page whose picture depends on a stretch drawn earlier no longer passes (#36)
+- Every page `@loopreel/render` opens draws the same picture for an instant: `Math.random` gives one fixed sequence and `Date` stands at one instant, so a page that uses either at load no longer jumps where the segments of a parallel render meet (#35)
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

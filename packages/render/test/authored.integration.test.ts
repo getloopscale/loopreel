@@ -11,7 +11,9 @@ import {
   measureAuthoredFilm,
   openAuthoredFilm,
   paintCost,
+  framePops,
   renderAuthoredFilm,
+  sceneJumps,
   stillsToPdf,
 } from '../src'
 
@@ -68,6 +70,28 @@ describe('an authored film', () => {
     }
   }, 120_000)
 
+  it('captures one region of the frame at its own size', async () => {
+    const dir = await filmDir(page())
+
+    const film = await openAuthoredFilm(join(dir, 'index.html'))
+    try {
+      await film.frame(0)
+      const png = await film.capture({ x: 0, y: 440, width: 200, height: 100 })
+      const pixel = join(dir, 'pixel.rgb')
+      await writeFile(join(dir, 'region.png'), png)
+      // prettier-ignore
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'region.png'), '-vf', 'crop=1:1:100:50', '-f', 'rawvideo', '-pix_fmt', 'rgb24', pixel])
+
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+        width: 200,
+        height: 100,
+      })
+      expect([...(await readFile(pixel))]).toEqual([255, 106, 61])
+    } finally {
+      await film.close()
+    }
+  }, 120_000)
+
   it('draws a page that declares no size at 1920x1080', async () => {
     const dir = await filmDir(page())
 
@@ -102,6 +126,23 @@ describe('an authored film', () => {
     } finally {
       await film.close()
     }
+  }, 120_000)
+
+  it('draws the same picture in every page it opens, chance and clock included', async () => {
+    const dir = await filmDir(
+      page().replace(
+        'window.FILM = {',
+        "document.getElementById('box').style.top = Math.round(Math.random() * 600) + 'px';\n" +
+          "document.getElementById('box').style.width = (100 + (Date.now() % 997)) + 'px';\nwindow.FILM = {",
+      ),
+    )
+
+    const first = await openAuthoredFilm(join(dir, 'index.html'))
+    const firstFrame = await first.frame(1).finally(() => first.close())
+    const second = await openAuthoredFilm(join(dir, 'index.html'))
+    const secondFrame = await second.frame(1).finally(() => second.close())
+
+    expect(secondFrame.equals(firstFrame)).toBe(true)
   }, 120_000)
 
   it('opens in the language it is asked for', async () => {
@@ -380,6 +421,69 @@ window.seek(0); window.READY = true;
     expect((await readFile(output)).length).toBeGreaterThan(0)
   }, 300_000)
 
+  it('finds the instant a film cuts from one picture to another', async () => {
+    const dir = await filmDir(
+      page().replace(
+        'window.seek = t => {',
+        "window.seek = t => { document.body.style.background = t < 1 ? '#101010' : '#f0f0f0';",
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    const jumps = await sceneJumps(output)
+
+    expect(jumps).toHaveLength(1)
+    expect(jumps[0]).toBeCloseTo(1, 1)
+  }, 300_000)
+
+  it('finds no cut in a film that only moves', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await sceneJumps(output)).toEqual([])
+  }, 300_000)
+
+  it('finds a frame where a shape shows for that frame alone', async () => {
+    const dir = await filmDir(
+      page()
+        .replace(
+          '<script>',
+          '<div id="flash" style="position:absolute;top:0;left:0;width:1920px;height:300px;background:#fff;opacity:0"></div>\n<script>',
+        )
+        .replace(
+          'window.seek = t => {',
+          "window.seek = t => { document.getElementById('flash').style.opacity = Math.round(t * 60) === 60 ? '1' : '0';",
+        ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([60])
+  }, 300_000)
+
+  it('finds no pop in a film that only moves', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([])
+  }, 300_000)
+
+  it('counts every frame of a rendered film and finds no decode error', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    const measure = await measureAuthoredFilm(output)
+
+    expect({ frames: measure.frames, decodeErrors: measure.decodeErrors }).toEqual({
+      frames: 120,
+      decodeErrors: '',
+    })
+  }, 300_000)
+
   it('times how long a frame takes to paint, with and without filters', async () => {
     const plain = await filmDir(page())
     const blurred = await filmDir(
@@ -409,6 +513,19 @@ window.seek(0); window.READY = true;
     const measure = await measureAuthoredFilm(output)
     expect(measure.stillShare).toBe(1)
     expect(measure.longestStill).toBeGreaterThanOrEqual(2.6)
+  }, 300_000)
+
+  it('finds no pop in a film that holds still between moves', async () => {
+    const dir = await filmDir(
+      page().replace(
+        "window.seek = t => { document.getElementById('box').style.left = (t / 2) * 1720 + 'px'; };",
+        "window.seek = t => { const u = t < 0.5 ? t : t < 1.5 ? 0.5 : t - 1; document.getElementById('box').style.left = u * 860 + 'px'; };",
+      ),
+    )
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    expect(await framePops(output)).toEqual([])
   }, 300_000)
 
   it('counts a black stretch inside the film but not a fade at its ends', async () => {

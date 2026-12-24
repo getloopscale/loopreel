@@ -55,6 +55,66 @@
     }
   }
 
+  // The camera of the film: keys [t, x, y, Math.log(zoom), roll] as in track, but where the zoom
+  // changes, x and y move with 1 / zoom, so the world point that sits on the same pixel in both
+  // keys stays on that pixel all through the move: a dive lands on its target instead of swooping.
+  function camera(keys) {
+    const plain = track(keys)
+    return (t) => {
+      const v = plain(t)
+      if (t <= keys[0][0] || t >= keys[keys.length - 1][0]) return v
+      let i = 0
+      while (t >= keys[i + 1][0]) i++
+      const a = keys[i],
+        b = keys[i + 1]
+      if (Math.abs(b[3] - a[3]) < 1e-9) return v
+      const p = (Math.exp(-v[2]) - Math.exp(-a[3])) / (Math.exp(-b[3]) - Math.exp(-a[3]))
+      return [mix(a[1], b[1], p), mix(a[2], b[2], p), v[2], v[3]]
+    }
+  }
+
+  // Motion in seconds. settle: 0 before start, then half the way left every halfLife seconds.
+  const settle = (t, start, halfLife) =>
+    t <= start ? 0 : 1 - Math.pow(0.5, (t - start) / halfLife)
+  // A cut that carries the speed: the shot after a cut at `at` starts moving at `speed` (px per
+  // second, the speed the last shot had) and eases off with halfLife, so the eye keeps its motion.
+  const carry = (t, at, speed, halfLife) =>
+    t <= at ? 0 : ((speed * halfLife) / Math.LN2) * (1 - Math.pow(0.5, (t - at) / halfLife))
+  // A spring from 0 to 1 that starts at `start`, overshoots by `overshoot` (0.12 is 12 %) once and
+  // stays within 2 % of 1 after `seconds`.
+  function spring(t, start, seconds, overshoot = 0.1) {
+    if (!(overshoot > 0 && overshoot < 1))
+      throw new Error(`spring overshoot is ${overshoot}; it is above 0 and under 1`)
+    if (t <= start) return 0
+    const l = Math.log(overshoot),
+      zeta = -l / Math.sqrt(Math.PI * Math.PI + l * l),
+      root = Math.sqrt(1 - zeta * zeta),
+      omega = -Math.log(0.02 * root) / (zeta * seconds),
+      x = t - start
+    return (
+      1 -
+      Math.exp(-zeta * omega * x) *
+        (Math.cos(omega * root * x) + (zeta / root) * Math.sin(omega * root * x))
+    )
+  }
+  // Poses held on steps of 1 / fps seconds, 12 a second by default: a hand-animated feel.
+  const steps = (t, fps = 12) => Math.floor(t * fps + 1e-9) / fps
+  // Through a hold, a drift of `speed` px a second from `start`: 30 px a second on a flat surface is
+  // the least the floor sees as motion.
+  const drift = (t, start, speed = 30) => Math.max(0, t - start) * speed
+  // A number in [0, 1) for each whole i and seed, always the same: particles placed by hash seek.
+  const hash = (i, seed = 0) => {
+    const x = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453123
+    return x - Math.floor(x)
+  }
+  // Smooth noise in [-1, 1] along x, made of hashes at whole numbers: a wander that seeks.
+  const noise = (x, seed = 0) => {
+    const i = Math.floor(x),
+      f = x - i,
+      u = f * f * (3 - 2 * f)
+    return 2 * mix(hash(i, seed), hash(i + 1, seed), u) - 1
+  }
+
   const op = (e, v) => {
     e.style.opacity = v
     e.style.visibility = v <= 0.001 ? 'hidden' : 'visible'
@@ -159,14 +219,14 @@
     el.style.maskComposite = 'exclude'
   }
 
-  // Player: fits the stage (1920x1080 unless `size` says otherwise) to the window, plays and
+  // Player: fits the stage (1920x1080 unless `options` says otherwise) to the window, plays and
   // loops, and exposes the render contract: window.film {duration, seek, play, pause},
-  // window.seek, window.FILM {duration, fps: 60, cues, width, height} and window.READY once fonts
-  // are loaded; cues are the film's sound cues, [{ t, sound }]. ?render=1 starts paused,
-  // and so does the first outside call to window.seek.
-  function start(seek, duration, cues = [], size = { width: 1920, height: 1080 }) {
+  // window.seek, window.FILM {duration, fps: 60, cues, width, height, bpm} and window.READY once
+  // fonts are loaded; cues are the film's sound cues, [{ t, sound }], and bpm the tempo the film is
+  // cut to. ?render=1 starts paused, and so does the first outside call to window.seek.
+  function start(seek, duration, cues = [], options = {}) {
     const stage = $('stage')
-    const { width, height } = size
+    const { width = 1920, height = 1080, bpm } = options
     const fit = () => {
       const s = Math.min(innerWidth / width, innerHeight / height)
       stage.style.transform = `translate(${(innerWidth - width * s) / 2}px,${(innerHeight - height * s) / 2}px) scale(${s})`
@@ -204,7 +264,7 @@
       },
     }
     window.seek = window.film.seek
-    window.FILM = { duration, fps: 60, cues, width, height }
+    window.FILM = { duration, fps: 60, cues, width, height, ...(bpm === undefined ? {} : { bpm }) }
     addEventListener('keydown', (e) => {
       if (e.key === ' ') {
         e.preventDefault()
@@ -238,6 +298,14 @@
     spr,
     col,
     track,
+    camera,
+    settle,
+    carry,
+    spring,
+    steps,
+    drift,
+    hash,
+    noise,
     op,
     tf,
     words,

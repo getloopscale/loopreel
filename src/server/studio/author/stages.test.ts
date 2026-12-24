@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VideoState } from '../../production/state'
 import { sampleBrief, sampleScript } from '../../production/sample-stages'
-import { authorBriefOf } from './stages'
+import { authorBriefOf, beatStripTimes, fileProblems, jumpProblems, popProblems } from './stages'
 
 const state = (decisions: VideoState['decisions'] = []): VideoState => ({
   request: {
@@ -45,5 +45,62 @@ describe('the brief the film author works from', () => {
 
   it('has no notes section while nothing was sent back', () => {
     expect(authorBriefOf(state())).not.toMatch(/Notes from the review/)
+  })
+})
+
+describe('what a full decode says about a delivered film', () => {
+  it('passes a 45 s film with every frame at 60 fps', () => {
+    expect(fileProblems({ seconds: 45, frames: 2700, decodeErrors: '' }, 60)).toEqual([])
+  })
+
+  it('names a film that lost a second of frames when its parts were joined', () => {
+    expect(fileProblems({ seconds: 45, frames: 2640, decodeErrors: '' }, 60)).toEqual([
+      'the picture has 2640 frames where 45.00 s at 60 fps has 2700; a part of the render was lost or doubled',
+    ])
+  })
+
+  it('names a film that does not decode cleanly', () => {
+    const problems = fileProblems(
+      { seconds: 45, frames: 2700, decodeErrors: '[h264 @ 0x1] error while decoding MB 12 3' },
+      60,
+    )
+
+    expect(problems).toEqual([
+      'the file does not decode cleanly: [h264 @ 0x1] error while decoding MB 12 3',
+    ])
+  })
+})
+
+describe('jumps of the whole picture', () => {
+  it('accepts a cut that lands on a sound cue', () => {
+    expect(jumpProblems([12.02], [{ t: 12, sound: 'whoosh' }])).toEqual([])
+  })
+
+  it('names a jump with no sound cue near it', () => {
+    expect(jumpProblems([12.5], [{ t: 12, sound: 'whoosh' }])).toEqual([
+      'the whole picture jumps at 12.50 s with no sound cue there; carry the subject across the change, or cut on a cue',
+    ])
+  })
+})
+
+describe('frames that pop', () => {
+  it('names each frame that shows for itself alone, with its time', () => {
+    expect(popProblems([120], 60)).toEqual([
+      'one frame at 2.00 s differs from both frames around it while they match; show or move it over more than one frame',
+    ])
+  })
+
+  it('passes a film without one', () => {
+    expect(popProblems([], 60)).toEqual([])
+  })
+})
+
+describe('the four frames the director sees of a beat', () => {
+  it('spans the join into the beat, the beat settled and its end', () => {
+    expect(beatStripTimes({ start: 10, end: 14 })).toEqual([9.8, 10.2, 12, 13.75])
+  })
+
+  it('starts the first beat at the first frame', () => {
+    expect(beatStripTimes({ start: 0, end: 2 })).toEqual([0, 0.2, 1, 1.75])
   })
 })

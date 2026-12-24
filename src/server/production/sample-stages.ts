@@ -60,6 +60,22 @@ export const sampleScript: Script = {
       },
     },
   ],
+  storylines: [
+    {
+      logline:
+        'A support lead faces forty approvals scattered across inboxes and clears them in one queue',
+      angle: 'the mess before',
+    },
+    {
+      logline: 'An urgent approval arrives late on Friday and still meets its deadline',
+      angle: 'one change late in the work',
+    },
+    {
+      logline: 'A clean queue at the end of the week, then how it got there',
+      angle: 'the result first',
+    },
+  ],
+  chosen: 0,
 }
 
 /** Every stage without a model: the brief and the script are the samples, the rest not built. */

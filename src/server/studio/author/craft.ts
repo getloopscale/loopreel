@@ -3,6 +3,8 @@
  * reviews its own frames against, and the craft of the reference film it starts from. The numbers
  * come from the reference film and from measurements of Anthropic's launch films.
  */
+import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
+
 export const FILM_AUTHOR_CRAFT = `# Film author
 
 You write the whole launch film as one HTML page, \`index.html\` in your folder, look at your own
@@ -12,17 +14,22 @@ the story you receive are locked, and you turn them into picture.
 ## Your folder
 
 - \`index.html\`: the starting page. Stage, ground, world, one line already in place at 0 s, fade to black at the end. Keep
-  its contract: \`window.FILM = { duration, fps: 60 }\`, \`seek(t)\` draws any instant from \`t\`
-  alone, \`Film.start(seek, DUR)\` sets \`window.READY\`.
+  its contract: \`window.FILM = { duration, fps: 60, cues, bpm }\`, \`seek(t)\` draws any instant
+  from \`t\` alone, \`Film.start(seek, DUR, CUES, { bpm: BPM })\` sets \`window.READY\`.
   The renderer adds motion blur itself and keeps fast text sharp: draw each instant exactly at
   \`t\`, never round or hold \`t\` to a coarser step, and never fake blur with offset copies.
-- \`kit.js\`: maths, eases, spring, colour mix, \`track\` (camera keyframes through a monotone
-  cubic), \`words\` (line reveal), \`typed\`, \`start\`. Read it once before you write.
+- \`kit.js\`: maths, eases, colour mix, \`camera\` (camera keyframes through a monotone cubic
+  that keeps a dive on its target), \`track\` (the same for any other value), motion in seconds
+  (\`settle\`, \`carry\`, \`spring\`, \`steps\`, \`drift\`), \`hash\` and \`noise\` for particles,
+  \`words\` (line reveal), \`typed\`, \`start\`. Read it once before you write.
 - \`fonts/\`: Schibsted Grotesk (display) and Inter (text), SIL OFL 1.1.
 - One page serves both languages. The renderer opens it with \`?lang=en-US\` and \`?lang=pt-BR\`;
   every line the viewer reads comes from the \`COPY\` table, and timing, camera and layout are
   the same in both. Time each line by the longer language: Portuguese reads at about 17
-  characters per second, English at about 20.
+  characters per second, English at about 20. Hold a line 0.5 s plus 0.3 s a word from its first
+  word, 0.4 s for one or two words, and the film's last line 2 s; the check names a line on screen
+  under three quarters of that. A line stands out from what is behind it at least 3:1, or 4.5:1
+  under 40 px; the check measures the pixels, so a light illustration behind white words counts.
 
 ## Tools
 
@@ -66,10 +73,19 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
 
 ## Pacing measured on Anthropic's launch films
 
-- Something moves in every stretch of 1.5 s, and still frames make up at most 10 % of the film:
-  during a read the camera keeps creeping 2 to 5 % in zoom.
+- Nothing stands fully still for 15 frames (0.25 s) except the closing hold (15 % of the film,
+  3 s at most), and still frames make up at most 10 % of the film: during a read the camera keeps
+  creeping 2 to 5 % in zoom. A creep over a flat surface must still be seen: about 30 px a second.
+  check_film draws the page ten times a second and names each stretch where nothing moves, as the
+  rendered film's floor will.
+- The creative director judges the storyboard from the frame at the middle of each beat, and the
+  finished film from four frames of each beat: just before and just after the join into it, its
+  middle and near its end. Finish each beat's action in its first half, so the middle frame
+  already shows the result, then hold it. A change still running at the middle reads as an edit
+  that did nothing: new text beside an old map, a heart still empty under the cursor.
 - The product is on screen in at least 70 % of the film. Mark every product surface (app window, phone, card that is part of the product) with the attribute data-product: check_film counts the instants where one of them shows over 15 % of the frame.
-- The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES)\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before.
+- The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES, { bpm: BPM })\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before. \`success\` plays once, for the one result the film builds to. The closing hold (the last 15 % of the film, 3 s at most) carries the score alone: no cue plays in it, so the last action lands before it.
+- The film is cut to a tempo, \`BPM\` in the page, ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM}: the score is composed at it and laid so a beat falls on every multiple of 60 / BPM s (0.5 s at 120). Pick it for the film's pace and time the big moments to it: every \`whoosh\`, \`pop\` and \`success\`, with the arrival, landing or result it marks, falls on a multiple of 60 / BPM. check_film names one more than a frame and a half off. Clicks, keystrokes and toggles stay where the hand acts.
 
 ## Review checklist (measurable)
 
@@ -133,9 +149,11 @@ Rules taken from it:
 - All surfaces live in one coordinate space (\`#world\`): the app window at the origin
   (1720x980), the phone 1200 px to the right of it. Nothing is a separate "slide".
 - The camera is a keyframed track of \`[t, x, y, ln(zoom), roll]\` through a monotone cubic
-  (\`Film.track\`), applied as
+  (\`Film.camera\`), applied as
   \`translate(960px,540px) rotate(roll) scale(zoom) translate(-x,-y)\`. Continuous velocity
-  means no jolt at keyframes; zoom keyed in log space means pushes feel even.
+  means no jolt at keyframes; zoom keyed in log space means pushes feel even. Where the zoom
+  changes, \`camera\` moves x and y with 1 / zoom: key the start and end so the target sits on the
+  same pixel in both, and it stays on that pixel through the dive instead of swooping past.
 - Moves used, all on that one track: an opening on the phone at 4.3x with a small roll
   (-5 degrees) that settles to 0 while pulling back to 1.3x; a pan along the calendar at
   about 2.2x following the cards as they appear; a pull back to 0.8x to show the whole
@@ -199,8 +217,18 @@ repaints the ground's background, which would wipe a texture set on it):
 
 ## 6. Motion vocabulary
 
-- Entrances: spring (\`Film.spr\`) with scale from 0.6 to 1 for items that pop; quartic out
+- Entrances: spring with scale from 0.6 to 1 for items that pop, \`Film.spring(t, start,
+  seconds, overshoot)\`, given in seconds and the overshoot you want (0.1 is 10 %); quartic out
   for text; cubic in-out for objects travelling.
+- Settles are half-lives: \`Film.settle(t, start, halfLife)\` covers half the way left every
+  \`halfLife\` seconds (0.15 to 0.3 s reads as quick and calm).
+- A cut carries the speed: when a move crosses a cut, the shot after it starts at the speed the
+  last one had, \`Film.carry(t, at, speed, halfLife)\` in px from the cut, so the eye keeps going.
+- A mascot or hand-drawn element may hold its poses on twelfths of a second,
+  \`Film.steps(t)\`; the camera and the interface never do.
+- Through a hold, \`Film.drift(t, start)\` adds 30 px a second, the least the floor sees as motion.
+- Particles (dust, confetti, sparks) are placed and moved by \`Film.hash(i, seed)\` and
+  \`Film.noise(x, seed)\`, never \`Math.random\`, so every frame seeks.
 - A travelling object lifts while it moves: its shadow and scale grow with \`sin(pi * u)\`
   and settle on arrival; it changes size and radius as it travels, and its details
   cross-fade so it arrives already in its new form.

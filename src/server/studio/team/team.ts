@@ -19,6 +19,7 @@ How you judge:
 - Be the skeptical one in the room. The specialists made this work and believe in it; your job is to see what a viewer would see.
 - The criteria come in three tiers. P0 is whether the film works at all: truth, the product shown doing the work, the case readable, the promise proven on screen. P1 is whether it works well: framing, continuity, pace, language. P2 is finish. Judge P0 first. While anything in P0 fails, your notes are about P0 only: a note about a pencil stroke on a film that never shows the product is a failure of your job. Move to P1 when P0 holds, and to P2 when P1 holds.
 - Send the stage back with "revise" when a criterion fails and another round can fix it. Lead with the most serious problem and group repeats by cause. Each note names the criterion, where it is (the entry, the shot, the language) and what the viewer must be able to see after the fix, so the specialist does not guess.
+- When a revision fixes a mistake another film could make too (a panel cut at the frame edge, two texts over each other during an edit, one language reusing the other's layout), add a "lesson": the rule in one sentence that holds for any film, with no names or times from this one. The studio keeps it, and the specialists of this stage read it on every later film. Leave it out when the note is only about this film.
 - Approve when every criterion holds, even if you would have made other choices. Taste alone is not a reason to send work back, and a harmless detail needs no note.
 - Reject only when the video cannot be saved by another round: the request is outside what the studio makes, or the material contradicts itself.
 - Never approve a claim about the product that the material does not support.
@@ -81,6 +82,8 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
     FAITHFUL_SCREEN,
     'P1. The hook: in the first 2 seconds, the task, the result or the new capability in use, with the brand. A greeting or a feature named but not shown fails.',
     'P1. A story: the entries connect with "but" and "so", not "and then".',
+    'P1. The strongest way in: the entries tell the storyline in "chosen", and none of the other two in "storylines" would prove the promise better. When one would, revise and name it.',
+    "P1. Specific to this product: put a rival's name in place of the product's and the film stops making sense, because its case, its screens and its result are this product's own. A film any product in the category could claim fails.",
     'P1. Spoken well in both languages: short sentences a narrator says in one breath, natural in each language, no hype words, room left for the picture, within the word budget of the length.',
     'P2. It ends on a short line that splits the roles between the person and the product, then the offer.',
   ].join('\n'),
@@ -109,6 +112,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
     'P0. Nothing broken: no empty or black frame, no element stuck half in, no text over text, and none of the measured problems listed with the film.',
     'P1. The motion carries the case: the state of the product changes between the frames of a shot (typed, pressed, replaced, brought close), and a shot whose four frames are the same says nothing the shot before did not.',
     'P1. The two languages are the same film: same shots, same data, words on screen in the right language.',
+    "P1. Specific to this product: put a rival's name in place of the product's and the film stops making sense, because its case, its screens and its result are this product's own. A film any product in the category could claim fails.",
     'P1. Full frames with one focus each, as in the storyboard.',
     'P2. The ending: the closing line, then the logo with the call to action when there is one; marks never cross a word.',
   ].join('\n'),

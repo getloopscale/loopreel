@@ -142,8 +142,12 @@ export async function decideVideoGate(
   if (existing) return 'waiting'
 
   const state = await lastState(deps.workflow, videoId)
-  // A director cannot waive a failed delivery check. The owner can still revise or accept it.
-  const failedCheck = review.gate === 'approve-film' && (state.review?.problems.length ?? 0) > 0
+  // A director cannot waive a failed delivery check. Under the autopilot, with rounds left, the film
+  // goes back to the author with the measured failures as notes; otherwise the owner revises or
+  // accepts it.
+  const problems = review.gate === 'approve-film' ? (state.review?.problems ?? []) : []
+  const failedCheck = problems.length > 0
+  const sendBack = failedCheck && !review.ownerOnly && state.request.autopilot
   const request = {
     scope: videoId,
     subject: {
@@ -154,7 +158,11 @@ export async function decideVideoGate(
       pictures: reviewPictures(state, review.gate),
     },
     context: reviewContext(state),
-    ...(review.ownerOnly || failedCheck ? { policy: { by: 'owner' as const } } : {}),
+    ...(sendBack
+      ? { policy: { by: 'auto' as const, outcome: floorRevision(problems) } }
+      : review.ownerOnly || failedCheck
+        ? { policy: { by: 'owner' as const } }
+        : {}),
   }
   let decision
   try {
@@ -174,6 +182,30 @@ export async function decideVideoGate(
   if (decision.status === 'waiting') return 'waiting'
   deps.enqueueReview({ runId: videoId, stepId, payload: decision.outcome })
   return 'decided'
+}
+
+/** The longest note a gate decision carries. */
+const NOTES_MAX = 2000
+
+/**
+ * The revision that sends a film failing the floor back to its author: every measured failure that
+ * fits in a note, and how many more there are.
+ */
+export function floorRevision(problems: readonly string[]): GateDecision {
+  const head =
+    'The delivered film fails the studio floor. Fix each measured problem below and keep everything else as it is.'
+  const lines: string[] = []
+  for (const [i, problem] of problems.entries()) {
+    const rest = problems.length - i - 1
+    const tail = rest > 0 ? `\n- and ${rest} more like these` : ''
+    const next = [head, ...lines, `- ${problem}`].join('\n')
+    if (`${next}${tail}`.length > NOTES_MAX) {
+      lines.push(`- and ${problems.length - i} more like these`)
+      break
+    }
+    lines.push(`- ${problem}`)
+  }
+  return { decision: 'revise', notes: [head, ...lines].join('\n') }
 }
 
 /** How an owner's review went: applied, or refused because the gate was already decided. */

@@ -42,15 +42,23 @@ export class FilmMeasureError extends Error {
 
 const number = (text: string | undefined) => (text === undefined ? Number.NaN : Number(text))
 
+/** How different two frames may be, as freezedetect measures it, and still show nothing moving. */
+export const FREEZE_NOISE = 0.001
+
+/** The stretches freezedetect named in `log`; one still frozen at the end runs to infinity. */
+export function frozenSpans(log: string): Span[] {
+  const starts = [...log.matchAll(/freeze_start:\s*([\d.]+)/g)].map((m) => number(m[1]))
+  const ends = [...log.matchAll(/freeze_end:\s*([\d.]+)/g)].map((m) => number(m[1]))
+  return starts.map((start, i) => ({ start, end: ends[i] ?? Number.POSITIVE_INFINITY }))
+}
+
 /** Reads the log of one ffmpeg pass with blackdetect, freezedetect and ebur128. */
 export function parseMeasure(log: string): FilmMeasure {
   const black = [...log.matchAll(/black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)/g)].map((m) => ({
     start: number(m[1]),
     end: number(m[2]),
   }))
-  const starts = [...log.matchAll(/freeze_start:\s*([\d.]+)/g)].map((m) => number(m[1]))
-  const ends = [...log.matchAll(/freeze_end:\s*([\d.]+)/g)].map((m) => number(m[1]))
-  const frozen = starts.map((start, i) => ({ start, end: ends[i] ?? Number.POSITIVE_INFINITY }))
+  const frozen = frozenSpans(log)
   const summary = log.slice(log.lastIndexOf('Summary:'))
   const integrated = number(/I:\s*(-?[\d.]+|-inf) LUFS/.exec(summary)?.[1])
   const truePeak = number(/Peak:\s*(-?[\d.]+|-inf) dBFS/.exec(summary)?.[1])
@@ -66,7 +74,7 @@ export async function measureFilm(
   const args = [
     '-hide_banner', '-nostats', '-nostdin', '-i', file,
     '-filter_complex',
-    `[0:v:0]blackdetect=d=${BLACK_MIN_SECONDS}:pix_th=${BLACK_PIXEL},freezedetect=n=0.001:d=${frozenAfter}[v];[0:a:0]ebur128=peak=true:framelog=verbose[a]`,
+    `[0:v:0]blackdetect=d=${BLACK_MIN_SECONDS}:pix_th=${BLACK_PIXEL},freezedetect=n=${FREEZE_NOISE}:d=${frozenAfter}[v];[0:a:0]ebur128=peak=true:framelog=verbose[a]`,
     '-map', '[v]', '-map', '[a]', '-f', 'null', '-',
   ]
   let log: string
@@ -140,7 +148,8 @@ export function floorProblems(measure: FilmMeasure, share: number): string[] {
     problems.push(
       `the picture is black from ${seconds(span.start)} to ${seconds(span.end)}; a scene did not render`,
     )
-  for (const span of measure.frozen)
+  // A film measured finer, as the film author's stage does, holds shorter spans for its own check.
+  for (const span of measure.frozen.filter((f) => f.end - f.start > FROZEN_MAX_SECONDS))
     problems.push(
       `nothing moves from ${seconds(span.start)} to ${Number.isFinite(span.end) ? seconds(span.end) : 'the end'}, longer than ${FROZEN_MAX_SECONDS} s; animate the state or cut sooner`,
     )
@@ -158,4 +167,42 @@ export function floorProblems(measure: FilmMeasure, share: number): string[] {
       `the product is on screen ${Math.round(share * 100)}% of the film, below ${PRODUCT_SHARE_MIN * 100}%; show the screen where the words stand alone`,
     )
   return problems
+}
+
+/** Nothing moving for this long, 15 frames at 60 fps, is a dead moment in a film (cinetic fails 15). */
+export const STILL_SECONDS = 0.25
+/** The closing frame may hold still for this share of the film, and at most {@link CLOSING_HOLD_MAX_SECONDS}. */
+const CLOSING_HOLD_SHARE = 0.15
+const CLOSING_HOLD_MAX_SECONDS = 3
+
+/** Where the closing hold of a film `seconds` long starts: {@link CLOSING_HOLD_SHARE} of it, 3 s at most. */
+export function closingHoldStart(seconds: number): number {
+  return seconds - Math.min(CLOSING_HOLD_MAX_SECONDS, seconds * CLOSING_HOLD_SHARE)
+}
+
+/** The longest change, in seconds, that still leaves two stretches of stillness one hold: two frames. */
+const HOLD_BREAK_SECONDS = 2 / 60
+
+/**
+ * The stretches where nothing moves, measured at {@link STILL_SECONDS}, that start before the
+ * closing hold of a film `seconds` long: {@link CLOSING_HOLD_SHARE} of it, 3 s at most.
+ */
+export function stillProblems(
+  frozen: readonly { start: number; end: number }[],
+  seconds: number,
+): string[] {
+  const closing = closingHoldStart(seconds)
+  // A hold that one changed frame breaks in two still reads as one hold.
+  const holds: { start: number; end: number }[] = []
+  for (const span of [...frozen].sort((a, b) => a.start - b.start)) {
+    const last = holds.at(-1)
+    if (last && span.start - last.end <= HOLD_BREAK_SECONDS) last.end = Math.max(last.end, span.end)
+    else holds.push({ ...span })
+  }
+  return holds
+    .filter((span) => span.start < closing)
+    .map(
+      (span) =>
+        `nothing moves from ${span.start.toFixed(2)} s to ${Number.isFinite(span.end) ? `${span.end.toFixed(2)} s` : 'the end'}; keep something moving through a hold, about 30 px a second on a flat surface (a drift of the camera or the subject), or cut sooner`,
+    )
 }

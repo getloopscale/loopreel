@@ -9,8 +9,8 @@
  */
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { availableParallelism } from 'node:os'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { availableParallelism, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -60,6 +60,32 @@ const filmSchema = z.object({
   height: z.number().default(DEFAULT_SIZE.height),
 })
 
+/** A rectangle of the frame, in pixels. */
+export type Region = { x: number; y: number; width: number; height: number }
+
+/**
+ * Runs before any script of the page: Math.random draws one fixed sequence and Date stands at one
+ * instant, so every page the renderer opens, one per worker in a parallel render, draws the same
+ * picture for an instant and the segments join without a jump. performance.now is left alone: it
+ * only times work and the renderer measures paint cost with it.
+ */
+const FIXED_CHANCE_AND_CLOCK = `(() => {
+  let seed = 0x2f6b4a1d;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const RealDate = Date;
+  const fixed = RealDate.UTC(2026, 0, 1);
+  class FixedDate extends RealDate {
+    constructor(...args) { if (args.length === 0) super(fixed); else super(...args); }
+    static now() { return fixed; }
+  }
+  globalThis.Date = FixedDate;
+})()`
+
 export type AuthoredFilm = {
   duration: number
   /** The page's size in pixels, as it declares it; every frame is this size. */
@@ -67,8 +93,8 @@ export type AuthoredFilm = {
   height: number
   /** Lossless PNG of the instant `t`, in seconds. */
   frame(t: number): Promise<Buffer>
-  /** Lossless PNG of the page as it stands, without seeking. */
-  capture(): Promise<Buffer>
+  /** Lossless PNG of the page as it stands, without seeking: the whole frame, or one region of it. */
+  capture(region?: Region): Promise<Buffer>
   /** Requests the page made that were refused because they left its folder. */
   blockedRequests(): string[]
   /** Runs `script` (an expression) in the page and returns its value. */
@@ -99,6 +125,7 @@ export async function openAuthoredFilm(
   try {
     const tab = await browser.newPage()
     await tab.setViewport({ ...DEFAULT_SIZE, deviceScaleFactor: 1 })
+    await tab.evaluateOnNewDocument(FIXED_CHANCE_AND_CLOCK)
     const blocked: string[] = []
     await tab.setRequestInterception(true)
     tab.on('request', (request) => {
@@ -146,11 +173,12 @@ export async function openAuthoredFilm(
       await load()
     }
     const devtools = await tab.createCDPSession()
-    const capture = async () => {
+    const capture = async (region?: Region) => {
       if (errors.length) throw new AuthoredFilmError(page, `failed: ${errors[0]}`)
       const { data } = await devtools.send('Page.captureScreenshot', {
         format: 'png',
         optimizeForSpeed: true,
+        ...(region ? { clip: { ...region, scale: 1 } } : {}),
       })
       return Buffer.from(data, 'base64')
     }
@@ -429,6 +457,14 @@ const COUNT_FILTERED = `[...document.querySelectorAll('*')].filter((e) => { cons
 /** A style sheet that wins over the page's own, plus the SVG filter attributes removed. */
 const STRIP_FILTERS = `(() => { if (!document.getElementById('loopreel-no-filters')) { const style = document.createElement('style'); style.id = 'loopreel-no-filters'; style.textContent = '*{filter:none!important;backdrop-filter:none!important}'; document.head.appendChild(style) } document.querySelectorAll('[filter]').forEach((e) => e.removeAttribute('filter')); return 0 })()`
 
+/**
+ * The YAVG values ffmpeg's signalstats prints, one per frame, in order. A value near 0 comes in
+ * exponent form (1.73611e-05), and read without its exponent it would count as movement.
+ */
+export function signalAverages(log: string): number[] {
+  return [...log.matchAll(/YAVG=(\d+(?:\.\d+)?(?:e[-+]?\d+)?)/g)].map((m) => Number(m[1]))
+}
+
 export type AuthoredMeasure = {
   seconds: number
   /** Share of the film where nothing on screen moves, sampled five times a second. */
@@ -440,6 +476,10 @@ export type AuthoredMeasure = {
    * black in the first and last {@link FADE_SECONDS} is not one.
    */
   blackRuns: number
+  /** Video frames a full decode reads, so a lost or doubled segment shows against seconds × fps. */
+  frames: number
+  /** What the decoder reported while reading every frame; empty when the file decodes clean. */
+  decodeErrors: string
 }
 
 /** Mean difference between two samples, on a 0 to 255 scale, below which the frame is still. */
@@ -480,9 +520,7 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   )
-  const differences = [...motion.stdout.matchAll(/YAVG=([\d.]+)/g)]
-    .map((m) => Number(m[1]))
-    .slice(1)
+  const differences = signalAverages(motion.stdout).slice(1)
   if (differences.length === 0)
     throw new AuthoredFilmError(file, 'gave no motion samples to measure')
   let longest = 0
@@ -508,6 +546,12 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   )
+  const decode = await run(
+    'ffprobe',
+    // prettier-ignore
+    ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file],
+    { maxBuffer: 16 * 1024 * 1024 },
+  )
   const seconds = Number(probe.stdout.trim())
   const runs = [...black.stderr.matchAll(/black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)/g)]
   const blackRuns = runs.filter(
@@ -518,7 +562,77 @@ export async function measureAuthoredFilm(file: string): Promise<AuthoredMeasure
     stillShare: differences.filter((d) => d < STILL_DIFFERENCE).length / differences.length,
     longestStill: longest / SAMPLES_PER_SECOND,
     blackRuns,
+    frames: Number(decode.stdout.trim()),
+    decodeErrors: decode.stderr.trim(),
   }
+}
+
+/**
+ * The scene change score above which the whole frame jumps at once, as a hard cut does. A film in
+ * one continuous world never comes near it: the two Platewise films of 2026-12-23 peak at 3.45.
+ */
+export const SCENE_JUMP_SCORE = 8
+
+/** The instants, in seconds, where the picture of `file` jumps as a whole (ffmpeg scdet). */
+export async function sceneJumps(file: string, score = SCENE_JUMP_SCORE): Promise<number[]> {
+  const { stderr } = await run(
+    'ffmpeg',
+    // prettier-ignore
+    ['-hide_banner', '-nostats', '-nostdin', '-i', file, '-map', '0:v:0', '-vf', `scdet=threshold=${score}`, '-f', 'null', '-'],
+    { maxBuffer: 16 * 1024 * 1024 },
+  )
+  return [...stderr.matchAll(/lavfi\.scd\.time:\s*([\d.]+)/g)].map((m) => Number(m[1]))
+}
+
+/** The least a frame must differ from each neighbour, as a mean on a 0 to 255 scale, to be a pop. */
+const POP_DIFFERENCE = 1
+/** Its neighbours, and the frames around them, change at most this share of that difference. */
+const POP_CALM_SHARE = 0.25
+
+/**
+ * The mean difference, at 320x180, of each frame of `file` from the frame before it (`next`) and
+ * from the frame two before it (`across`), from one decode.
+ */
+async function frameDifferences(file: string): Promise<{ next: number[]; across: number[] }> {
+  const dir = await mkdtemp(join(tmpdir(), 'pops-'))
+  try {
+    const nextLog = join(dir, 'next.txt')
+    const acrossLog = join(dir, 'across.txt')
+    const graph = [
+      '[0:v]scale=320:180,format=gray,split=3[n][a][b]',
+      `[n]tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${nextLog}`,
+      '[b]trim=start_frame=2,setpts=PTS-STARTPTS[c]',
+      `[a][c]blend=all_mode=difference:shortest=1,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${acrossLog}`,
+    ].join(';')
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-an', '-filter_complex', graph, '-f', 'null', '-'])
+    const values = async (log: string) => signalAverages(await readFile(log, 'utf8'))
+    return { next: await values(nextLog), across: await values(acrossLog) }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The frames of `file` that pop: one frame that differs from both neighbours while they match
+ * each other and the frames around them hold still, as an element shown or moved for a single
+ * frame does. A shake moves the frames around it too, so it is not one.
+ */
+export async function framePops(file: string): Promise<number[]> {
+  // next[k] is frame k+1 against frame k; across[k] is frame k+2 against frame k.
+  const { next, across } = await frameDifferences(file)
+  const pops: number[] = []
+  for (let i = 2; i + 1 < next.length; i++) {
+    const into = next[i - 1] ?? 0
+    const out = next[i] ?? 0
+    const change = Math.min(into, out)
+    const calm = change * POP_CALM_SHARE
+    const before = next[i - 2] ?? 0
+    const after = next[i + 1] ?? 0
+    if (change >= POP_DIFFERENCE && (across[i - 1] ?? 0) <= calm && before <= calm && after <= calm)
+      pops.push(i)
+  }
+  return pops
 }
 
 /**
@@ -553,7 +667,7 @@ export async function frameIsBlank(png: Uint8Array): Promise<boolean> {
   child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
   child.stdin.end(png)
   const [code] = await once(child, 'close')
-  const edges = Number(/YAVG=([\d.]+)/.exec(stdout)?.[1])
+  const edges = signalAverages(stdout)[0] ?? Number.NaN
   if (code !== 0 || Number.isNaN(edges))
     throw new FrameMeasureError(
       `ffmpeg could not measure a frame (exit ${String(code)}): ${stderr.trim()}`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cuesOf, CueError } from './cues'
+import { cuesOf, CueError, tempoOf } from './cues'
 
 describe('the sound cues a film page declares', () => {
   it('reads each cue in the order it plays', () => {
@@ -30,5 +30,23 @@ describe('the sound cues a film page declares', () => {
 
   it('refuses a sound outside the studio library', () => {
     expect(() => cuesOf([{ t: 1, sound: 'explosion' }], 10)).toThrow(CueError)
+  })
+})
+
+describe('the tempo a film page declares', () => {
+  it('reads the beats a minute the film is cut to', () => {
+    expect(tempoOf(120)).toBe(120)
+  })
+
+  it('reads a page without a tempo as a film with none', () => {
+    expect(tempoOf(undefined)).toBeUndefined()
+  })
+
+  it('refuses a tempo the score cannot drive at', () => {
+    expect(() => tempoOf(80)).toThrow(
+      new CueError('window.FILM.bpm is 80; it can be a whole number of 96 to 132'),
+    )
+    expect(() => tempoOf(118.5)).toThrow(CueError)
+    expect(() => tempoOf('120')).toThrow(CueError)
   })
 })
