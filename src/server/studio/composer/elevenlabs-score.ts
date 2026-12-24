@@ -28,11 +28,15 @@ export class ScoreSettingsError extends Error {
   override name = 'ScoreSettingsError'
 }
 
-/** Composes `seconds` of instrumental music from `prompt`; the MP3 bytes. */
+/**
+ * Composes `seconds` of instrumental music from `prompt`; the MP3 bytes. `bpm`, the tempo the film
+ * is cut to, is a request: a composer that cannot hold a tempo leaves it to the track's fitting.
+ */
 export type ComposeScore = (
   prompt: string,
   seconds: number,
   signal?: AbortSignal,
+  bpm?: number,
 ) => Promise<Uint8Array>
 
 /** The price of `seconds` of music. */

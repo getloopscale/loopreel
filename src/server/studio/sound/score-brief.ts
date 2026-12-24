@@ -12,11 +12,8 @@
 import { z } from 'zod'
 
 import { CAPTION_MAX } from '../composer/ace-step'
+import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
 import { runStudioBot } from '../team/ask'
-
-/** The slowest and fastest tempo a brief may set: a pulse that drives without rushing the cuts. */
-export const TEMPO_MIN_BPM = 96
-export const TEMPO_MAX_BPM = 132
 
 /**
  * Words that led every early score to a dark, swelling track. A brief that uses one goes back to
@@ -37,8 +34,11 @@ const DARK_WORDS = [
   'folk',
 ]
 
-/** What keeps `caption` from asking ACE-Step for a bright track that drives; empty when it does. */
-export function scoreBriefProblems(caption: string): string[] {
+/**
+ * What keeps `caption` from asking ACE-Step for a bright track that drives, at `bpm` when the film
+ * is cut to a tempo; empty when it does.
+ */
+export function scoreBriefProblems(caption: string, bpm?: number): string[] {
   const problems: string[] = []
   const text = caption.toLowerCase()
   if (caption.length > CAPTION_MAX)
@@ -53,9 +53,11 @@ export function scoreBriefProblems(caption: string): string[] {
   const tempo = /\b(\d{2,3})\s*bpm\b/.exec(text)
   if (!tempo) problems.push(`set a tempo in BPM, ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM}`)
   else {
-    const bpm = Number(tempo[1])
-    if (bpm < TEMPO_MIN_BPM || bpm > TEMPO_MAX_BPM)
-      problems.push(`${bpm} BPM is outside ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM} BPM`)
+    const written = Number(tempo[1])
+    if (bpm !== undefined && written !== bpm)
+      problems.push(`the film is cut to ${bpm} BPM; write "${bpm} BPM", not ${written}`)
+    else if (written < TEMPO_MIN_BPM || written > TEMPO_MAX_BPM)
+      problems.push(`${written} BPM is outside ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM} BPM`)
   }
   if (!/\b(no vocals|instrumental)\b/.test(text))
     problems.push('say "instrumental, no vocals": a sung line fights the words on screen')
@@ -67,7 +69,7 @@ export const SCORE_CRAFT = `You write the brief a music model composes a launch 
 
 The score of a software launch film carries it from its first second. Anthropic's launch films, measured, are bright and steady: crisp highs, a clear pulse and full energy from the opening bar, with no quiet intro and no long build. Write for that sound:
 - A genre that drives: modern electronic pop, upbeat synth pop, bright indie electronic, light future garage. Never folk, ambient or lo-fi.
-- A tempo of ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM} BPM, written as "112 BPM".
+- A tempo of ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM} BPM, written as "112 BPM". When you are given the film's bpm, the film is cut to it: write exactly that tempo.
 - Percussion from the first bar: punchy kick, crisp claps, shakers or hi-hats.
 - Bright instruments on top: plucked synths, glassy bells, arpeggios, sparkling keys, airy pads.
 - Energy steady all the way through. Mark the film's story turn with a short stop of one beat, then a full lift, at the second it happens. End on a bright final hit at the second the logo lands.
@@ -90,6 +92,8 @@ export async function writeScoreBrief(input: {
   beats: readonly Beat[]
   /** The film author's notes on the music: where it should turn and resolve. */
   authorNotes: string
+  /** The tempo the film is cut to, when it declares one. */
+  bpm?: number
   signal?: AbortSignal
 }): Promise<string> {
   const { caption } = await runStudioBot({
@@ -100,12 +104,15 @@ export async function writeScoreBrief(input: {
       seconds: input.seconds,
       beats: input.beats,
       authorNotes: input.authorNotes,
+      ...(input.bpm !== undefined ? { bpm: input.bpm } : {}),
     }),
     schema: scoreBriefSchema,
     submitWith: 'submit_score_brief',
     beforeSubmit: (submission) => {
       const parsed = scoreBriefSchema.safeParse(submission)
-      return Promise.resolve(parsed.success ? scoreBriefProblems(parsed.data.caption) : [])
+      return Promise.resolve(
+        parsed.success ? scoreBriefProblems(parsed.data.caption, input.bpm) : [],
+      )
     },
     ...(input.signal ? { signal: input.signal } : {}),
   })

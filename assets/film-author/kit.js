@@ -159,14 +159,14 @@
     el.style.maskComposite = 'exclude'
   }
 
-  // Player: fits the stage (1920x1080 unless `size` says otherwise) to the window, plays and
+  // Player: fits the stage (1920x1080 unless `options` says otherwise) to the window, plays and
   // loops, and exposes the render contract: window.film {duration, seek, play, pause},
-  // window.seek, window.FILM {duration, fps: 60, cues, width, height} and window.READY once fonts
-  // are loaded; cues are the film's sound cues, [{ t, sound }]. ?render=1 starts paused,
-  // and so does the first outside call to window.seek.
-  function start(seek, duration, cues = [], size = { width: 1920, height: 1080 }) {
+  // window.seek, window.FILM {duration, fps: 60, cues, width, height, bpm} and window.READY once
+  // fonts are loaded; cues are the film's sound cues, [{ t, sound }], and bpm the tempo the film is
+  // cut to. ?render=1 starts paused, and so does the first outside call to window.seek.
+  function start(seek, duration, cues = [], options = {}) {
     const stage = $('stage')
-    const { width, height } = size
+    const { width = 1920, height = 1080, bpm } = options
     const fit = () => {
       const s = Math.min(innerWidth / width, innerHeight / height)
       stage.style.transform = `translate(${(innerWidth - width * s) / 2}px,${(innerHeight - height * s) / 2}px) scale(${s})`
@@ -204,7 +204,7 @@
       },
     }
     window.seek = window.film.seek
-    window.FILM = { duration, fps: 60, cues, width, height }
+    window.FILM = { duration, fps: 60, cues, width, height, ...(bpm === undefined ? {} : { bpm }) }
     addEventListener('keydown', (e) => {
       if (e.key === ' ') {
         e.preventDefault()

@@ -28,7 +28,7 @@ const PAGE = `<!DOCTYPE html><html><body style="margin:0;width:1920px;height:108
 <script>
 const lang = new URLSearchParams(location.search).get('lang') || 'en-US';
 document.getElementById('line').textContent = lang === 'pt-BR' ? 'Uma linha' : 'One line';
-window.FILM = { duration: 4, fps: 60, cues: [0.4, 1, 1.6, 2.2, 2.8, 3.4].map((t) => ({ t, sound: 'click' })) };
+window.FILM = { duration: 4, fps: 60, bpm: 120, cues: [0.4, 1, 1.6, 2.2, 2.8, 3.4].map((t) => ({ t, sound: 'click' })) };
 window.seek = t => { document.getElementById('win').style.left = (100 + t * 120) + 'px'; };
 window.seek(0); window.READY = true;
 </script></body></html>`
@@ -75,7 +75,7 @@ async function services(
       studio.scoreBriefs += 1
       return `Bright electronic pop, 112 BPM, instrumental, no vocals, ending on ${beats.at(-1)?.text}.`
     },
-    // A chord that grows louder over the length asked for, as MP3.
+    // A chord that grows louder over the length asked for and pulses at 120 BPM, as MP3.
     compose: async (prompt, seconds) => {
       prompts.push(prompt)
       const file = join(videoDir, `score-${randomUUID()}.mp3`)
@@ -88,7 +88,9 @@ async function services(
         '-i',
         `sine=frequency=330:duration=${seconds}:sample_rate=48000`,
         '-af',
-        `volume='0.05+0.6*t/${seconds}':eval=frame`,
+        // Each pulse rises over 10 ms, as a drum does: a rise of one sample is a click the AAC
+        // encoder turns into a peak no music has.
+        `volume='(0.05+0.6*t/${seconds})*(0.4+0.6*min(1,mod(t,0.5)/0.01)*exp(-25*mod(t,0.5)))':eval=frame`,
         '-c:a',
         'libmp3lame',
         file,
@@ -304,7 +306,44 @@ describe('the film author method in the studio', () => {
       ])
       return Number(/Peak level dB: (-?[\d.]+)/.exec(stderr)?.[1])
     }
-    expect((await peakAround(1.6)) - (await peakAround(1.85))).toBeGreaterThan(3)
+    // The click is loudest on its cue at 1.6 s: the window straddles it.
+    expect((await peakAround(1.55)) - (await peakAround(1.85))).toBeGreaterThan(3)
+  }, 600_000)
+
+  it("lays the score on the page's tempo, with a beat on every half second at 120 BPM", async () => {
+    const studio = await services()
+    const tempos: (number | undefined)[] = []
+    // A composer that misses the tempo, as ACE-Step does: clicks at 114.4 BPM from 0.21 s.
+    const offTempo: AuthoredServices = {
+      ...studio,
+      compose: async (_prompt, seconds, _signal, bpm) => {
+        tempos.push(bpm)
+        const file = join(studio.videoDir, `score-${randomUUID()}.mp3`)
+        // prettier-ignore
+        await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='0.6*sin(2*PI*900*t)*exp(-60*mod(t-0.21,${60 / 114.4}))*gte(t,0.21)':s=48000:d=${seconds}`, '-c:a', 'libmp3lame', file])
+        return new Uint8Array(await readFile(file))
+      },
+    }
+    const video = state()
+    const authored = await authorFilmStage(offTempo, video)
+
+    const { render } = await finishAuthoredFilmStage(offTempo, { ...video, authored })
+
+    expect(tempos).toEqual([120])
+    const delivered = join(studio.videoDir, video.request.videoId, render.films[0]?.file ?? '')
+    const { stdout } = await run(
+      'ffmpeg',
+      ['-v', 'error', '-i', delivered, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'],
+      { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
+    )
+    const x = new Float32Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.byteLength / 4))
+    // The loudest sample around each half second after the fade in sits on it.
+    for (const beat of [1, 1.5, 2, 2.5, 3]) {
+      let loudest = Math.round((beat - 0.2) * 48_000)
+      for (let i = loudest; i < Math.round((beat + 0.2) * 48_000); i++)
+        if (Math.abs(x[i] ?? 0) > Math.abs(x[loudest] ?? 0)) loudest = i
+      expect(Math.abs(loudest / 48_000 - beat), `beat at ${beat} s`).toBeLessThanOrEqual(1 / 60)
+    }
   }, 600_000)
 })
 

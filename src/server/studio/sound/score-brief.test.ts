@@ -6,6 +6,13 @@ const BRIGHT =
   'Bright, upbeat modern electronic pop instrumental, 112 BPM, no vocals. Punchy kick, crisp claps and shakers from the first bar. Sparkling plucked synths and glassy bells over airy pads.'
 
 describe('checking the score brief the sound designer writes', () => {
+  it("asks for the film's own tempo when the film is cut to one", () => {
+    expect(scoreBriefProblems(BRIGHT, 112)).toEqual([])
+    expect(scoreBriefProblems(BRIGHT, 120)).toEqual([
+      'the film is cut to 120 BPM; write "120 BPM", not 112',
+    ])
+  })
+
   it('accepts a bright brief with a tempo that drives from the first bar', () => {
     expect(scoreBriefProblems(BRIGHT)).toEqual([])
   })

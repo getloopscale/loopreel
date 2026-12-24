@@ -10,6 +10,8 @@ import { promisify } from 'node:util'
 import { placeSounds } from 'loopzero-sdk-tools/media'
 import { z } from 'zod'
 
+import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
+
 /** The sounds the studio keeps, each named for the action on screen that makes it. */
 export const SOUND_KINDS = [
   'click',
@@ -62,6 +64,20 @@ export function cuesOf(declared: unknown, duration: number): Cue[] {
 }
 
 const run = promisify(execFile)
+
+/**
+ * The tempo `window.FILM.bpm` declares, the beats a minute the film is cut to, or undefined for a
+ * page that declares none. Throws a CueError for a tempo the score cannot be laid on.
+ */
+export function tempoOf(declared: unknown): number | undefined {
+  if (declared === undefined) return undefined
+  const tempo = z.number().int().min(TEMPO_MIN_BPM).max(TEMPO_MAX_BPM).safeParse(declared)
+  if (!tempo.success)
+    throw new CueError(
+      `window.FILM.bpm is ${JSON.stringify(declared)}; it can be a whole number of ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM}`,
+    )
+  return tempo.data
+}
 
 /**
  * The sounds heard as one hit, whose loudest instant is the moment of the action: a whoosh swells

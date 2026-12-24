@@ -114,6 +114,8 @@
       {
         const { $, seg, ioc, col, track, op, tf, words } = Film
         const DUR = 40
+        // The tempo the film is cut to: the score is laid on it, a beat every 60 / BPM s (0.5 s at 120).
+        const BPM = 120
         // One page, two languages: the renderer opens it with ?lang=en-US or ?lang=pt-BR. Every line the
         // viewer reads comes from COPY; timing, camera and layout are the same in both languages.
         const LANG =
@@ -139,7 +141,7 @@
             $('world'),
             `translate(960px,540px) rotate(${roll}deg) scale(${cz}) translate(${-cx}px,${-cy}px)`,
           )
-          op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line
+          op($('win'), seg(t, 4.5, 5.3)) // the product enters after the opening line, on a beat
           // The first frame is already composed: players show it before play, so the opening line
           // is in place at 0 s (its words rose before the film starts) and nothing fades from black.
           L.l1(t, -1.5, 4.2)
@@ -147,15 +149,16 @@
         }
         // Sound cues: one for each thing on screen that would make a sound, at the instant it
         // happens (a click, a run of keystrokes, a card landing, a notification). Same in both languages.
+        // A whoosh, a pop and the success land on a beat: a multiple of 60 / BPM.
         const CUES = [
-          { t: 0.6, sound: 'whoosh' }, // the opening line arrives
-          { t: 4.6, sound: 'pop' }, // the product window lands
+          { t: 0.5, sound: 'whoosh' }, // the opening line arrives
+          { t: 4.5, sound: 'pop' }, // the product window lands
           { t: 8, sound: 'click' },
           { t: 9, sound: 'type' },
           { t: 14, sound: 'notify' },
           { t: 36, sound: 'success' },
         ]
-        Film.start(seek, DUR, CUES)
+        Film.start(seek, DUR, CUES, { bpm: BPM })
       }
     </script>
   </body>

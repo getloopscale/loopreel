@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A film is cut to a tempo it declares in `window.FILM.bpm`, 96 to 132. The score is composed at it and fitted so a beat falls on every multiple of 60 / BPM seconds: measured, stretched by at most 6 % and cut at its start. The author's check asks every film for a tempo and names a whoosh, pop or success more than 1.5 frames off its beat (#44)
 - The finishing stage names every stretch of 15 frames or more where nothing moves, except the closing hold of 15 % of the film, 3 s at most. It replaces the 1.5 s rule (#39)
 - The finishing stage names a frame of a delivered film that shows or moves something for that frame alone, while the frames around it hold still. `framePops` in `@loopreel/render` lists those frames (#37)
 - The finishing stage finds each instant the whole picture of a delivered film jumps at once and names the ones with no sound cue within 0.05 s. `sceneJumps` in `@loopreel/render` lists those instants (#34)

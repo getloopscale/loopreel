@@ -16,6 +16,7 @@ import {
   TARGET_LUFS,
   TRUE_PEAK_MAX,
 } from './ace-step'
+import { measureTempo } from './tempo'
 
 const run = promisify(execFile)
 
@@ -281,6 +282,36 @@ describe('composing a score with ACE-Step', () => {
     ])
     expect(stdout.trim()).toBe('mp3')
     expect((await screenScore(file)).brightnessHz).toBeGreaterThan(3000)
+  }, 120_000)
+
+  it('asks for the film tempo and passes over a track too far from it to fit', async () => {
+    const asked: (number | undefined)[] = []
+    // Seed 1 is the brighter track but pulses at 100 BPM; seed 2 pulses at 120 BPM.
+    const pulse = (bpm: number) => `0.3*(0.4+0.6*exp(-25*mod(t,${60 / bpm})))`
+    const compose = aceStepScore({
+      seeds: [1, 2],
+      generate: async (request) => {
+        asked.push(request.bpm)
+        const dir = await folder()
+        const one = join(dir, '1.wav')
+        const two = join(dir, '2.wav')
+        await chord(one, pulse(100), '', [2500, 3700, 5000])
+        await chord(two, pulse(120), '', BRIGHT)
+        return [
+          { seed: 1, wav: await readFile(one) },
+          { seed: 2, wav: await readFile(two) },
+        ]
+      },
+    })
+
+    const mp3 = Buffer.from(
+      await compose('bright electronic pop, 120 BPM, no vocals', 20, undefined, 120),
+    )
+
+    expect(asked).toEqual([120])
+    const file = join(await folder(), 'chosen.mp3')
+    await writeFile(file, mp3)
+    expect((await measureTempo(file, 120)).bpm).toBeCloseTo(120, 0)
   }, 120_000)
 
   it('names every track and its fault when none passes', async () => {

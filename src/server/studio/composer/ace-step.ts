@@ -23,6 +23,7 @@ import { z } from 'zod'
 
 import { MODAL_GPU_USD, modalSandboxUsd, paidCall } from '../../platform/spend'
 import { LOUDNESS } from '../narrator/voice-track'
+import { MAX_STRETCH, measureTempo, TempoError } from './tempo'
 
 const run = promisify(execFile)
 
@@ -365,6 +366,20 @@ export async function mixScore({
   }
 }
 
+/** Why the track in `file` cannot be fitted to `bpm`: too far from it, or no beat to measure. */
+async function tempoProblems(file: string, bpm: number): Promise<string[]> {
+  try {
+    const measured = await measureTempo(file, bpm)
+    return Math.abs(bpm / measured.bpm - 1) > MAX_STRETCH
+      ? [`the track runs at ${measured.bpm} BPM, too far from the film's ${bpm} BPM to fit`]
+      : []
+  } catch (error) {
+    if (error instanceof TempoError)
+      return [`the track has no beat to lay on the film's ${bpm} BPM`]
+    throw error
+  }
+}
+
 /** Seeds tried for every score: the same prompt always gives the same candidates. */
 export const SCORE_SEEDS = [3, 11, 29, 57]
 
@@ -379,16 +394,21 @@ export function aceStepScore({
 }: {
   generate: (request: ScoreRequest, signal?: AbortSignal) => Promise<GeneratedScore[]>
   seeds?: number[]
-}): (prompt: string, seconds: number, signal?: AbortSignal) => Promise<Uint8Array> {
-  return async (prompt, seconds, signal) => {
-    const tracks = await generate({ caption: captionFor(prompt), seconds, seeds }, signal)
+}): (prompt: string, seconds: number, signal?: AbortSignal, bpm?: number) => Promise<Uint8Array> {
+  return async (prompt, seconds, signal, bpm) => {
+    const tracks = await generate(
+      { caption: captionFor(prompt), seconds, seeds, ...(bpm !== undefined ? { bpm } : {}) },
+      signal,
+    )
     const work = await mkdtemp(join(tmpdir(), 'score-'))
     try {
       const screened = []
       for (const track of tracks) {
         const file = join(work, `score-${track.seed}.wav`)
         await writeFile(file, track.wav)
-        screened.push({ seed: track.seed, file, ...(await screenScore(file)) })
+        const screen = await screenScore(file)
+        if (bpm !== undefined) screen.problems.push(...(await tempoProblems(file, bpm)))
+        screened.push({ seed: track.seed, file, ...screen })
       }
       const best = screened
         .filter((track) => track.problems.length === 0)

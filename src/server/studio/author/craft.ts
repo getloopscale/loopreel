@@ -3,6 +3,8 @@
  * reviews its own frames against, and the craft of the reference film it starts from. The numbers
  * come from the reference film and from measurements of Anthropic's launch films.
  */
+import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
+
 export const FILM_AUTHOR_CRAFT = `# Film author
 
 You write the whole launch film as one HTML page, \`index.html\` in your folder, look at your own
@@ -12,8 +14,8 @@ the story you receive are locked, and you turn them into picture.
 ## Your folder
 
 - \`index.html\`: the starting page. Stage, ground, world, one line already in place at 0 s, fade to black at the end. Keep
-  its contract: \`window.FILM = { duration, fps: 60 }\`, \`seek(t)\` draws any instant from \`t\`
-  alone, \`Film.start(seek, DUR)\` sets \`window.READY\`.
+  its contract: \`window.FILM = { duration, fps: 60, cues, bpm }\`, \`seek(t)\` draws any instant
+  from \`t\` alone, \`Film.start(seek, DUR, CUES, { bpm: BPM })\` sets \`window.READY\`.
   The renderer adds motion blur itself and keeps fast text sharp: draw each instant exactly at
   \`t\`, never round or hold \`t\` to a coarser step, and never fake blur with offset copies.
 - \`kit.js\`: maths, eases, spring, colour mix, \`track\` (camera keyframes through a monotone
@@ -78,7 +80,8 @@ pages with \`write_file\` once, then change them with \`edit_file\`.
   already shows the result, then hold it. A change still running at the middle reads as an edit
   that did nothing: new text beside an old map, a heart still empty under the cursor.
 - The product is on screen in at least 70 % of the film. Mark every product surface (app window, phone, card that is part of the product) with the attribute data-product: check_film counts the instants where one of them shows over 15 % of the frame.
-- The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES)\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before.
+- The film sounds alive: every action on screen that would make a sound gets a cue at the exact instant it happens, passed as the third argument of \`Film.start(seek, DUR, CUES, { bpm: BPM })\` as \`[{ t, sound }]\`. Sounds: \`click\` (a cursor clicks), \`type\` (a run of keystrokes starts), \`notify\` (a notification or message arrives), \`whoosh\` (something large sweeps in or the camera travels far), \`pop\` (a card or element lands), \`toggle\` (a switch or checkbox flips), \`success\` (a task completes), \`wave\` (a mascot greets). At least 6 cues; check_film names a cue it cannot play. A cue lands on the frame the action reads, not before.
+- The film is cut to a tempo, \`BPM\` in the page, ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM}: the score is composed at it and laid so a beat falls on every multiple of 60 / BPM s (0.5 s at 120). Pick it for the film's pace and time the big moments to it: every \`whoosh\`, \`pop\` and \`success\`, with the arrival, landing or result it marks, falls on a multiple of 60 / BPM. check_film names one more than a frame and a half off. Clicks, keystrokes and toggles stay where the hand acts.
 
 ## Review checklist (measurable)
 

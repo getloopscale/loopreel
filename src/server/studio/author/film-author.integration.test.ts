@@ -249,8 +249,8 @@ describe('the product check of a film', () => {
     await writeFile(
       page,
       html.replace(
-        "op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line",
-        "op($('win'), seg(t, 4.6, 5.4) * (1 - seg(t, 15, 15.4))) // the product leaves at 15 s",
+        "op($('win'), seg(t, 4.5, 5.3)) // the product enters after the opening line, on a beat",
+        "op($('win'), seg(t, 4.5, 5.3) * (1 - seg(t, 15, 15.4))) // the product leaves at 15 s",
       ),
     )
     const check = await checkFilm(dir, LIMITS)
@@ -273,12 +273,26 @@ describe('the product check of a film', () => {
     await writeFile(
       page,
       html.replace(
-        'Film.start(seek, DUR, CUES)',
-        "Film.start(seek, DUR, [{ t: 2, sound: 'explosion' }])",
+        'Film.start(seek, DUR, CUES, { bpm: BPM })',
+        "Film.start(seek, DUR, [{ t: 2, sound: 'explosion' }], { bpm: BPM })",
       ),
     )
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/cue 1 is not \{ t, sound \}/)
+  }, 300_000)
+
+  it('names a film that declares no tempo for its score', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace('Film.start(seek, DUR, CUES, { bpm: BPM })', 'Film.start(seek, DUR, CUES)'),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/declare window\.FILM\.bpm/)
   }, 300_000)
 
   it('names a film whose first frame is blank, since players show it before play', async () => {
@@ -303,7 +317,13 @@ describe('the product check of a film', () => {
     const dir = await startedFolder()
     const page = join(dir, FILM_PAGE)
     const html = await readFile(page, 'utf8')
-    await writeFile(page, html.replace('Film.start(seek, DUR, CUES)', 'Film.start(seek, DUR, [])'))
+    await writeFile(
+      page,
+      html.replace(
+        'Film.start(seek, DUR, CUES, { bpm: BPM })',
+        'Film.start(seek, DUR, [], { bpm: BPM })',
+      ),
+    )
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/declares 0 sound cues; at least [0-9]+/)
   }, 300_000)

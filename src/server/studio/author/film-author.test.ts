@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  offBeatProblems,
   boxContrast,
   lineMoments,
   neededContrast,
@@ -111,5 +112,33 @@ describe('the moment to look at each story line', () => {
     const reads = [[], [], ['Last'], ['Last'], ['Last']]
 
     expect(lineMoments(reads, 0.5).get('Last')).toBeCloseTo(1.5)
+  })
+})
+
+describe('the beat the big moments of a film land on', () => {
+  it('accepts a whoosh, a pop and the result sound on the beat of a film cut to 120 BPM', () => {
+    const cues = [
+      { t: 2, sound: 'whoosh' as const },
+      { t: 6.5, sound: 'pop' as const },
+      { t: 40.01, sound: 'success' as const },
+    ]
+
+    expect(offBeatProblems(cues, 120, 'en-US')).toEqual([])
+  })
+
+  it('names a big moment more than a frame and a half off the beat', () => {
+    expect(offBeatProblems([{ t: 6.37, sound: 'pop' as const }], 120, 'en-US')).toEqual([
+      'en-US: the pop at 6.37 s is 0.13 s off the beat of 120 BPM; move it and its action to 6.5 s, a multiple of 0.5 s',
+    ])
+  })
+
+  it('leaves the small sounds of the interface where the action is', () => {
+    const cues = [
+      { t: 3.13, sound: 'click' as const },
+      { t: 3.31, sound: 'type' as const },
+      { t: 4.07, sound: 'toggle' as const },
+    ]
+
+    expect(offBeatProblems(cues, 120, 'en-US')).toEqual([])
   })
 })

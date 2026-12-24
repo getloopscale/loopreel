@@ -21,11 +21,12 @@ import {
   renderAuthoredFilm,
   stillsToPdf,
 } from '@loopreel/render'
-import { CueError, cuesOf, effectsTrack, type Cue, type SoundKind } from '../sound/cues'
+import { CueError, cuesOf, effectsTrack, tempoOf, type Cue, type SoundKind } from '../sound/cues'
 import { floorProblems, measureFilm } from '../director/floor'
 import { z } from 'zod'
 
 import { mixScore } from '../composer/ace-step'
+import { fitScoreToTempo, MAX_STRETCH } from '../composer/tempo'
 import type { Authored, FilmReview, RenderResult, VideoState } from '../../production/state'
 import { videoDirOf } from '../../platform/video-files'
 import { stripAt } from '../../methods/storyboard/frames'
@@ -187,6 +188,8 @@ export type AuthoredServices = {
     seconds: number
     beats: AuthoredFilm['beats']
     authorNotes: string
+    /** The tempo the film is cut to, when the page declares one. */
+    bpm?: number
     signal?: AbortSignal
   }) => Promise<string>
   /** Where each video's files go. */
@@ -287,6 +290,22 @@ async function pageCues(page: string): Promise<Record<string, Cue[]>> {
   return cues
 }
 
+/**
+ * The tempo the page declares in `window.FILM.bpm`, or undefined. A page whose tempo cannot be
+ * used gives none: the page's own check names it as a problem.
+ */
+async function pageTempo(page: string): Promise<number | undefined> {
+  const film = await openAuthoredFilm(page, VIDEO_LANGUAGES[0])
+  try {
+    return tempoOf(await film.evaluate('window.FILM.bpm'))
+  } catch (error) {
+    if (!(error instanceof CueError)) throw error
+    return undefined
+  } finally {
+    await film.close()
+  }
+}
+
 /** The effects track of each language, one sound at each of its cues, set over `score`. */
 async function effectTracks(
   cues: Record<string, Cue[]>,
@@ -364,27 +383,33 @@ export async function finishAuthoredFilmStage(
         ...(services.workers ? { workers: services.workers } : {}),
       })
   const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
-  const score = join(dir, 'score.mp3')
+  const composed = join(dir, 'score.mp3')
+  const bpm = await pageTempo(page)
   const prompt = services.scoreBrief
     ? await keptScoreBrief(dir, services.scoreBrief, {
         productName: state.request.productName,
         seconds,
         beats: authored.beats,
         authorNotes: authored.music,
+        ...(bpm !== undefined ? { bpm } : {}),
         ...(ctx?.signal ? { signal: ctx.signal } : {}),
       })
     : authored.music
-  const order = JSON.stringify({ prompt, seconds })
+  const order = JSON.stringify({ prompt, seconds, ...(bpm !== undefined ? { bpm } : {}) })
   const kept = await readFile(join(dir, 'score-order.json'), 'utf8').catch(() => '')
   if (kept !== order) {
-    const audio = await services.compose(
-      prompt,
-      Math.ceil(seconds + SCORE_TAIL_SECONDS),
-      ctx?.signal,
-    )
-    await writeFile(score, audio)
+    // A track fitted to the film's tempo may be sped up and loses up to a beat at its start.
+    const length =
+      bpm === undefined
+        ? seconds + SCORE_TAIL_SECONDS
+        : seconds * (1 + MAX_STRETCH) + 60 / bpm + SCORE_TAIL_SECONDS
+    const audio = await services.compose(prompt, Math.ceil(length), ctx?.signal, bpm)
+    await writeFile(composed, audio)
     await writeFile(join(dir, 'score-order.json'), order)
   }
+  // On the page's tempo, the score is fitted so a beat falls on every multiple of the beat length.
+  const score = bpm === undefined ? composed : join(dir, 'score-fitted.wav')
+  if (bpm !== undefined) await fitScoreToTempo({ file: composed, bpm, seconds, output: score })
 
   const cues = await pageCues(page)
   const effects = services.sounds

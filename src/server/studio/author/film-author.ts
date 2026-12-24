@@ -29,7 +29,8 @@ import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
 import { CAROUSEL_CRAFT } from './carousel-craft'
 import { FILM_AUTHOR_CRAFT } from './craft'
 import { asData } from '../team/notes'
-import { CueError, cuesOf } from '../sound/cues'
+import { CueError, cuesOf, tempoOf, type Cue, type SoundKind } from '../sound/cues'
+import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
 
 const run = promisify(execFile)
 
@@ -196,18 +197,59 @@ export const PAINT_RATIO_MAX = 2
 export const MIN_CUES = 6
 
 /** What is wrong with the sound cues a page declared, in one language. */
-function cueProblems(declared: unknown, duration: number, language: string): string[] {
+/**
+ * The sounds of a film's big moments, an arrival, a card landing, the result: each lands on a
+ * beat of the score. The small sounds of the interface stay where the hand acts.
+ */
+const BEAT_SOUNDS: readonly SoundKind[] = ['whoosh', 'pop', 'success']
+/** How far from a beat a big moment may land, in seconds: a frame and a half at 60 fps. */
+const BEAT_TOLERANCE_SECONDS = 1.5 / 60
+
+/** Each big moment of `cues` more than {@link BEAT_TOLERANCE_SECONDS} off a beat of `bpm`. */
+export function offBeatProblems(cues: readonly Cue[], bpm: number, language: string): string[] {
+  const beat = 60 / bpm
+  const problems: string[] = []
+  for (const cue of cues) {
+    if (!BEAT_SOUNDS.includes(cue.sound)) continue
+    const nearest = Math.round(cue.t / beat) * beat
+    const off = Math.abs(cue.t - nearest)
+    if (off > BEAT_TOLERANCE_SECONDS)
+      problems.push(
+        `${language}: the ${cue.sound} at ${cue.t} s is ${off.toFixed(2)} s off the beat of ${bpm} BPM; move it and its action to ${Number(nearest.toFixed(3))} s, a multiple of ${Number(beat.toFixed(4))} s`,
+      )
+  }
+  return problems
+}
+
+function cueProblems(
+  declared: { cues: unknown; bpm: unknown },
+  duration: number,
+  language: string,
+): string[] {
+  let cues: Cue[]
   try {
-    const cues = cuesOf(declared, duration)
-    if (cues.length < MIN_CUES)
-      return [
-        `${language}: the page declares ${cues.length} sound cues; at least ${MIN_CUES}, one for each click, keystroke run, card landing or notification on screen`,
-      ]
-    return []
+    cues = cuesOf(declared.cues, duration)
   } catch (error) {
     if (error instanceof CueError) return [`${language}: ${error.message}`]
     throw error
   }
+  const problems: string[] = []
+  if (cues.length < MIN_CUES)
+    problems.push(
+      `${language}: the page declares ${cues.length} sound cues; at least ${MIN_CUES}, one for each click, keystroke run, card landing or notification on screen`,
+    )
+  try {
+    const bpm = tempoOf(declared.bpm)
+    if (bpm === undefined)
+      problems.push(
+        `${language}: declare window.FILM.bpm, the tempo the film is cut to, a whole number of ${TEMPO_MIN_BPM} to ${TEMPO_MAX_BPM}; the score is laid on it`,
+      )
+    else problems.push(...offBeatProblems(cues, bpm, language))
+  } catch (error) {
+    if (!(error instanceof CueError)) throw error
+    problems.push(`${language}: ${error.message}`)
+  }
+  return problems
 }
 
 /** How many instants, spread over the film, the seek check draws in both directions. */
@@ -274,7 +316,14 @@ export async function checkFilm(
       problems.push(...(await contrastProblems(film, language, reading.moments)))
       if (piece.sound)
         problems.push(
-          ...cueProblems(await film.evaluate('window.FILM.cues'), film.duration, language),
+          ...cueProblems(
+            {
+              cues: await film.evaluate('window.FILM.cues'),
+              bpm: await film.evaluate('window.FILM.bpm'),
+            },
+            film.duration,
+            language,
+          ),
         )
       for (const url of new Set(film.blockedRequests()))
         problems.push(`${language}: the page requested ${url}; use only files in its own folder`)
