@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import type { StepContext } from 'loopzero-sdk/workflow'
 import { describe, expect, it } from 'vitest'
@@ -100,6 +103,30 @@ describe('studio stages', () => {
     expect(script).toEqual(sampleScript)
     expect(tasks[0]?.handle).toBe('scriptwriter')
     expect(tasks[0]?.message).toContain(sampleBrief.promise)
+  })
+
+  it('gives the scriptwriter the lessons the director left at the script gate, and keeps new ones', async () => {
+    const lessonsFile = join(await mkdtemp(join(tmpdir(), 'lessons-')), 'lessons.json')
+    const stages = createStudioStages({ run: fakeRun(sampleScript).run, lessonsFile })
+    await stages.keepLesson?.({
+      gate: 'approve-script',
+      lesson: 'Open on the product at work.',
+      videoId: 'a',
+    })
+    await stages.keepLesson?.({
+      gate: 'approve-film',
+      lesson: 'Keep panels inside the frame.',
+      videoId: 'a',
+    })
+    const { run, tasks } = fakeRun(sampleScript)
+
+    await createStudioStages({ run, lessonsFile }).planScript(
+      stateWith({ brief: sampleBrief }),
+      ctx,
+    )
+
+    expect(tasks[0]?.message).toContain('- Open on the product at work.')
+    expect(tasks[0]?.message).not.toContain('Keep panels inside the frame.')
   })
 
   it('has the scriptwriter write words for the screen when the film has no narrator', async () => {

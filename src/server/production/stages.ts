@@ -6,6 +6,7 @@ import {
   narrationOf,
   scriptDraftSchema,
   VIDEO_LANGUAGES,
+  type ApprovalGate,
   type Brief,
   type Script,
 } from '../../shared/video'
@@ -15,6 +16,7 @@ import { studioSounds } from '../studio/sound/cues'
 import { chosenComposer } from '../studio/composer/chosen'
 import { MissingFilmAuthorError } from './workflow'
 import { writeScoreBrief } from '../studio/sound/score-brief'
+import { lessonLines, lessonsAt, recordLesson } from '../studio/director/lessons'
 import {
   authorFilmStage,
   finishAuthoredFilmStage,
@@ -148,8 +150,21 @@ export const UNVOICED_SCRIPT = [
   '- Write to be read in a glance: a short statement or a fragment, plain words, sentence case, no full stop at the end of a fragment. The rules for the ear and the word budget above do not apply; across the film, at most one line for every 4 seconds.',
 ].join('\n')
 
+/** The lessons left at `gates`, as a section of a bot's message; nothing without a lessons file. */
+async function lessonSection(
+  lessonsFile: string | undefined,
+  gates: readonly ApprovalGate[],
+): Promise<string[]> {
+  return lessonsFile ? lessonLines(await lessonsAt(lessonsFile, gates)) : []
+}
+
 /** Scriptwriter: the hook, the beats and the voice-over in both languages, from the brief. */
-async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Promise<Script> {
+async function planScript(
+  run: RunBot,
+  state: VideoState,
+  ctx: StepContext,
+  lessonsFile?: string,
+): Promise<Script> {
   if (!state.brief) throw new MissingBriefError(state.request.videoId)
   return run({
     handle: 'scriptwriter',
@@ -163,6 +178,7 @@ async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Pro
       ...orderLines(state),
       '## The approved brief',
       asData('brief', state.brief),
+      ...(await lessonSection(lessonsFile, ['approve-script'])),
       ...revisionLines(
         state.script,
         revisionNotes(state, 'approve-script'),
@@ -201,6 +217,8 @@ export type StudioServices = {
   renderPictures?: RenderPictures
   /** Where each video's files go; `LOOPREEL_VIDEO_DIR` unless given. */
   videoDir?: string
+  /** Where the lessons the director leaves are kept and read; left out, the studio keeps none. */
+  lessonsFile?: string
 }
 
 /** The real services, each made on its first call, so a missing key fails the stage that needs it. */
@@ -233,16 +251,17 @@ function authoredServices(services: StudioServices): AuthoredServices {
     scoreBrief: writeScoreBrief,
     ...(services.renderPictures ? { renderPictures: services.renderPictures } : {}),
     ...(services.videoDir ? { videoDir: services.videoDir } : {}),
+    ...(services.lessonsFile ? { lessonsFile: services.lessonsFile } : {}),
   }
 }
 
 /** The studio's stages, by their bots. */
 export function createStudioStages(overrides: Partial<StudioServices> = {}): VideoStages {
   const services = { ...realServices, ...overrides }
-  const { run } = services
+  const { run, lessonsFile } = services
   return {
     writeBrief: (state, ctx) => writeBrief(run, state, ctx),
-    planScript: (state, ctx) => planScript(run, state, ctx),
+    planScript: (state, ctx) => planScript(run, state, ctx, services.lessonsFile),
     directArt: (state, ctx) => directArt(services, state, ctx),
     buildScreens: (state, ctx) => buildScreens(services, state, ctx),
     narrate: (state, language, ctx) => narrate(services, state, language, ctx),
@@ -276,5 +295,11 @@ export function createStudioStages(overrides: Partial<StudioServices> = {}): Vid
       isCarousel(state.request)
         ? finishCarouselStage(authoredServices(services), state)
         : finishAuthoredFilmStage(authoredServices(services), state, ctx),
+    ...(lessonsFile
+      ? {
+          keepLesson: (lesson: { gate: ApprovalGate; lesson: string; videoId: string }) =>
+            recordLesson(lessonsFile, { ...lesson, at: new Date().toISOString() }),
+        }
+      : {}),
   }
 }

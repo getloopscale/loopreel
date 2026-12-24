@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- A revision can carry a lesson, the rule its notes enforce in one sentence; the studio keeps the 20 newest in `.data/studio/lessons.json` and gives each to the specialists of its gate on later films (#52)
 - The scriptwriter weighs three storylines for the promise and writes the script for the one it chooses; the creative director sees all three and can send the script back for another (#51)
 - The film kit's `camera` keeps the target of a dive on its pixel while the zoom changes, and the kit adds motion in seconds (`settle`, `carry`, `spring`, `steps`, `drift`) and `hash` and `noise` for particles that seek (#49)
 - Each film with sound effects is also delivered without its score, every effect as loud as in the mixed film, for an editor or a platform that lays its own music; the video page offers it as "Download without music" (#48)

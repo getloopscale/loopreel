@@ -165,6 +165,30 @@ describe('make-video workflow', () => {
     expect(notesSeen).toEqual(['brief:The hook is weak.'])
   })
 
+  it('keeps the lesson a revision leaves, once, before the stage is done again', async () => {
+    const { stages } = recordingStages()
+    const kept: { gate: string; lesson: string; videoId: string }[] = []
+    const video = await started({
+      ...stages,
+      keepLesson: async (lesson) => void kept.push(lesson),
+    })
+
+    await video.answer({
+      decision: 'revise',
+      notes: 'The hook names a feature it never shows.',
+      lesson: 'A hook shows the product doing the work, not its name.',
+    })
+    await video.answer(revise('Shorter.'))
+
+    expect(kept).toEqual([
+      {
+        gate: 'approve-brief',
+        lesson: 'A hook shows the product doing the work, not its name.',
+        videoId: video.runId,
+      },
+    ])
+  })
+
   it('redoes the whole storyboard stage group when the animatic is sent back', async () => {
     const { stages, calls } = recordingStages()
     const video = await started(stages)

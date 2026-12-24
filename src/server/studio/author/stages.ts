@@ -23,6 +23,7 @@ import {
 } from '@loopreel/render'
 import { CueError, cuesOf, effectsTrack, tempoOf, type Cue, type SoundKind } from '../sound/cues'
 import { floorProblems, measureFilm, STILL_SECONDS, stillProblems } from '../director/floor'
+import { lessonLines, lessonsAt } from '../director/lessons'
 import { z } from 'zod'
 
 import { mixScore } from '../composer/ace-step'
@@ -171,6 +172,8 @@ export type AuthoredServices = {
   }) => Promise<string>
   /** Where each video's files go. */
   videoDir?: string
+  /** Where the lessons the director left are read; left out, the author gets none. */
+  lessonsFile?: string
   limits?: FilmLimits
   /** Browser workers per render on this machine. */
   workers?: number
@@ -220,9 +223,12 @@ export async function authorFilmStage(
 ): Promise<Authored> {
   const videoDir = videoDirOf(state.request.videoId, services.videoDir)
   const dir = join(videoDir, AUTHORED_DIR)
+  const lessons = services.lessonsFile
+    ? await lessonsAt(services.lessonsFile, ['approve-storyboard', 'approve-film'])
+    : []
   const film = await services.write({
     dir,
-    brief: authorBriefOf(state),
+    brief: [authorBriefOf(state), ...lessonLines(lessons)].join('\n\n'),
     piece: pieceOf(state.request),
     ...(services.limits ? { limits: services.limits } : {}),
     ...(ctx?.signal ? { signal: ctx.signal } : {}),

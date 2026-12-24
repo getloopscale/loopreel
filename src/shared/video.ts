@@ -298,7 +298,15 @@ export const MAX_REVISIONS = 3
  */
 export const gateDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('approve'), notes: z.string().trim().max(2000).optional() }),
-  z.object({ decision: z.literal('revise'), notes: z.string().trim().min(1).max(2000) }),
+  z.object({
+    decision: z.literal('revise'),
+    notes: z.string().trim().min(1).max(2000),
+    /**
+     * The rule the notes enforce, in one sentence that holds for any film, when another film could
+     * make the same mistake. The studio keeps it, and the specialists of the gate read it later.
+     */
+    lesson: z.string().trim().min(1).max(300).optional(),
+  }),
   z.object({ decision: z.literal('reject'), notes: z.string().trim().max(2000).optional() }),
 ])
 export type GateDecision = z.infer<typeof gateDecisionSchema>

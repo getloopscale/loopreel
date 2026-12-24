@@ -1,5 +1,6 @@
 import { createStudioStages } from './stages.js'
 import { createMakeVideoWorkflow } from './workflow.js'
+import { LESSONS_FILE } from '../studio/director/lessons.js'
 
 /**
  * Where suspended and finished video runs are kept. A directory on the machine is enough while
@@ -14,7 +15,7 @@ const WORKFLOW_DIR = process.env.LOOPREEL_WORKFLOW_DIR ?? '.data/workflows'
  * status of a finished video is known.
  */
 export const makeVideo = createMakeVideoWorkflow({
-  stages: createStudioStages(),
+  stages: createStudioStages({ lessonsFile: LESSONS_FILE }),
   persistence: { backend: 'json', dir: WORKFLOW_DIR, durability: 'step', keepHistory: true },
 })
 
