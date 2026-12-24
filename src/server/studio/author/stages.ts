@@ -41,6 +41,7 @@ import {
   type FilmLimits,
 } from './film-author'
 import type { ComposeScore } from '../composer/elevenlabs-score'
+import type { MakeImages } from './images'
 import { notesInForce } from '../team/notes'
 
 const run = promisify(execFile)
@@ -154,8 +155,11 @@ export type AuthoredServices = {
     brief: string
     piece?: AuthoredPiece
     limits?: FilmLimits
+    images?: MakeImages
     signal?: AbortSignal
   }) => Promise<AuthoredFilm>
+  /** Draws images for the film; left out, the author has no image tool. */
+  images?: MakeImages
   compose: ComposeScore
   /**
    * The sound designer: writes the brief the score is composed from, given the film's beats and
@@ -231,6 +235,7 @@ export async function authorFilmStage(
     brief: [authorBriefOf(state), ...lessonLines(lessons)].join('\n\n'),
     piece: pieceOf(state.request),
     ...(services.limits ? { limits: services.limits } : {}),
+    ...(services.images ? { images: services.images } : {}),
     ...(ctx?.signal ? { signal: ctx.signal } : {}),
   })
   // Written where the storyboard gate looks for stills: film-<language>/still-<n>.jpg.

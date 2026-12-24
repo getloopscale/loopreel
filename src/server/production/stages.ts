@@ -25,6 +25,7 @@ import {
   type AuthoredServices,
 } from '../studio/author/stages'
 import { authorFilm } from '../studio/author/film-author'
+import { type MakeImages, modalImages } from '../studio/author/images'
 import { modalFilmRenderer } from '../platform/modal-render'
 import { modalClient } from '../platform/modal'
 import { spendLedger } from '../platform/spend'
@@ -219,6 +220,8 @@ export type StudioServices = {
   videoDir?: string
   /** Where the lessons the director leaves are kept and read; left out, the studio keeps none. */
   lessonsFile?: string
+  /** Draws images for the film author; left out, the author has no image tool. */
+  images?: MakeImages
 }
 
 /** The real services, each made on its first call, so a missing key fails the stage that needs it. */
@@ -229,6 +232,7 @@ const realServices: StudioServices = {
   compose: chosenComposer,
   film: realFilmTools,
   writeFilm: authorFilm,
+  images: modalImages,
   // Drawing 60 frames a second in Chrome is the studio's heaviest work: it runs on Modal.
   renderPictures: modalFilmRenderer(),
 }
@@ -249,6 +253,7 @@ function authoredServices(services: StudioServices): AuthoredServices {
     workers,
     sounds: studioSounds,
     scoreBrief: writeScoreBrief,
+    ...(services.images ? { images: services.images } : {}),
     ...(services.renderPictures ? { renderPictures: services.renderPictures } : {}),
     ...(services.videoDir ? { videoDir: services.videoDir } : {}),
     ...(services.lessonsFile ? { lessonsFile: services.lessonsFile } : {}),
