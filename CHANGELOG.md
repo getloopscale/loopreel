@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - A revision can carry a lesson, the rule its notes enforce in one sentence; the studio keeps the 20 newest in `.data/studio/lessons.json` and gives each to the specialists of its gate on later films (#52)
@@ -26,7 +28,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Changed
 
 - The creative director fails a script or a film that would still make sense with a rival's name in place of the product's (#50)
-- The studio runs on `loopzero-ui` 0.12: menus, dialogs and fields show a visible keyboard focus and meet AA contrast
+- The studio runs on `loopzero-ui` 0.12: menus, dialogs and fields show a visible keyboard focus and meet AA contrast (#53)
 
 ### Fixed
 
