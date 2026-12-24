@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- The film author can draw up to four images at a time with Qwen-Image (Apache-2.0) on a Modal H100 with no network, three times per film: an illustration, a rendered object, a texture or a ground, saved as `art/<id>.webp` in its folder and shown to it. Product screens, UI, logos and words stay in HTML (#56)
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
