@@ -100,6 +100,8 @@ export const renderResultSchema = z.object({
       file: z.string(),
       seconds: z.number().positive(),
       slides: z.array(z.string()).optional(),
+      /** The film with its sound effects and no score, for an editor who lays their own music. */
+      withoutMusic: z.string().optional(),
     }),
   ),
 })

@@ -26,10 +26,12 @@ async function startedFolder(): Promise<string> {
 }
 
 describe('the film author folder', () => {
-  it('starts from a page the renderer accepts in both languages', async () => {
+  it('starts from a page the renderer accepts in both languages, still to be animated', async () => {
     const dir = await startedFolder()
     const check = await checkFilm(dir, LIMITS)
-    expect(check.problems).toEqual([])
+    // The starting page holds its one window still after it lands: the author animates the film.
+    expect(check.problems.length).toBeGreaterThan(0)
+    for (const problem of check.problems) expect(problem).toMatch(/^en-US: nothing moves from /)
     expect(check.duration).toBe(40)
   }, 300_000)
 
@@ -77,6 +79,23 @@ describe('the film author folder', () => {
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/seek\(t\) must draw from t alone/)
   }, 120_000)
+
+  it('names a page whose picture depends on the instants drawn before it', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace(
+        'function seek(t) {',
+        "let passed = false;\nfunction seek(t) {\n  if (t >= 12 && t < 14) passed = true;\n  $('ground').style.opacity = passed && t >= 20 ? '0.5' : '1';",
+      ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/seek\(t\) must draw from t alone/)
+  }, 300_000)
 
   it('shows the author its frames as a picture', async () => {
     const dir = await startedFolder()
@@ -129,6 +148,76 @@ describe('the reading checks of a film', () => {
     expect(check.problems.join('\n')).toMatch(/lines show over each other .*3\.\d s/)
   }, 300_000)
 
+  it('names a story line too short on screen to read', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:420px;font-size:112px;color:#fff">Every dish gets its own drawing</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), t >= 10 && t < 11 ? 1 : 0);",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(
+      /the line "Every dish gets its own drawing" is on screen 1\.0 s from 10\.0 s/,
+    )
+  }, 300_000)
+
+  it('names a story line that does not stand out from the ground behind it', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:620px;font-size:112px;color:#2a2c30">Hard to see</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), t >= 1 && t < 3 ? 1 : 0);",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/the line "Hard to see" stands out 1\.\d:1/)
+  }, 300_000)
+
+  it('names a story line set too small to read on a phone', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html
+        .replace(
+          '<div id="black"',
+          '<div id="l2" class="h" style="left:140px;top:620px;font-size:20px;color:#fff">Fine print</div>\n  <div id="black"',
+        )
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n  op($('l2'), t >= 1 && t < 3 ? 1 : 0);",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(
+      /the line "Fine print" is 2\d px tall .* under the 28 px/,
+    )
+  }, 300_000)
+
   it('names a stretch where the text on screen is too small to read', async () => {
     const dir = await startedFolder()
     const page = join(dir, FILM_PAGE)
@@ -162,8 +251,8 @@ describe('the product check of a film', () => {
     await writeFile(
       page,
       html.replace(
-        "op($('win'), seg(t, 4.6, 5.4)) // the product enters after the opening line",
-        "op($('win'), seg(t, 4.6, 5.4) * (1 - seg(t, 15, 15.4))) // the product leaves at 15 s",
+        "op($('win'), seg(t, 4.5, 5.3)) // the product enters after the opening line, on a beat",
+        "op($('win'), seg(t, 4.5, 5.3) * (1 - seg(t, 15, 15.4))) // the product leaves at 15 s",
       ),
     )
     const check = await checkFilm(dir, LIMITS)
@@ -186,12 +275,47 @@ describe('the product check of a film', () => {
     await writeFile(
       page,
       html.replace(
-        'Film.start(seek, DUR, CUES)',
-        "Film.start(seek, DUR, [{ t: 2, sound: 'explosion' }])",
+        'Film.start(seek, DUR, CUES, { bpm: BPM })',
+        "Film.start(seek, DUR, [{ t: 2, sound: 'explosion' }], { bpm: BPM })",
       ),
     )
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/cue 1 is not \{ t, sound \}/)
+  }, 300_000)
+
+  it('names a film that declares no tempo for its score', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    await writeFile(
+      page,
+      html.replace('Film.start(seek, DUR, CUES, { bpm: BPM })', 'Film.start(seek, DUR, CUES)'),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/declare window\.FILM\.bpm/)
+  }, 300_000)
+
+  it('names a stretch of the page where nothing moves, before it is rendered', async () => {
+    const dir = await startedFolder()
+    const page = join(dir, FILM_PAGE)
+    const html = await readFile(page, 'utf8')
+    // The window slides 30 px a second the whole film, and the page draws 10 s for every instant
+    // from 10 s to 12 s: two seconds where nothing moves.
+    await writeFile(
+      page,
+      html
+        .replace('function seek(t) {', 'function seek(t) {\n          if (t > 10 && t < 12) t = 10')
+        .replace(
+          'L.l1(t, -1.5, 4.2)',
+          "L.l1(t, -1.5, 4.2)\n          tf($('win'), `translateX(${30 * t}px)`)",
+        ),
+    )
+
+    const check = await checkFilm(dir, LIMITS)
+
+    expect(check.problems.join('\n')).toMatch(/en-US: nothing moves from 10\.\d+ s to 1[12]\.\d+ s/)
   }, 300_000)
 
   it('names a film whose first frame is blank, since players show it before play', async () => {
@@ -216,7 +340,13 @@ describe('the product check of a film', () => {
     const dir = await startedFolder()
     const page = join(dir, FILM_PAGE)
     const html = await readFile(page, 'utf8')
-    await writeFile(page, html.replace('Film.start(seek, DUR, CUES)', 'Film.start(seek, DUR, [])'))
+    await writeFile(
+      page,
+      html.replace(
+        'Film.start(seek, DUR, CUES, { bpm: BPM })',
+        'Film.start(seek, DUR, [], { bpm: BPM })',
+      ),
+    )
     const check = await checkFilm(dir, LIMITS)
     expect(check.problems.join('\n')).toMatch(/declares 0 sound cues; at least [0-9]+/)
   }, 300_000)

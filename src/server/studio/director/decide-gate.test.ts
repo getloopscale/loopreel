@@ -65,18 +65,59 @@ async function studioWith(
 }
 
 describe('decideVideoGate', () => {
-  it('asks the owner before accepting a film with a measured failure', async () => {
+  /** The sample studio whose delivered film fails the floor with `problems`. */
+  const failing = (problems: string[]) => ({
+    ...sampleStages,
+    review: async () => ({ films: [], problems }),
+  })
+
+  it('sends a film that fails the floor back to the author under the autopilot, the failures as notes', async () => {
     const bot = director({ decision: 'approve' })
     const studio = await studioWith(
       bot.ask,
       { autopilot: true },
-      {
-        ...sampleStages,
-        review: async () => ({
-          films: [],
-          problems: ['en-US: the picture is black from 1 s to 2 s'],
-        }),
-      },
+      failing(['en-US: the picture is black from 1 s to 2 s']),
+    )
+    for (let i = 0; i < 3; i++) await studio.resume({ decision: 'approve' })
+
+    expect(await studio.decide('approve-film-r1')).toBe('decided')
+
+    expect(bot.asked).toEqual([])
+    expect(studio.reviews).toHaveLength(1)
+    const payload = studio.reviews[0]?.payload
+    expect(payload?.decision).toBe('revise')
+    expect(payload?.notes).toContain('en-US: the picture is black from 1 s to 2 s')
+    const record = await gateRequestFor(studio.store, studio.videoId, 'approve-film-r1')
+    expect(record?.decision?.by).toBe('auto')
+  })
+
+  it('names as many failures as fit in a note, and how many more there are', async () => {
+    const problems = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `en-US: nothing moves from ${i}.00 s to ${i}.50 s; keep something moving through a hold`,
+    )
+    const studio = await studioWith(
+      director({ decision: 'approve' }).ask,
+      { autopilot: true },
+      failing(problems),
+    )
+    for (let i = 0; i < 3; i++) await studio.resume({ decision: 'approve' })
+
+    await studio.decide('approve-film-r1')
+
+    const notes = studio.reviews[0]?.payload.notes ?? ''
+    expect(notes.length).toBeLessThanOrEqual(2000)
+    expect(notes).toContain(problems[0])
+    expect(notes).toMatch(/and \d+ more/)
+  })
+
+  it('asks the owner about a film with a measured failure when the autopilot is off', async () => {
+    const bot = director({ decision: 'approve' })
+    const studio = await studioWith(
+      bot.ask,
+      { autopilot: false },
+      failing(['en-US: the picture is black from 1 s to 2 s']),
     )
     for (let i = 0; i < 3; i++) await studio.resume({ decision: 'approve' })
     expect(await studio.decide('approve-film-r1')).toBe('waiting')

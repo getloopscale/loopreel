@@ -8,6 +8,7 @@ import {
 } from 'loopzero-sdk/workflow'
 
 import { type BuiltScreens } from '../../shared/screen.js'
+import { AUTHOR_MINUTES } from '../studio/author/film-author.js'
 
 import {
   APPROVAL_GATES,
@@ -77,6 +78,8 @@ export interface VideoStages {
     state: VideoState,
     ctx: StepContext,
   ): Promise<{ render: RenderResult; review: FilmReview }>
+  /** Keeps the lesson a revision leaves, for the specialists of its gate on later films. */
+  keepLesson?(lesson: { gate: ApprovalGate; lesson: string; videoId: string }): Promise<void>
 }
 
 /** A video ordered by the author's method, on a studio that has no film author. */
@@ -94,6 +97,13 @@ function authorOf(stages: VideoStages, state: VideoState) {
 }
 
 /** Stages whose bots do not exist yet: each one only says it was not built. */
+/**
+ * The longest a job may run the stages between two gates: the most the film author may work on a
+ * film, which falls between two gates, and 30 minutes for the stills or the render after it. A job
+ * without this loses its worker's 30 second lease mid stage; one shorter than the author aborts it.
+ */
+export const STAGES_RUN_SECONDS = AUTHOR_MINUTES * 60 + 30 * 60
+
 export const pendingStages: Pick<VideoStages, 'buildScreens'> = {
   buildScreens: () => Promise.resolve({ stage: 'screens', built: false }),
 }
@@ -130,7 +140,12 @@ type StageGroup = (state: VideoState, ctx: StepContext) => Promise<Partial<Video
  * input. That is why the state lives in `ctx.state` and why each review is a pair of steps: one
  * waits, the next applies the answer.
  */
-function gateSteps(gate: ApprovalGate, id: string, work: StageGroup): FnStep[] {
+function gateSteps(
+  gate: ApprovalGate,
+  id: string,
+  work: StageGroup,
+  keepLesson?: VideoStages['keepLesson'],
+): FnStep[] {
   const steps: FnStep[] = [
     fn(id, async (_input: unknown, ctx) => {
       const state = stateOf(ctx)
@@ -155,6 +170,8 @@ function gateSteps(gate: ApprovalGate, id: string, work: StageGroup): FnStep[] {
         if (answer.decision === 'revise' && round > MAX_REVISIONS) {
           throw new RevisionLimitError(gate, round)
         }
+        if (answer.decision === 'revise' && answer.lesson && keepLesson)
+          await keepLesson({ gate, lesson: answer.lesson, videoId: state.request.videoId })
         let next: VideoState = {
           ...state,
           decisions: [...state.decisions, { ...answer, gate, round }],
@@ -265,7 +282,8 @@ export function createMakeVideoWorkflow(options: {
 
   for (const gate of APPROVAL_GATES) {
     const { id, work } = groups[gate]
-    for (const step of gateSteps(gate, id, work)) builder = builder.then(step)
+    for (const step of gateSteps(gate, id, work, stages.keepLesson?.bind(stages)))
+      builder = builder.then(step)
   }
 
   return builder.commit()

@@ -198,9 +198,21 @@ function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number
         <span>
           {language} · {film.seconds.toFixed(1)} s
         </span>
-        <a href={film.url} download className="hover:text-foreground">
-          Download
-        </a>
+        <span className="flex gap-3">
+          {film.withoutMusic && (
+            <a
+              href={film.withoutMusic}
+              download
+              className="hover:text-foreground"
+              title="Sound effects only, to lay your own music under"
+            >
+              Download without music
+            </a>
+          )}
+          <a href={film.url} download className="hover:text-foreground">
+            Download
+          </a>
+        </span>
       </div>
       {film.frames.length > 0 && (
         <details className="rounded-lg border border-border/60 text-sm">
