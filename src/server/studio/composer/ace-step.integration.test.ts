@@ -204,6 +204,53 @@ describe('mixing a score and sound effects under a film', () => {
     expect(Math.abs(3.5 + loudest / 48_000 - 4)).toBeLessThanOrEqual(1.5 / 60)
   }, 120_000)
 
+  it('delivers the effects without the score at the level they play in the mix', async () => {
+    const dir = await folder()
+    const score = join(dir, 'score.wav')
+    await chord(score, '0.05')
+    const effects = join(dir, 'effects.wav')
+    // A 100 ms tone at 2 s and at 5 s; the score plays alone everywhere else.
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=2000:duration=8:sample_rate=48000', '-af', "volume='0.5*(between(t,2,2.1)+between(t,5,5.1))':eval=frame", effects])
+    const film = join(dir, 'film.mp4')
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=white:s=320x180:r=60:d=8', '-c:v', 'libx264', film])
+    const out = join(dir, 'mixed.mp4')
+    const bare = join(dir, 'without-music.mp4')
+
+    await mixScore({ film, score, effects, output: out, withoutMusic: bare })
+
+    /** The RMS level, in dB, of `file` from `from` for `seconds`, through a 2 kHz band. */
+    const level = async (file: string, from: number, seconds: number, band = true) => {
+      // prettier-ignore
+      const { stdout } = await run('ffmpeg', ['-v', 'error', '-i', file, '-ss', String(from), '-t', String(seconds), ...(band ? ['-af', 'bandpass=f=2000:w=200'] : []), '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 })
+      const x = new Float32Array(
+        stdout.buffer,
+        stdout.byteOffset,
+        Math.floor(stdout.byteLength / 4),
+      )
+      let sum = 0
+      for (const v of x) sum += v * v
+      return 10 * Math.log10(sum / x.length + 1e-12)
+    }
+    // The same effect, as loud as in the mix, and nothing where only the score played.
+    expect(
+      Math.abs((await level(bare, 2.02, 0.06)) - (await level(out, 2.02, 0.06))),
+    ).toBeLessThanOrEqual(1)
+    expect(await level(bare, 3, 1.5, false)).toBeLessThan(-60)
+    const picture = await run('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'csv=p=0',
+      bare,
+    ])
+    expect(Number(picture.stdout)).toBeCloseTo(8, 0)
+    expect((await measureLoudness(bare)).truePeakDbtp).toBeLessThanOrEqual(TRUE_PEAK_MAX)
+  }, 120_000)
+
   it('reaches the target when loud effects carry most of a quiet score', async () => {
     const dir = await folder()
     const score = join(dir, 'score.wav')

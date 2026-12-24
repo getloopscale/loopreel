@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- Each film with sound effects is also delivered without its score, every effect as loud as in the mixed film, for an editor or a platform that lays its own music; the video page offers it as "Download without music" (#48)
 - The film author's check names a second `success` cue and any cue in the closing hold, so the result sound plays once and the ending carries the score alone (#47)
 - The film author's check draws the page ten times a second and names each stretch of 15 frames or more where nothing moves, with the floor's own threshold and rule, so the author fixes a hold before the film is rendered. The floor's message asks for about 30 px a second of movement on a flat surface (#46)
 - A film is cut to a tempo it declares in `window.FILM.bpm`, 96 to 132. The score is composed at it and fitted so a beat falls on every multiple of 60 / BPM seconds: measured, stretched by at most 6 % and cut at its start. The author's check asks every film for a tempo and names a whoosh, pop or success more than 1.5 frames off its beat (#44)

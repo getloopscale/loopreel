@@ -397,14 +397,22 @@ export async function finishAuthoredFilmStage(
   const reviewed: FilmReview['films'] = []
   for (const language of VIDEO_LANGUAGES) {
     const output = join(dir, `film-${language}.mp4`)
+    const track = effects[language]
+    const withoutMusic = track ? join(dir, `film-${language}-without-music.mp4`) : undefined
     await mixScore({
       film: pictures[language] ?? '',
       score,
       output,
-      ...(effects[language] ? { effects: effects[language] } : {}),
+      ...(track ? { effects: track } : {}),
+      ...(withoutMusic ? { withoutMusic } : {}),
     })
     const still = await measureAuthoredFilm(output)
-    films.push({ language, file: relative(videoDir, output), seconds: still.seconds })
+    films.push({
+      language,
+      file: relative(videoDir, output),
+      seconds: still.seconds,
+      ...(withoutMusic ? { withoutMusic: relative(videoDir, withoutMusic) } : {}),
+    })
     for (const problem of [
       ...fileProblems(still, AUTHORED_FPS),
       ...jumpProblems(await sceneJumps(output), cues[language] ?? []),

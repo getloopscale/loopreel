@@ -287,6 +287,11 @@ describe('the film author method in the studio', () => {
     const { render, review } = await finishAuthoredFilmStage(withSounds, { ...video, authored })
     expect(review.problems).toEqual([])
     expect(asked).toEqual([['click']])
+    // Each language also comes with its effects and no score, for an editor's own music.
+    for (const film of render.films) {
+      expect(film.withoutMusic).toBe(`authored/film-${film.language}-without-music.mp4`)
+      await access(join(studio.videoDir, video.request.videoId, film.withoutMusic ?? ''))
+    }
     const delivered = join(studio.videoDir, video.request.videoId, render.films[0]?.file ?? '')
     const peakAround = async (start: number) => {
       const { stderr } = await run('ffmpeg', [

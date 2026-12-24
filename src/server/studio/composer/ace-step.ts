@@ -299,13 +299,21 @@ export async function mixScore({
   score,
   effects,
   output,
+  withoutMusic,
 }: {
   film: string
   score: string
   /** A WAV of the film's sound effects at their instants, mixed in at the score's gain. */
   effects?: string
   output: string
+  /**
+   * Where to write the film with its effects and no score, each effect as loud as in `output`,
+   * for an editor who lays their own music under it. Needs `effects`.
+   */
+  withoutMusic?: string
 }): Promise<LoudnessMeasure> {
+  if (withoutMusic && !effects)
+    throw new ScoreError(`a film without music needs its effects track; none was given for ${film}`)
   const seconds = await secondsOf(film)
   const scoreSeconds = await secondsOf(score)
   if (scoreSeconds < seconds - 0.1)
@@ -320,7 +328,7 @@ export async function mixScore({
     let ceiling = TRUE_PEAK_MAX - 0.5
     let mixed: LoudnessMeasure | undefined
     for (let attempt = 1; attempt <= MIX_ATTEMPTS; attempt++) {
-      await mixToLoudness({
+      const wav = await mixToLoudness({
         tracks: [
           { file: score, fadeInSeconds: FADE_IN_SECONDS, fadeOutSeconds: FADE_OUT_SECONDS },
           ...(effects ? [{ file: effects }] : []),
@@ -354,7 +362,19 @@ export async function mixScore({
       mixed = await measureLoudness(output)
       const loudEnough = Math.abs(mixed.integratedLufs - TARGET_LUFS) <= 0.5
       const underCeiling = mixed.truePeakDbtp <= TRUE_PEAK_MAX
-      if (loudEnough && underCeiling) return mixed
+      if (loudEnough && underCeiling) {
+        if (withoutMusic && effects)
+          await effectsAlone({
+            film,
+            score,
+            effects,
+            seconds,
+            mixLufs: wav.integratedLufs,
+            output: withoutMusic,
+            work,
+          })
+        return mixed
+      }
       target += TARGET_LUFS - mixed.integratedLufs
       if (!underCeiling) ceiling -= mixed.truePeakDbtp - TRUE_PEAK_MAX + 0.2
     }
@@ -364,6 +384,50 @@ export async function mixScore({
   } finally {
     await rm(work, { recursive: true, force: true })
   }
+}
+
+/**
+ * Writes `film` with `effects` alone into `output`, at the one gain the mix set on the sum of the
+ * score and the effects: that gain is the mix's loudness, `mixLufs`, less the loudness of the plain
+ * sum. Lowered by any true peak over {@link TRUE_PEAK_MAX} once encoded, since the mix's limiter
+ * is not there to catch it.
+ */
+async function effectsAlone({
+  film,
+  score,
+  effects,
+  seconds,
+  mixLufs,
+  output,
+  work,
+}: {
+  film: string
+  score: string
+  effects: string
+  seconds: number
+  mixLufs: number
+  output: string
+  work: string
+}): Promise<void> {
+  const sum = join(work, 'sum.wav')
+  const fadeOut = Math.max(0, seconds - FADE_OUT_SECONDS)
+  // prettier-ignore
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', score, '-i', effects, '-filter_complex',
+    `[0:a]aformat=sample_rates=48000:channel_layouts=stereo,afade=t=in:d=${FADE_IN_SECONDS},afade=t=out:st=${fadeOut}:d=${FADE_OUT_SECONDS}[s];[1:a]aformat=sample_rates=48000:channel_layouts=stereo[e];[s][e]amix=inputs=2:normalize=0:duration=longest,atrim=0:${seconds}[a]`,
+    '-map', '[a]', '-c:a', 'pcm_f32le', sum])
+  let gainDb = mixLufs - (await measureLoudness(sum)).integratedLufs
+  for (let attempt = 1; attempt <= MIX_ATTEMPTS; attempt++) {
+    // prettier-ignore
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', film, '-i', effects, '-filter_complex',
+      `[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${gainDb.toFixed(2)}dB,apad,atrim=0:${seconds}[a]`,
+      '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', output])
+    const peak = (await measureLoudness(output)).truePeakDbtp
+    if (peak <= TRUE_PEAK_MAX) return
+    gainDb -= peak - TRUE_PEAK_MAX + 0.2
+  }
+  throw new ScoreError(
+    `could not keep the effects of ${film} under ${TRUE_PEAK_MAX} dBTP without the score in ${MIX_ATTEMPTS} attempts`,
+  )
 }
 
 /** Why the track in `file` cannot be fitted to `bpm`: too far from it, or no beat to measure. */
