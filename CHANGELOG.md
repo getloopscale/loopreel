@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- The scriptwriter weighs three storylines for the promise and writes the script for the one it chooses; the creative director sees all three and can send the script back for another (#51)
 - The film kit's `camera` keeps the target of a dive on its pixel while the zoom changes, and the kit adds motion in seconds (`settle`, `carry`, `spring`, `steps`, `drift`) and `hash` and `noise` for particles that seek (#49)
 - Each film with sound effects is also delivered without its score, every effect as loud as in the mixed film, for an editor or a platform that lays its own music; the video page offers it as "Download without music" (#48)
 - The film author's check names a second `success` cue and any cue in the closing hold, so the result sound plays once and the ending carries the score alone (#47)

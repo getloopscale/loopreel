@@ -4,7 +4,7 @@ import type { StepContext } from 'loopzero-sdk/workflow'
 import { describe, expect, it } from 'vitest'
 
 import type { RecordedDecision, VideoState } from './state.js'
-import { scriptSchema } from '../../shared/video.js'
+import { scriptDraftSchema, scriptSchema } from '../../shared/video.js'
 import { sampleBrief, sampleScript } from './sample-stages.js'
 import { createStudioStages, MissingBriefError, UNVOICED_SCRIPT } from './stages.js'
 import { notesInForce, revisionNotes, type RunBot } from '../studio/team/notes.js'
@@ -145,6 +145,44 @@ describe('scriptSchema', () => {
 
     expect(parsed.success).toBe(false)
     expect(parsed.error?.message).toContain('the script opens on the hook')
+  })
+})
+
+describe('scriptDraftSchema', () => {
+  const storylines = [
+    {
+      logline: 'A planner pastes a friend group chat and gets a day by day route',
+      angle: 'the mess before',
+    },
+    {
+      logline: 'One dinner moves and the whole trip follows it',
+      angle: 'a change late in the plan',
+    },
+    { logline: 'Two friends plan the same weekend in two languages', angle: 'the shared plan' },
+  ]
+
+  it('takes a script written for one of three storylines', () => {
+    expect(scriptDraftSchema.safeParse({ ...sampleScript, storylines, chosen: 1 }).success).toBe(
+      true,
+    )
+  })
+
+  it('refuses a script that weighed fewer than three storylines, or chose none of them', () => {
+    expect(
+      scriptDraftSchema.safeParse({
+        ...sampleScript,
+        storylines: storylines.slice(0, 2),
+        chosen: 0,
+      }).success,
+    ).toBe(false)
+    expect(scriptDraftSchema.safeParse({ ...sampleScript, storylines, chosen: 3 }).success).toBe(
+      false,
+    )
+    expect(scriptDraftSchema.safeParse({ beats: sampleScript.beats }).success).toBe(false)
+  })
+
+  it('still reads a script kept from before storylines', () => {
+    expect(scriptSchema.safeParse({ beats: sampleScript.beats }).success).toBe(true)
   })
 })
 

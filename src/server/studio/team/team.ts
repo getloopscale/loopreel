@@ -81,6 +81,7 @@ export const GATE_CRITERIA: Record<ApprovalGate, string> = {
     FAITHFUL_SCREEN,
     'P1. The hook: in the first 2 seconds, the task, the result or the new capability in use, with the brand. A greeting or a feature named but not shown fails.',
     'P1. A story: the entries connect with "but" and "so", not "and then".',
+    'P1. The strongest way in: the entries tell the storyline in "chosen", and none of the other two in "storylines" would prove the promise better. When one would, revise and name it.',
     "P1. Specific to this product: put a rival's name in place of the product's and the film stops making sense, because its case, its screens and its result are this product's own. A film any product in the category could claim fails.",
     'P1. Spoken well in both languages: short sentences a narrator says in one breath, natural in each language, no hype words, room left for the picture, within the word budget of the length.',
     'P2. It ends on a short line that splits the roles between the person and the product, then the offer.',

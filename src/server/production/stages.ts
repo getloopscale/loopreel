@@ -4,7 +4,7 @@ import {
   briefSchema,
   isCarousel,
   narrationOf,
-  scriptSchema,
+  scriptDraftSchema,
   VIDEO_LANGUAGES,
   type Brief,
   type Script,
@@ -128,6 +128,7 @@ async function writeBrief(run: RunBot, state: VideoState, ctx: StepContext): Pro
  */
 const SCRIPT_TASK = [
   'Write the script of the video from the approved brief.',
+  '- First weigh three storylines, three different ways into the same promise: for example the mess before the product, one change late in the work that the product absorbs, or the result first and how it came to be. Each is a "logline" of one sentence (who, the moment, what the product does, what they see at the end) and an "angle" that says what sets it apart. Put the strongest by the criteria below in "chosen" (0, 1 or 2) and write the entries for that one alone.',
   '- One entry per continuous framing, in the order the film plays them; the first is the hook. Repeat a beat type for a closer view or a new screen. Keep an action and the response it causes in one entry when the framing stays the same.',
   '- "onScreen" says exactly what the viewer sees, so the art director and the screen builder can draw it without asking: which screen of the product, the exact visible text (what the person types, word for word, and the labels, values and controls that matter), the action, and the state the entry ends on. Or a standalone line of words of at most 7 words. Or a physical object the story is about. The film draws no people: show the person in the story through what they type, read or click. Never a screen of something the product does not do, and never a note to the crew.',
   `- "voiceover" is what the narrator says over the entry, in each language (${VIDEO_LANGUAGES.join(', ')}). Write each language as a native speaker would say it, not as a translation.`,
@@ -168,7 +169,7 @@ async function planScript(run: RunBot, state: VideoState, ctx: StepContext): Pro
         earlierNotes(state, 'approve-script'),
       ),
     ].join('\n\n'),
-    schema: scriptSchema,
+    schema: scriptDraftSchema,
     submitWith: 'submit_script',
     signal: ctx.signal,
   })

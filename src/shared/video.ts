@@ -173,8 +173,25 @@ export const scriptSchema = z.object({
     .min(4)
     .max(12)
     .refine((beats) => beats[0]?.beat === 'hook', 'the script opens on the hook'),
+  /** The three ways into the promise the scriptwriter weighed; absent in scripts kept from before. */
+  storylines: z
+    .array(
+      z.object({
+        /** One sentence: who, the moment, what the product does, what they see at the end. */
+        logline: z.string().trim().min(1).max(300),
+        /** What sets this way in apart from the other two. */
+        angle: z.string().trim().min(1).max(200),
+      }),
+    )
+    .length(3)
+    .optional(),
+  /** Which of the storylines the beats tell, counted from 0. */
+  chosen: z.number().int().min(0).max(2).optional(),
 })
 export type Script = z.infer<typeof scriptSchema>
+
+/** A script as the scriptwriter submits it: the beats of one of three storylines it weighed. */
+export const scriptDraftSchema = scriptSchema.required({ storylines: true, chosen: true })
 
 /** At most this many physical objects in one video: each one is a render on Modal. */
 export const MAX_OBJECTS = 2
