@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Badge, Button, Textarea } from 'loopzero-ui'
+import { Badge, Button, MetaLine, Textarea } from 'loopzero-ui'
 import { Link, Metadata } from 'loopzero/client'
 import { useParams } from 'react-router'
 
@@ -41,14 +41,18 @@ export default function VideoPage() {
             <div>
               <h1 className="font-semibold text-xl tracking-tight">{video.request.productName}</h1>
               <p className="text-muted-foreground text-sm">
-                {KIND_LABEL[video.request.kind]} ·{' '}
-                {status.data?.status === 'waiting' &&
-                status.data.gate === 'approve-film' &&
-                video.problems.length > 0
-                  ? 'A delivery check failed. This film needs your review.'
-                  : video.request.autopilot
-                    ? 'the creative director reviews'
-                    : 'you review every gate'}
+                <MetaLine
+                  items={[
+                    KIND_LABEL[video.request.kind],
+                    status.data?.status === 'waiting' &&
+                    status.data.gate === 'approve-film' &&
+                    video.problems.length > 0
+                      ? 'A delivery check failed. This film needs your review.'
+                      : video.request.autopilot
+                        ? 'The creative director reviews'
+                        : 'You review every gate',
+                  ]}
+                />
               </p>
             </div>
             {status.data && <StateBadge state={status.data} />}
@@ -66,7 +70,7 @@ function StateBadge({ state }: { state: VideoStatus }) {
   return (
     <Badge variant={label.tone} size="lg">
       {label.text}
-      {state.status === 'working' ? ` · ${state.step}` : ''}
+      {state.status === 'working' ? `: ${state.step}` : ''}
     </Badge>
   )
 }
@@ -117,7 +121,7 @@ function NextAction({
   const trimmed = notes.trim()
   const optionalNotes = trimmed ? { notes: trimmed } : {}
   return (
-    <Panel title={`Review the ${GATE_LABEL[state.gate].toLowerCase()} · round ${state.round}`}>
+    <Panel title={`Review the ${GATE_LABEL[state.gate].toLowerCase()}, round ${state.round}`}>
       <Textarea
         rows={3}
         maxLength={2000}
@@ -196,7 +200,7 @@ function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number
       />
       <div className="flex items-center justify-between text-muted-foreground text-xs">
         <span>
-          {language} · {film.seconds.toFixed(1)} s
+          <MetaLine items={[language, `${film.seconds.toFixed(1)} s`]} />
         </span>
         <span className="flex gap-3">
           {film.withoutMusic && (
@@ -278,7 +282,7 @@ function CarouselSlides({
       </ol>
       <div className="flex items-center justify-between text-muted-foreground text-xs">
         <span>
-          {language} · {slides.length} slides
+          <MetaLine items={[language, `${slides.length} slides`]} />
         </span>
         <a href={film.url} download className="hover:text-foreground">
           Download PDF
@@ -313,7 +317,12 @@ function Material({ video }: { video: VideoMaterial }) {
           {video.storyboard.films.map((film) => (
             <div key={film.language} className="flex flex-col gap-2">
               <h3 className="text-muted-foreground text-xs">
-                {LANGUAGE_LABEL[film.language] ?? film.language} · {film.duration.toFixed(1)} s
+                <MetaLine
+                  items={[
+                    LANGUAGE_LABEL[film.language] ?? film.language,
+                    `${film.duration.toFixed(1)} s`,
+                  ]}
+                />
               </h3>
               <ol
                 className={`grid gap-2 ${vertical ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-2 sm:grid-cols-4'}`}
@@ -325,8 +334,11 @@ function Material({ video }: { video: VideoMaterial }) {
                       alt={`Chapter ${still.chapter + 1}: ${still.title}`}
                       className="w-full rounded-md border border-border/60"
                     />
-                    <span className="truncate text-muted-foreground text-xs">
-                      {still.chapter + 1}. {still.title} · {still.at.toFixed(1)} s
+                    <span className="flex justify-between gap-2 text-muted-foreground text-xs">
+                      <span className="truncate">
+                        {still.chapter + 1}. {still.title}
+                      </span>
+                      <span className="shrink-0">{still.at.toFixed(1)} s</span>
                     </span>
                   </li>
                 ))}
@@ -389,9 +401,8 @@ function Material({ video }: { video: VideoMaterial }) {
               <li key={index}>
                 {shot.focus}
                 <span className="text-muted-foreground">
-                  {' '}
-                  · {shot.transition}
-                  {shot.object ? ` · ${shot.object}` : ''}
+                  {': '}
+                  {[shot.transition, shot.object].filter(Boolean).join(', ')}
                 </span>
               </li>
             ))}
@@ -426,7 +437,17 @@ function Material({ video }: { video: VideoMaterial }) {
             <dt className="text-muted-foreground">Promise</dt>
             <dd>{video.brief.promise}</dd>
             <dt className="text-muted-foreground">Claims</dt>
-            <dd>{video.brief.claims.join(' · ') || 'none'}</dd>
+            <dd>
+              {video.brief.claims.length === 0 ? (
+                'none'
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {video.brief.claims.map((claim) => (
+                    <li key={claim}>{claim}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
             <dt className="text-muted-foreground">Call to action</dt>
             <dd>{video.brief.callToAction}</dd>
             <dt className="text-muted-foreground">Length</dt>
