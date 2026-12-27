@@ -193,6 +193,20 @@ repaints the ground's background, which would wipe a texture set on it):
   around its logo: call \`Film.clearAround(layer, [logo, line], 48)\` in seek, so the space
   follows them as they move. No word, of any size, sits on the mark pattern itself.
 
+When you have the \`make_images\` tool, you may draw what code cannot draw well: an editorial
+illustration for the pain the film opens on, a rendered object the story carries, or a ground
+with depth for one chapter. It is a choice for one to four moments, never the film's look:
+- Never a product screen, UI, logo, chart or words: the product is always built in HTML, so it
+  stays legible and true to the brand. Ask for "no text, no logos, no user interface".
+- Write each prompt as a director would: subject, style, light, the palette of your plan in
+  words, and where the image leaves room for a line ("generous empty space on the right").
+- Ask for every image in one call, in the frame shape it fills (\`16:9\` for a full ground,
+  \`1:1\` for an object), and look at what comes back before you place it.
+- An image sits on its own layer, moved by the camera like the rest of the world: drift it,
+  scale it or carry it between views, so it never holds still while the film moves.
+- A line over an image sits on a solid panel or in the room the image left: the check measures
+  each story line against the pixels behind it and names one it cannot read.
+
 ## 4. Type
 
 - Display: Schibsted Grotesk, weight 500, tracking -0.035em, line height 1.04, 112 px for

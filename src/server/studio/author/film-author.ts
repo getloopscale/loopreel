@@ -29,6 +29,7 @@ import {
 import { BotDidNotSubmitError, runStudioBot } from '../team/ask'
 import { CAROUSEL_CRAFT } from './carousel-craft'
 import { FILM_AUTHOR_CRAFT } from './craft'
+import { imageRequestSchema, type MakeImages, MOST_IMAGES } from './images'
 import { asData } from '../team/notes'
 import { CueError, cuesOf, tempoOf, type Cue, type SoundKind } from '../sound/cues'
 import { TEMPO_MAX_BPM, TEMPO_MIN_BPM } from '../composer/tempo'
@@ -876,14 +877,77 @@ const lookInput = z.object({
   language: z.enum(FILM_LANGUAGES).default('en-US'),
 })
 
+/** The folder of the author's folder where drawn images are saved. */
+export const ART = 'art'
+/** The most times the author may ask for images on one film: each ask loads the model anew. */
+export const MOST_IMAGE_ASKS = 3
+
+const imagesResult = z.union([
+  z.object({ ok: z.literal(true), files: z.array(z.string()) }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+])
+
+/**
+ * The tool that draws images for the film with `make`: saved as `art/<id>.webp` in `dir` and
+ * shown to the author. It refuses after {@link MOST_IMAGE_ASKS} asks.
+ */
+export function makeImagesTool(dir: string, make: MakeImages): CustomTool {
+  let asks = 0
+  return Tool.create({
+    name: 'make_images',
+    description: `Draws up to ${MOST_IMAGES} images for the film with an image model and saves each as ${ART}/<id>.webp in your folder, then shows them to you. Only for what HTML cannot draw well: an illustration, a rendered object, a texture or a background. Never a product screen, UI, a logo or words: build those in HTML. Each call takes about 2 to 4 minutes and you have ${MOST_IMAGE_ASKS} calls per film, so ask for every image you need at once. Place an image with <img src="${ART}/<id>.webp">.`,
+    inputSchema: z.object({ images: imageRequestSchema }),
+    handler: async ({ images }, ctx) => {
+      if (asks >= MOST_IMAGE_ASKS)
+        return JSON.stringify({
+          ok: false,
+          error: `you have used all ${MOST_IMAGE_ASKS} image calls for this film; reuse the images in ${ART}/ or build the rest in HTML`,
+        })
+      asks += 1
+      try {
+        const drawn = await make(images, ctx?.signal)
+        await mkdir(join(dir, ART), { recursive: true })
+        const files: string[] = []
+        for (const { id, webp } of drawn) {
+          const file = `${ART}/${id}.webp`
+          await writeFile(join(dir, file), webp)
+          files.push(file)
+        }
+        return JSON.stringify({ ok: true, files })
+      } catch (error) {
+        return JSON.stringify({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    },
+    toModelOutput: (output) => {
+      const result = imagesResult.parse(JSON.parse(output))
+      if (!result.ok) return `No images were drawn: ${result.error}`
+      return result.files.flatMap((file) => [
+        { type: 'text' as const, text: file },
+        {
+          type: 'image' as const,
+          source: {
+            type: 'base64' as const,
+            media_type: 'image/webp',
+            data: readFileSync(join(dir, file)).toString('base64'),
+          },
+        },
+      ])
+    },
+  })
+}
+
 /**
  * The tools the film author works with in `dir`: read, write and edit files there, look at
- * instants of the film, and check it before it is rendered.
+ * instants of the film, check it before it is rendered and, given `images`, draw images for it.
  */
 export function filmAuthorTools(
   dir: string,
   limits: FilmLimits,
   piece: AuthoredPiece = FILM_PIECE,
+  images?: MakeImages,
 ): CustomTool[] {
   let looks = 0
   const look = Tool.create({
@@ -927,6 +991,7 @@ export function filmAuthorTools(
     withFileState(createEditFileTool({ projectRoot: dir }), dir),
     look,
     check,
+    ...(images ? [makeImagesTool(dir, images)] : []),
   ]
 }
 
@@ -1059,6 +1124,8 @@ export async function authorFilm(input: {
   brief: string
   piece?: AuthoredPiece
   limits?: FilmLimits
+  /** Draws images for the film; left out, the author has no image tool. */
+  images?: MakeImages
   signal?: AbortSignal
 }): Promise<AuthoredFilm> {
   const piece = input.piece ?? FILM_PIECE
@@ -1068,7 +1135,7 @@ export async function authorFilm(input: {
     AbortSignal.timeout(AUTHOR_MINUTES * 60_000),
     ...(input.signal ? [input.signal] : []),
   ])
-  const tools = filmAuthorTools(input.dir, limits, piece)
+  const tools = filmAuthorTools(input.dir, limits, piece, input.images)
   const notes = join(input.dir, NOTES)
   for (let round = 1; round <= AUTHOR_ROUNDS; round++) {
     const earlier = await exists(join(input.dir, PLAN))
