@@ -39,7 +39,7 @@
     "loopzero-sdk-tools": "0.10.0",
     "loopzero-storage-postgres": "0.8.1",
     "loopzero-team": "^0.1.0",
-    "loopzero-ui": "^0.12.0",
+    "loopzero-ui": "^0.13.1",
     "lucide-react": "^1.16.0",
     "mdast-util-from-markdown": "^2.0.0",
     "mdast-util-gfm": "^3.0.0",
