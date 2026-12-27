@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Badge, Button, Input, Textarea } from 'loopzero-ui'
+import { Badge, Button, Input, MetaLine, Textarea } from 'loopzero-ui'
 import { Link, Metadata } from 'loopzero/client'
 import { useNavigate } from 'react-router'
 
@@ -57,7 +57,12 @@ export default function VideosPage() {
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate font-medium text-sm">{video.productName}</span>
                       <span className="text-muted-foreground text-xs">
-                        {KIND_LABEL[video.kind]} · {new Date(video.orderedAt).toLocaleString()}
+                        <MetaLine
+                          items={[
+                            KIND_LABEL[video.kind],
+                            new Date(video.orderedAt).toLocaleString(),
+                          ]}
+                        />
                       </span>
                     </span>
                     <Badge variant={state.tone}>{state.text}</Badge>
