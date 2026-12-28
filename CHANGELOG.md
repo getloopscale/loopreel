@@ -6,6 +6,18 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Changed
+
+- LoopReel runs on `loopzero` 0.22.5, `loopzero-agents` 0.18.0, `loopzero-team` 0.2.0 and `loopzero-sdk` 0.26.1. A tool result over 80,000 characters is saved to disk and the bot reads it in parts, where it used to go whole into the model's context.
+- On SIGTERM, `npm start` lets the chat replies in progress finish before it exits, for up to 30 seconds.
+
+### Fixed
+
+- A tab left open during a deploy moves to the new version by itself. It used to show "Something went wrong" until the page was reloaded.
+- A chat reply interrupted by a crash of `npm start` is completed after the server starts again.
+
 ## [0.4.4] - 2026-12-28
 
 ### Changed
