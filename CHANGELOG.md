@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-28
+
 ### Changed
 
 - The box around a video follows the theme in place of plain black.
