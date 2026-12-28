@@ -10,6 +10,10 @@ All notable changes to this project are documented in this file. The format foll
 
 - `renderAuthoredFilm` takes `supersample: 2`, which draws every frame at twice the size and scales it back down, so text under a slow camera move wobbles half as much, for about four times the capture time. The delivered film is drawn this way; stills and previews are not (#65)
 
+### Changed
+
+- The screens use `loopzero-ui` 0.17: panels, fields and buttons share one outline color, one corner per role and one inner spacing. A failed step shows a circled X.
+
 ### Fixed
 
 - Text in a film is drawn from its outlines without hinting, so its letters keep one shape while the camera zooms slowly (#65)
