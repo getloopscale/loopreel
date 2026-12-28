@@ -399,6 +399,125 @@ window.seek(0); window.READY = true;
     expect(stats.filtered).toBeLessThanOrEqual(stats.frames)
   }, 300_000)
 
+  /**
+   * The ink of a text in every frame of the delivered file, read inside `region`: how much ink, its
+   * vertical centre and how widely it spreads across. A camera that only scales and moves the text
+   * keeps ink / spread² the same, since both grow with the square of the zoom; letters redrawn in
+   * another shape at each size change it.
+   */
+  async function inkOf(
+    output: string,
+    region: { x: number; y: number; width: number; height: number },
+  ) {
+    const { x, y, width, height } = region
+    const { stdout } = await run(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-i',
+        output,
+        '-vf',
+        `crop=${width}:${height}:${x}:${y},format=gray`,
+        '-f',
+        'rawvideo',
+        '-',
+      ],
+      { encoding: 'buffer', maxBuffer: 1 << 26 },
+    )
+    const size = width * height
+    const frames = []
+    for (let at = 0; at + size <= stdout.length; at += size) {
+      let ink = 0
+      let sumX = 0
+      let sumY = 0
+      for (let i = 0; i < size; i++) {
+        const v = Math.max(0, stdout[at + i]! - 16)
+        ink += v
+        sumX += v * (i % width)
+        sumY += v * Math.floor(i / width)
+      }
+      const centreX = sumX / ink
+      let spread = 0
+      for (let i = 0; i < size; i++)
+        spread += Math.max(0, stdout[at + i]! - 16) * ((i % width) - centreX) ** 2
+      frames.push({ ink, centreY: sumY / ink, shape: ink / (spread / ink) })
+    }
+    return frames
+  }
+  /** How far a series wanders from a parabola through it, in its own units: what a smooth move is not. */
+  function wobble(values: number[]): number {
+    const n = values.length
+    const xs = values.map((_, i) => i)
+    const s = [0, 1, 2, 3, 4].map((k) => xs.reduce((sum, x) => sum + x ** k, 0))
+    const t = [0, 1, 2].map((k) => xs.reduce((sum, x, i) => sum + x ** k * values[i]!, 0))
+    const m = [
+      [s[0]!, s[1]!, s[2]!],
+      [s[1]!, s[2]!, s[3]!],
+      [s[2]!, s[3]!, s[4]!],
+    ]
+    const det = (a: number[][]) =>
+      a[0]![0]! * (a[1]![1]! * a[2]![2]! - a[1]![2]! * a[2]![1]!) -
+      a[0]![1]! * (a[1]![0]! * a[2]![2]! - a[1]![2]! * a[2]![0]!) +
+      a[0]![2]! * (a[1]![0]! * a[2]![1]! - a[1]![1]! * a[2]![0]!)
+    const d = det(m)
+    const c = [0, 1, 2].map(
+      (j) => det(m.map((row, r) => row.map((v, k) => (k === j ? t[r]! : v)))) / d,
+    )
+    const residual = values.map((v, x) => v - (c[0]! + c[1]! * x + c[2]! * x * x))
+    return Math.sqrt(residual.reduce((sum, r) => sum + r * r, 0) / n)
+  }
+  // A camera drifting in slowly on a line of text, 1x to 1.074x in 1.5 s: the push-in a film holds
+  // on a caption. Each frame moves the text less than a pixel, too little for motion blur to hide.
+  const DRIFT = film(
+    `<div id="camera" style="position:absolute;inset:0;transform-origin:0 0"><div style="position:absolute;left:520px;top:520px;color:#fff;font:600 40px sans-serif;white-space:nowrap">Then it files the issue. Against itself.</div></div>`,
+    `document.getElementById('camera').style.transform = 'scale(' + (1 + t * 0.0493) + ')'`,
+  )
+  const DRIFT_REGION = { x: 480, y: 490, width: 1100, height: 120 }
+
+  it('keeps the letters of a text in one shape while the camera drifts', async () => {
+    const dir = await filmDir(DRIFT)
+    const output = join(dir, 'film.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), output, { workers: 2 })
+
+    const shapes = (await inkOf(output, DRIFT_REGION)).map((f) => f.shape)
+    const drift =
+      (Math.max(...shapes) - Math.min(...shapes)) / (shapes.reduce((a, b) => a + b) / shapes.length)
+    expect(drift).toBeLessThan(0.025)
+  }, 300_000)
+
+  it('moves a drifting text more smoothly when it draws each frame at twice the size', async () => {
+    const dir = await filmDir(DRIFT)
+    const plain = join(dir, 'plain.mp4')
+    const fine = join(dir, 'fine.mp4')
+    await renderAuthoredFilm(join(dir, 'index.html'), plain, { workers: 2 })
+    await renderAuthoredFilm(join(dir, 'index.html'), fine, { workers: 2, supersample: 2 })
+
+    const [plainWobble, fineWobble] = await Promise.all(
+      [plain, fine].map(async (file) =>
+        wobble((await inkOf(file, DRIFT_REGION)).map((f) => f.centreY)),
+      ),
+    )
+    expect(fineWobble).toBeLessThan(plainWobble * 0.7)
+  }, 300_000)
+
+  it('draws a film at twice the size from the command line and delivers it at its own size', async () => {
+    const dir = await filmDir(page())
+    const output = join(dir, 'film.mp4')
+    const cli = join(import.meta.dirname, '..', 'src', 'cli.ts')
+
+    await run('npx', ['tsx', cli, join(dir, 'index.html'), output, 'en-US', '2', '2'])
+
+    const { stdout } = await run('ffprobe', [
+      ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height'],
+      ...['-of', 'csv=p=0', output],
+    ])
+    expect(stdout.trim()).toBe('1920,1080')
+    await expect(
+      run('npx', ['tsx', cli, join(dir, 'index.html'), output, 'en-US', '2', '3']),
+    ).rejects.toThrow(/supersample: 1 or 2/)
+  }, 300_000)
+
   it('renders every frame at 60 fps, split across workers, with motion blur', async () => {
     const dir = await filmDir(page())
     const output = join(dir, 'film.mp4')
