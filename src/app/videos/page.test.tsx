@@ -19,6 +19,16 @@ vi.mock('../lib/videos-api', () => ({
 
 import VideosPage from './page'
 
+// jsdom lays nothing out, and the checkbox measures itself.
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+)
+
 afterEach(() => {
   cleanup()
   order.mockClear()
@@ -74,5 +84,16 @@ describe('the order form', () => {
 
     expect(screen.getByLabelText<HTMLSelectElement>('Story told by').disabled).toBe(true)
     expect(screen.getByLabelText<HTMLSelectElement>('Format').disabled).toBe(true)
+  })
+
+  it('asks to review every gate when the box is checked', async () => {
+    render(<VideosPage />, { wrapper: MemoryRouter })
+    fill()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /review every gate/ }))
+    fireEvent.click(screen.getByRole('button', { name: /order/i }))
+
+    await waitFor(() => expect(order).toHaveBeenCalledOnce())
+    expect(order).toHaveBeenCalledWith(expect.objectContaining({ autopilot: false }))
   })
 })

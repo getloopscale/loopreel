@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-28
+
+### Changed
+
+- The selects, the review checkbox, the times of a comment and the delete button of the sidebar are the ones of `loopzero-ui` 0.15, with its colors, focus ring and size.
+
 ## [0.4.1] - 2026-12-27
 
 ### Changed

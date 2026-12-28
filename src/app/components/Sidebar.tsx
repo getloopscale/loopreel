@@ -135,15 +135,17 @@ export function Sidebar({
                       >
                         <span className="truncate">{conversation.title}</span>
                       </button>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         aria-label={`Delete the conversation "${conversation.title}"`}
                         title="Delete"
                         onClick={() => deleteConversation(conversation.id)}
-                        className="absolute inset-y-0 right-0 grid place-items-center rounded-lg text-muted-foreground transition-opacity hover:text-foreground max-md:w-11 md:w-9 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100"
+                        className="absolute! inset-y-0 right-0 my-auto text-muted-foreground! hover:text-foreground! max-md:size-11! md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
                       >
                         <Trash2 className="size-4" aria-hidden />
-                      </button>
+                      </Button>
                     </li>
                   )
                 })}
