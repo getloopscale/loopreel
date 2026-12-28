@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 
 import { withEphemeralModalSandbox } from 'loopzero-sandbox-modal'
 
-import type { RenderPictures } from '../studio/author/stages'
+import { DELIVERED_SUPERSAMPLE, type RenderPictures } from '../studio/author/stages'
 import { modalClient } from './modal'
 
 const run = promisify(execFile)
@@ -52,7 +52,8 @@ export class ModalRenderError extends Error {
 export function modalFilmRenderer(
   options: { cpu?: number; memoryMiB?: number; lifetimeMs?: number } = {},
 ): RenderPictures {
-  const { cpu = 8, memoryMiB = 16_384, lifetimeMs = 30 * 60_000 } = options
+  // A delivered film is drawn at twice the size, about four times the capture of a plain one.
+  const { cpu = 8, memoryMiB = 16_384, lifetimeMs = 60 * 60_000 } = options
   return async (page, pictures, signal) => {
     const source = await renderSource()
     const { stdout: film } = await run(
@@ -80,7 +81,9 @@ export function modalFilmRenderer(
         const remotePage = `/film/${basename(page)}`
         for (const { language, output } of pictures) {
           const remote = `/film/picture-${language}.mp4`
-          await sh(`npx tsx src/cli.ts ${remotePage} ${remote} ${language} ${cpu}`)
+          await sh(
+            `npx tsx src/cli.ts ${remotePage} ${remote} ${language} ${cpu} ${DELIVERED_SUPERSAMPLE}`,
+          )
           const bytes = await sandbox.readFileBytes(remote, { maxBytes: 512 << 20 })
           await mkdir(dirname(output), { recursive: true })
           await writeFile(output, bytes)

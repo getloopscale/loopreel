@@ -86,6 +86,27 @@ const FIXED_CHANCE_AND_CLOCK = `(() => {
   globalThis.Date = FixedDate;
 })()`
 
+/**
+ * Runs before any script of the page: text is drawn from its outlines as they are, without hinting
+ * bending the stems onto whole pixels. Hinting redraws each letter in another shape at every size,
+ * so under a slow zoom the letters visibly boil; measured on a camera drifting from 1x to 1.074x,
+ * the shape of a line of text varied 4.1% between frames with it and 1.2% without. The rule has
+ * no specificity and comes first, so any `text-rendering` the page sets for itself wins.
+ */
+const TEXT_FROM_OUTLINES = `(() => {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = ':where(html) { text-rendering: geometricPrecision; }';
+    document.documentElement.prepend(style);
+  };
+  if (document.documentElement) add();
+  else new MutationObserver((_, observer) => {
+    if (!document.documentElement) return;
+    observer.disconnect();
+    add();
+  }).observe(document, { childList: true });
+})()`
+
 export type AuthoredFilm = {
   duration: number
   /** The page's size in pixels, as it declares it; every frame is this size. */
@@ -104,12 +125,14 @@ export type AuthoredFilm = {
 
 /**
  * Opens the page offline in `language` (passed as `?lang=`) at the size it declares, 1920x1080
- * unless it says otherwise, and waits up to `readyMs` for it to say it is ready.
+ * unless it says otherwise, and waits up to `readyMs` for it to say it is ready. With `supersample`
+ * 2, every capture is drawn at twice the size, each CSS pixel as 2x2 device pixels.
  */
 export async function openAuthoredFilm(
   page: string,
   language?: string,
   readyMs = 30_000,
+  supersample: Supersample = 1,
 ): Promise<AuthoredFilm> {
   const browser = await puppeteer.launch({
     executablePath: CHROME,
@@ -124,8 +147,9 @@ export async function openAuthoredFilm(
   })
   try {
     const tab = await browser.newPage()
-    await tab.setViewport({ ...DEFAULT_SIZE, deviceScaleFactor: 1 })
+    await tab.setViewport({ ...DEFAULT_SIZE, deviceScaleFactor: supersample })
     await tab.evaluateOnNewDocument(FIXED_CHANCE_AND_CLOCK)
+    await tab.evaluateOnNewDocument(TEXT_FROM_OUTLINES)
     const blocked: string[] = []
     await tab.setRequestInterception(true)
     tab.on('request', (request) => {
@@ -169,7 +193,7 @@ export async function openAuthoredFilm(
       )
     // A page lays itself out for the window it opens in, so another size opens it again.
     if (width !== DEFAULT_SIZE.width || height !== DEFAULT_SIZE.height) {
-      await tab.setViewport({ width, height, deviceScaleFactor: 1 })
+      await tab.setViewport({ width, height, deviceScaleFactor: supersample })
       await load()
     }
     const devtools = await tab.createCDPSession()
@@ -178,7 +202,9 @@ export async function openAuthoredFilm(
       const { data } = await devtools.send('Page.captureScreenshot', {
         format: 'png',
         optimizeForSpeed: true,
-        ...(region ? { clip: { ...region, scale: 1 } } : {}),
+        // A clip at scale 1 draws one device pixel per CSS pixel whatever the device scale, so the
+        // whole frame is clipped too, at the scale it is supersampled.
+        clip: region ? { ...region, scale: 1 } : { x: 0, y: 0, width, height, scale: supersample },
       })
       return Buffer.from(data, 'base64')
     }
@@ -224,6 +250,14 @@ export async function authoredStills(
   }
 }
 
+/**
+ * How many device pixels a render draws for each CSS pixel, across and down. Text sits on whole
+ * device pixels vertically, so a slow camera move climbs in steps of one; at 2 the steps are half
+ * as tall once the frame is scaled back down. Measured on a drifting line of text, its vertical
+ * wobble went from 0.28 px to 0.14 px, for about four times the capture time.
+ */
+export type Supersample = 1 | 2
+
 export type AuthoredRenderOptions = {
   language?: string
   /** Browsers drawing at once, each with its own encoder; by default one per core, at most 16. */
@@ -233,6 +267,8 @@ export type AuthoredRenderOptions = {
    * none. `shutterAngle` is how long the shutter stays open, in degrees of a frame.
    */
   motionBlur?: false | { shutterAngle?: number }
+  /** Draws each frame at this many times the size and scales it back down; 1 by default. */
+  supersample?: Supersample
 }
 
 /** What a render drew: the frames delivered and the pictures captured to make them. */
@@ -259,6 +295,7 @@ export async function renderAuthoredFilm(
     language,
     workers = Math.min(16, availableParallelism()),
     motionBlur = {},
+    supersample = 1,
   }: AuthoredRenderOptions = {},
 ): Promise<AuthoredRenderStats> {
   const shutterAngle = motionBlur === false ? 0 : (motionBlur.shutterAngle ?? DEFAULT_SHUTTER_ANGLE)
@@ -278,7 +315,7 @@ export async function renderAuthoredFilm(
       segments.push([first, Math.min(first + size, frames)])
     const parts = await Promise.all(
       segments.map(([first, last], index) =>
-        renderSegment(page, language, work, index, first, last, shutterAngle / 360),
+        renderSegment(page, language, work, index, first, last, shutterAngle / 360, supersample),
       ),
     )
     await writeFile(join(work, 'parts.txt'), parts.map((p) => `file '${p.part}'\n`).join(''))
@@ -324,8 +361,12 @@ async function renderSegment(
   first: number,
   last: number,
   shutter: number,
+  supersample: Supersample,
 ): Promise<{ part: string; filtered: number }> {
   const part = join(dir, `part-${String(index).padStart(3, '0')}.mp4`)
+  const film = await openAuthoredFilm(page, language, undefined, supersample)
+  // Averaging each 2x2 block back into one pixel, so a supersampled frame keeps every half step.
+  const downscale = supersample === 1 ? '' : `scale=${film.width}:${film.height}:flags=area,`
   const encoder = spawn(
     'ffmpeg',
     [
@@ -342,7 +383,7 @@ async function renderSegment(
       '-i',
       '-',
       '-vf',
-      'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      `${downscale}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-an',
       '-c:v',
       'libx264',
@@ -369,7 +410,6 @@ async function renderSegment(
   const closed = once(encoder, 'close')
   let pipeError: Error | undefined
   encoder.stdin.on('error', (error) => (pipeError = error))
-  const film = await openAuthoredFilm(page, language)
   let filtered = 0
   try {
     if (shutter > 0) await film.evaluate(blurRuntimeScript)

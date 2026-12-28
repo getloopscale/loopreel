@@ -343,6 +343,12 @@ async function keptScoreBrief(
 const keptBriefSchema = z.object({ key: z.string(), caption: z.string() })
 
 /**
+ * How the delivered pictures are drawn: at twice the size, so text under a slow camera move wobbles
+ * half as much (#65). Stills and previews stay at the film's size, four times faster.
+ */
+export const DELIVERED_SUPERSAMPLE = 2 as const
+
+/**
  * Renders the authored film in both languages, scores it from the sound designer's brief, mixes each
  * language, and reviews the result: the floor of each delivered film, the page's own check, and a
  * frame of each beat.
@@ -368,6 +374,7 @@ export async function finishAuthoredFilmStage(
     for (const { language, output } of jobs)
       await renderAuthoredFilm(page, output, {
         language,
+        supersample: DELIVERED_SUPERSAMPLE,
         ...(services.workers ? { workers: services.workers } : {}),
       })
   const seconds = (await measureAuthoredFilm(pictures[VIDEO_LANGUAGES[0]] ?? '')).seconds
