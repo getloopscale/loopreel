@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Changed
 
 - LoopReel runs on `loopzero` 0.22.5, `loopzero-agents` 0.18.0, `loopzero-team` 0.2.0 and `loopzero-sdk` 0.26.1. A tool result over 80,000 characters is saved to disk and the bot reads it in parts, where it used to go whole into the model's context.
