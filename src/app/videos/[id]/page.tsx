@@ -235,15 +235,16 @@ function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number
                 <div className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
                   <span className="mr-auto">Chapter {frame.chapter + 1}</span>
                   {(frame.times ?? [frame.at]).map((at) => (
-                    <button
+                    <Button
                       type="button"
                       key={at}
+                      variant="secondary"
+                      size="sm"
                       onClick={() => inspect(at)}
-                      className="rounded bg-muted px-2 py-2 hover:underline"
                       aria-label={`${language}, chapter ${frame.chapter + 1}, ${at} s`}
                     >
                       {at.toFixed(2)} s
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </li>

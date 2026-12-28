@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Badge, Button, Input, MetaLine, Textarea } from 'loopzero-ui'
+import { Badge, Button, Checkbox, Input, MetaLine, NativeSelect, Textarea } from 'loopzero-ui'
 import { Link, Metadata } from 'loopzero/client'
 import { useNavigate } from 'react-router'
 
@@ -136,57 +136,53 @@ function OrderForm() {
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           Kind
-          <select
+          <NativeSelect
             value={kind}
             onChange={(event) => {
               const chosen = videoKindSchema.parse(event.target.value)
               setKind(chosen)
               setFormat(formatOf({ kind: chosen }))
             }}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             {VIDEO_KINDS.map((option) => (
               <option key={option} value={option}>
                 {KIND_LABEL[option]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <label className="flex flex-col gap-1.5 text-sm">
         Made by
-        <select
+        <NativeSelect
           disabled={carousel}
           value={carousel ? 'author' : method}
           onChange={(event) => setMethod(filmMethodSchema.parse(event.target.value))}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
         >
           <option value="storyboard">The storyboard crew: art, screens, narration, animatic</option>
           <option value="author">The film author: one page, words on screen</option>
-        </select>
+        </NativeSelect>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm">
           Story told by
-          <select
+          <NativeSelect
             disabled={byAuthor}
             value={byAuthor ? 'none' : narration}
             onChange={(event) => setNarration(narrationSchema.parse(event.target.value))}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             <option value="voice">A narrator, over the score</option>
             <option value="none">
               {carousel ? 'Words on each slide' : 'Words on screen, over the score'}
             </option>
-          </select>
+          </NativeSelect>
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
           Format
-          <select
+          <NativeSelect
             disabled={byAuthor && !carousel}
             value={byAuthor && !carousel ? 'landscape' : format}
             onChange={(event) => setFormat(videoFormatSchema.parse(event.target.value))}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
           >
             {carousel ? (
               <>
@@ -199,7 +195,7 @@ function OrderForm() {
                 <option value="vertical">Vertical 9:16 (Shorts, Reels, TikTok)</option>
               </>
             )}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <label className="flex flex-col gap-1.5 text-sm">
@@ -214,10 +210,9 @@ function OrderForm() {
         />
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={!autopilot}
-          onChange={(event) => setAutopilot(!event.target.checked)}
+          onCheckedChange={(review) => setAutopilot(review !== true)}
         />
         I review every gate myself (otherwise the creative director decides)
       </label>
