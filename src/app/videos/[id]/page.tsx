@@ -196,7 +196,7 @@ function FilmPlayer({ film }: { film: NonNullable<VideoMaterial['films']>[number
         controls
         preload="metadata"
         src={film.url}
-        className="w-full rounded-lg bg-black"
+        className="w-full rounded-lg bg-muted"
       />
       <div className="flex items-center justify-between text-muted-foreground text-xs">
         <span>
