@@ -30,7 +30,7 @@
     "hast-util-sanitize": "^5.0.0",
     "hast-util-to-jsx-runtime": "^2.0.0",
     "hyperframes": "0.10.46",
-    "loopzero": "^0.22.4",
+    "loopzero": "^0.22.5",
     "loopzero-agents": "^0.18.0",
     "loopzero-memory-loopmem": "0.2.24",
     "loopzero-sandbox-modal": "0.2.15",
