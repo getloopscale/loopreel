@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-29
+
+### Changed
+
+- Text fields, text areas and selects have a softer border. The focus ring and the red border of an invalid field are the same as before.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed
