@@ -75,5 +75,10 @@
   },
   "workspaces": [
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "loopzero": {
+      "loopzero-ui": "$loopzero-ui"
+    }
+  }
 }
